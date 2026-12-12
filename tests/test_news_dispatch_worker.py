@@ -1,18 +1,39 @@
-"""NEWS dispatch role stays inside one Telegram target and the common worker fence."""
+"""NEWS dispatch stays inside one pinned target and the common worker fence."""
 
 from contextlib import contextmanager
+import json
+from pathlib import Path
+import subprocess
+import sys
 import threading
 from types import SimpleNamespace
 
 import pytest
+from max_postiz_agent.adapters import Delivery
 from max_postiz_agent.config import AgentError
-from max_postiz_agent.hub_models import Dispatch
+from max_postiz_agent.db import Audit
+from max_postiz_agent.hub_models import Dispatch, Target
 from max_postiz_agent.server_models import EditorialControl
 from max_postiz_agent.news_dispatch_worker import run_worker, target_scope
 from test_four_platform_hub import four_hub as four_hub
 from test_hub import approve, variants
 
 pytest_plugins = ["test_four_platform_hub"]
+MAX_DISPATCH_ID = "00000000-0000-4000-8000-000000000001"
+
+
+def test_happ_wait_fails_before_dispatch_when_listener_is_unavailable(monkeypatch):
+    from max_postiz_agent import news_dispatch_worker
+
+    def unavailable(*_args, **_kwargs):
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(news_dispatch_worker.socket, "create_connection", unavailable)
+    stop = threading.Event()
+    with pytest.raises(AgentError, match="NEWS_TELEGRAM_RELAY_NOT_READY"):
+        news_dispatch_worker._wait_for_happ_relay(stop, timeout=0.01)
+    stop.set()
+    assert news_dispatch_worker._wait_for_happ_relay(stop) is False
 
 
 def _approved_hash(core, target_id="telegram"):
@@ -33,6 +54,63 @@ def _ensure_running_control(core):
             session.add(row)
         else:
             row.paused = False
+
+
+@pytest.mark.parametrize("case", ["denied", "different", "allowed", "unknown", "sending", "changed"])
+def test_telegram_exact_dispatch_requires_signed_attempt(four_hub, monkeypatch, case):
+    from max_postiz_agent import news_send_admission
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "multifunctional-platform" / "profiles"))
+
+    _ensure_running_control(four_hub)
+    ident = approve(four_hub, variants(four_hub)["telegram"])
+    monkeypatch.setenv("EDITORIAL_STORAGE_ADMISSION_MODE", "required")
+    with pytest.raises(AgentError, match="NEWS_DISPATCH_SCOPE_INVALID"):
+        target_scope(four_hub, "telegram", _approved_hash(four_hub), _approved_database_hash(four_hub))
+    if case in {"unknown", "sending"}:
+        with four_hub.db.session.begin() as session:
+            selected = session.get(Dispatch, ident)
+            session.add(Dispatch(id=MAX_DISPATCH_ID, variant_id=selected.variant_id,
+                                 approval_id=selected.approval_id, revision=selected.revision,
+                                 snapshot_hash="0" * 64, snapshot=selected.snapshot,
+                                 due_at=selected.due_at - 10, state=case))
+    scope = target_scope(four_hub, "telegram", _approved_hash(four_hub),
+                         _approved_database_hash(four_hub),
+                         dispatch_id=MAX_DISPATCH_ID if case == "different" else ident)
+    checks = []
+
+    @contextmanager
+    def admission():
+        assert case != "different"
+        if case == "denied":
+            raise AgentError("STORAGE_ADMISSION_SAMPLE_STALE", 429)
+        checks.append(True)
+        policy = "f" if case == "changed" and len(checks) > 1 else "c"
+        yield {"operation": "new_send", "profile": "news", "instance_id": "news-fixture", "allowed": True,
+               "state": "allowed", "reason_code": "STORAGE_ADMISSION_ALLOWED", "policy_id": "policy",
+               "policy_revision": 1, "policy_sha256": policy * 64, "snapshot_sha256": "d" * 64,
+               "ready_sha256": "e" * 64}
+
+    monkeypatch.setattr(news_send_admission, "locked_new_send_admission", admission)
+    if case in {"unknown", "sending"}:
+        with pytest.raises(AgentError, match="NEWS_TELEGRAM_OUTSTANDING_DELIVERY"):
+            four_hub.publish_due(target_scope=scope)
+    elif case == "denied":
+        with pytest.raises(AgentError, match="STORAGE_ADMISSION_SAMPLE_STALE"):
+            four_hub.publish_due(target_scope=scope)
+    else:
+        assert four_hub.publish_due(target_scope=scope) == int(case == "allowed")
+    with four_hub.db.session() as session:
+        row = session.get(Dispatch, ident)
+        attempted = case in {"allowed", "changed"}
+        assert row.attempts == int(attempted)
+        assert row.state == {"allowed": "published", "changed": "failed"}.get(case, "pending")
+        if case == "changed":
+            assert row.error == "STORAGE_ADMISSION_ATTEMPT_POLICY_CHANGED"
+        assert session.query(Audit).filter_by(action="news_telegram_send_storage_admitted").count() == int(
+            attempted
+        )
+    assert len(four_hub.fixture_publishers["telegram"].publications) == int(case == "allowed")
 
 
 def test_hub_scoped_publish_only_publishes_exact_telegram_target(four_hub):
@@ -126,6 +204,196 @@ def test_news_dispatch_target_must_be_enabled_telegram_configuration(four_hub):
     with pytest.raises(AgentError, match="NEWS_DISPATCH_SCOPE_STALE"):
         target_scope(four_hub, "telegram", _approved_hash(four_hub),
                      _approved_database_hash(four_hub))
+
+
+def _max_browser_binding(core):
+    target = next(row for row in core.publishing["targets"] if row["id"] == "max")
+    target["route"] = "max_browser"
+    core.settings.app["max"].update(adapter_mode="browser", browser={
+        "worker_lock_proof_required": True, "news_send_admission_required": True,
+        "channels": {target["destination"]: "MAX fixture"},
+    })
+    for name, value in (("app", core.settings.app), ("publishing", core.publishing)):
+        (core.settings.root / "config" / f"{name}.json").write_text(json.dumps(value), encoding="utf-8")
+    binding = _approved_hash(core, "max")
+    with core.db.session.begin() as session:
+        target_row = session.get(Target, "max")
+        target_row.route = target["route"]
+        target_row.binding_hash = binding
+    return binding
+
+
+def test_max_dispatch_requires_explicit_opt_in_and_lock_proof(four_hub, monkeypatch):
+    _ensure_running_control(four_hub)
+    pin = _max_browser_binding(four_hub)
+    database = _approved_database_hash(four_hub)
+    with pytest.raises(AgentError, match="NEWS_DISPATCH_SCOPE_STALE"):
+        target_scope(four_hub, "max", pin, database)
+    with pytest.raises(AgentError, match="NEWS_DISPATCH_SCOPE_STALE"):
+        target_scope(four_hub, "telegram", _approved_hash(four_hub), database, max_browser=True,
+                     dispatch_id=MAX_DISPATCH_ID)
+    with pytest.raises(AgentError, match="NEWS_DISPATCH_SCOPE_INVALID"):
+        target_scope(four_hub, "max", pin, database, max_browser=True)
+    scope = target_scope(four_hub, "max", pin, database, max_browser=True, dispatch_id=MAX_DISPATCH_ID)
+    monkeypatch.setattr(four_hub, "_expire_send_leases",
+                        lambda **_: pytest.fail("scope without proof reached lease update"))
+    with pytest.raises(AgentError, match="MAX_BROWSER_AUTHORITY_REQUIRED"):
+        four_hub.publish_due(target_scope=scope)
+    four_hub.settings.app["max"]["browser"]["worker_lock_proof_required"] = False
+    with pytest.raises(AgentError, match="MAX_BROWSER_AUTHORITY_CONFIGURATION_INVALID"):
+        target_scope(four_hub, "max", _approved_hash(four_hub, "max"), database, max_browser=True,
+                     dispatch_id=MAX_DISPATCH_ID)
+
+
+@pytest.mark.parametrize("outstanding,denied", [
+    (None, False), ("sending", False), ("unknown", False), (None, True),
+])
+def test_hub_max_dispatch_claims_only_exact_browser_target(four_hub, monkeypatch, outstanding, denied):
+    from sqlalchemy import select
+    from max_postiz_agent import news_send_admission
+
+    _ensure_running_control(four_hub)
+    pin = _max_browser_binding(four_hub)
+    dispatches = {target_id: approve(four_hub, variant_id)
+                  for target_id, variant_id in variants(four_hub).items()}
+    with four_hub.db.session.begin() as session:
+        telegram = session.get(Dispatch, dispatches["telegram"])
+        telegram.state, telegram.owner, telegram.lease_until = "sending", "previous-worker", 0
+        selected = session.get(Dispatch, dispatches["max"])
+        session.add(Dispatch(id=MAX_DISPATCH_ID, variant_id=selected.variant_id, approval_id=selected.approval_id,
+                             revision=selected.revision, snapshot_hash="0" * 64, snapshot=selected.snapshot,
+                             due_at=selected.due_at - 10, state=outstanding or "pending"))
+    scope = target_scope(four_hub, "max", pin, _approved_database_hash(four_hub), max_browser=True,
+                         dispatch_id=dispatches["max"])
+    four_hub.editorial_leader_proof, four_hub.editorial_leader_check = object(), lambda: None
+    sent = []
+    locked = False
+
+    @contextmanager
+    def admission():
+        nonlocal locked
+        if denied:
+            raise AgentError("STORAGE_ADMISSION_GOVERNANCE_BLOCKED", 429)
+        locked = True
+        yield {"operation": "new_send"}
+        locked = False
+
+    def send(dispatch, target):
+        assert not locked
+        with four_hub.db.session() as session:
+            row = session.scalar(select(Audit).where(Audit.action == news_send_admission.ACTION))
+            assert row.details["attempt_binding"] == news_send_admission.attempt_binding(dispatch, target)
+            assert row.details["storage_admission"]["operation"] == "new_send"
+        sent.append((dispatch.id, target.id))
+        return Delivery("confirmed", "synthetic-max")
+
+    monkeypatch.setattr(news_send_admission, "locked_new_send_admission", admission)
+    monkeypatch.setattr(four_hub, "_send", send)
+    if outstanding or denied:
+        reason = "NEWS_MAX_OUTSTANDING_DELIVERY" if outstanding else "STORAGE_ADMISSION_GOVERNANCE_BLOCKED"
+        with pytest.raises(AgentError, match=reason):
+            four_hub.publish_due(target_scope=scope)
+        assert not sent
+        with four_hub.db.session() as session:
+            assert session.get(Dispatch, dispatches["max"]).attempts == 0
+            assert session.scalar(select(Audit).where(Audit.action == news_send_admission.ACTION)) is None
+        return
+    assert four_hub.publish_due(target_scope=scope) == 1
+    assert sent == [(dispatches["max"], "max")]
+    with four_hub.db.session() as session:
+        assert session.get(Dispatch, dispatches["max"]).state == "published"
+        assert session.get(Dispatch, MAX_DISPATCH_ID).state == "pending"
+        assert session.get(Dispatch, dispatches["telegram"]).state == "sending"
+        for target in ("vk", "pikabu"):
+            assert session.get(Dispatch, dispatches[target]).state == "pending"
+
+
+def test_max_dispatch_worker_holds_proof_lock_for_one_pass(four_hub, monkeypatch):
+    pin = _max_browser_binding(four_hub)
+    monkeypatch.setattr(four_hub.db.engine.dialect, "name", "postgresql")
+    monkeypatch.setattr(four_hub, "dispatch_database_identity_sha256", lambda: "a" * 64)
+    actions = []
+
+    class State:
+        def __init__(self, _core):
+            pass
+
+        def read(self):
+            return {"paused": False}
+
+        @contextmanager
+        def worker_lock(self, *, authority_proof):
+            assert authority_proof is True
+            actions.append("locked")
+            yield True
+            actions.append("unlocked")
+
+    def publish(**kwargs):
+        assert kwargs["target_scope"]["route"] == "max_browser"
+        assert not kwargs["stop_requested"]()
+        actions.append("publish")
+        return 1
+
+    monkeypatch.setattr(four_hub, "publish_due", publish)
+    run_worker(four_hub, "max", pin, "a" * 64, threading.Event(),
+               state_factory=State, max_browser=True, dispatch_id=MAX_DISPATCH_ID)
+    assert actions == ["locked", "publish", "unlocked"]
+
+
+def test_max_preclick_requires_exact_committed_receipt_and_current_policy(four_hub, monkeypatch):
+    from max_postiz_agent import news_send_admission as admission
+
+    profile_modules = Path(__file__).resolve().parents[1] / "multifunctional-platform" / "profiles"
+    monkeypatch.syspath_prepend(str(profile_modules))
+    dispatch = SimpleNamespace(id=MAX_DISPATCH_ID, owner="worker", attempts=1, approval_id="approval",
+                               snapshot_hash="a" * 64)
+    target = SimpleNamespace(id="max", binding_hash="b" * 64)
+    receipt = {"operation": "new_send", "profile": "news", "instance_id": "news-fixture", "allowed": True,
+               "state": "allowed", "reason_code": "STORAGE_ADMISSION_ALLOWED", "policy_id": "policy",
+               "policy_revision": 1, "policy_sha256": "c" * 64, "snapshot_sha256": "d" * 64,
+               "ready_sha256": "e" * 64}
+    with four_hub.db.session() as session:
+        with pytest.raises(AgentError, match="STORAGE_ADMISSION_ATTEMPT_RECEIPT_INVALID"):
+            admission.require_current_attempt(session, dispatch, target, receipt)
+    with four_hub.db.session.begin() as session:
+        four_hub.db.audit(session, admission.ACTOR, admission.ACTION, dispatch.id,
+                          attempt_binding=admission.attempt_binding(dispatch, target), storage_admission=receipt)
+    with four_hub.db.session() as session:
+        admission.require_current_attempt(session, dispatch, target, {
+            **receipt, "snapshot_sha256": "f" * 64, "ready_sha256": "0" * 64,
+        })
+        with pytest.raises(AgentError, match="STORAGE_ADMISSION_ATTEMPT_POLICY_CHANGED"):
+            admission.require_current_attempt(session, dispatch, target, {**receipt, "policy_sha256": "f" * 64})
+        dispatch.attempts = 2
+        with pytest.raises(AgentError, match="STORAGE_ADMISSION_ATTEMPT_RECEIPT_INVALID"):
+            admission.require_current_attempt(session, dispatch, target, receipt)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="production stop fence uses Linux pipes")
+def test_max_stop_fence_reaches_running_browser_child(monkeypatch):
+    from max_postiz_agent.news_max_stop import MaxDispatchStop, STOP_FD_ENV, require_max_dispatch_running
+
+    stop = MaxDispatchStop()
+    try:
+        monkeypatch.setenv(STOP_FD_ENV, str(stop.reader_fd))
+        require_max_dispatch_running()
+        code = (
+            "from max_postiz_agent.news_max_stop import require_max_dispatch_running; "
+            "import os, select, sys; "
+            'print("open", flush=True); '
+            'assert select.select([int(sys.argv[1])], [], [], 5)[0]; '
+            "require_max_dispatch_running()"
+        )
+        with subprocess.Popen(
+            [sys.executable, "-c", code, str(stop.reader_fd)],
+            pass_fds=(stop.reader_fd,), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        ) as child:
+            assert child.stdout.readline().strip() == "open"
+            stop.set()
+            _, stderr = child.communicate(timeout=10)
+            assert child.returncode != 0 and "NEWS_DISPATCH_STOP_REQUESTED" in stderr
+    finally:
+        stop.close()
 
 
 def test_news_dispatch_role_holds_lock_and_calls_only_scoped_publish():

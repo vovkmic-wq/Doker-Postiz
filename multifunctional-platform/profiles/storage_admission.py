@@ -1,6 +1,6 @@
 """Fail-closed admission from a read-only, pinned D11 storage snapshot.
 
-The adapter does not collect metrics or mutate storage. Runtime policy v2 must
+The adapter does not collect metrics or mutate storage. Runtime policy v2/v3 must
 be pinned by deployment configuration. The explicitly marked E8 synthetic mode
 continues to exercise the v1 calculation without making fixtures runtime policy.
 """
@@ -617,7 +617,8 @@ def check_storage_admission(
         if policy.get("mode") != "dry_run" or policy.get("synthetic_only") is not True:
             return _blocked("STORAGE_ADMISSION_SYNTHETIC_POLICY_REQUIRED")
     else:
-        if (policy.get("schema") != "storage-policy-v2" or policy.get("mode") != "runtime"
+        if (policy.get("schema") not in {"storage-policy-v2", "storage-policy-v3"}
+                or policy.get("mode") != "runtime"
                 or policy.get("synthetic_only") is not False):
             return _blocked("STORAGE_ADMISSION_RUNTIME_POLICY_REQUIRED")
         policy_pin = env.get("EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256")
@@ -644,14 +645,20 @@ def check_storage_admission(
 
         try:
             report = evaluate_runtime_storage(snapshot, policy, now=now)
-        except (TypeError, ValueError, OverflowError):
-            return _blocked("STORAGE_ADMISSION_EVALUATION_INVALID")
+        except (TypeError, ValueError, OverflowError) as exc:
+            reason_code = (
+                "STORAGE_ADMISSION_POLICY_EXPIRED"
+                if (isinstance(exc, ValueError)
+                        and str(exc) == "STORAGE_RUNTIME_POLICY_EXPIRED")
+                else "STORAGE_ADMISSION_EVALUATION_INVALID"
+            )
+            return _blocked(reason_code)
         if not isinstance(report, dict):
             return _blocked("STORAGE_ADMISSION_REPORT_INVALID")
         gates = report.get("gates")
         result = gates.get(operation) if isinstance(gates, dict) else None
         if (report.get("instance_id") != instance_id or report.get("profile") != profile
-                or report.get("policy_schema") != "storage-policy-v2"
+                or report.get("policy_schema") != policy.get("schema")
                 or report.get("policy_id") != policy_id or report.get("policy_revision") != revision):
             return _blocked("STORAGE_ADMISSION_REPORT_SCOPE_MISMATCH")
         if result not in {"allowed", "allowed_with_warning", "blocked"}:

@@ -1,7 +1,42 @@
 # Техническое задание: многофункциональная редакционная платформа в Docker
 
-Состояние документа сверено 6 декабря 2026 года; датированные ниже записи
-сохраняют историю соответствующих проверок.
+### E8 sequential final-observation coordinator — 10 December 2026
+
+`deployment/e8/a22n_final_capacity_observation.py` adds a local synthetic
+coordinator for two ordered challenge/receipt rounds. Each round creates a new
+nonce-bound challenge, performs exactly one observer exchange, then exactly one
+durable verified consume before the next round. It requires increasing receipt
+sequence and observation time, rejects replay through the challenge verifier
+and replay ledger, and returns `executable=false`. Exchange/consume errors are
+not retried. The transport and consume callback are injected seams: production
+must bind them directly to the trusted owner-pinned observer and durable replay
+path. This helper does not establish that provenance and does not authorize or
+invoke Docker. A failed post-consume monotonicity check can leave the receipt
+spent; reconciliation is required and retry is forbidden. The VM113 executor
+and authorization consumer remain fail-closed pending authenticated transport,
+anti-rollback/restore proof, writer fencing, atomic Docker handoff, Linux
+read-back and A22-N workload acceptance.
+
+### E8 bounded Docker inventory reads — 11 December 2026
+
+Read-only Docker API calls must use an absolute monotonic deadline as well as a
+per-operation socket timeout, because a peer can keep an inactivity timeout alive
+by slowly sending bytes. Each JSON response is capped by the smaller of its
+per-read timeout and the shared deadline. Multi-request project inventory and
+inspect operations share one deadline capped at 300 seconds across the initial ID
+list, container details and final ID recheck; each default per-read cap is 8
+seconds. Expiry fails closed with a stable reason code. This bounds the local
+observer; it does not establish trusted Docker state, authorize container creation,
+or replace Linux/VM acceptance or representative capacity measurements.
+
+Состояние документа сверено 11 декабря 2026 года; датированные записи ниже
+сохраняют историю проверок. Последняя read-only сводка VM113 находится в
+[`README.md`](README.md) и
+[`deployment/e8/VM113_NEWS_RU_PRODUCTION.md`](deployment/e8/VM113_NEWS_RU_PRODUCTION.md):
+RSS→PostgreSQL подтверждён для установленного образа, сбор разрешён, подготовка
+закрыта bootstrap policy, прямой DNS к 47news из гостя не подтверждён. Это
+операционный снимок, не изменение нормативных критериев E0–E9; A22-N и полная
+приёмка остаются открыты.
 
 ### E8 A22-N local image IDs under Docker 29 containerd store — 4 December 2026
 
@@ -789,7 +824,14 @@ redirect за пределы записи реестра или изменени
 не менее 6 букв, не менее одного русского лексического маркера и не менее 80%
 кириллицы; короткий/неоднозначный title получает `SOURCE_LANGUAGE_UNCERTAIN`, а
 явно нерусский или смешанный — `SOURCE_LANGUAGE_NOT_RU`. Body должен содержать не
-менее 30 букв, не менее двух русских маркеров и не менее 80% кириллицы.
+менее 30 букв, не менее одного русского маркера и не менее 80% кириллицы.
+Порог одного маркера и расширенные RU/BG словари задаются только явным профилем
+`news_ru` для NEWS RU intake/preview; остальные вызовы сохраняют прежние словари
+и default двух маркеров. Это эвристика: тело с одним
+русским маркером и без распознанных нерусских маркеров принимается, но отсутствие
+известного иностранного маркера не доказывает русский язык. Неучтённый кириллический
+язык может пройти; языковой gate не даёт права на подготовку или публикацию и не
+заменяет независимые проверки до черновика.
 Отличительные буквы иных кириллических письменностей не принимаются за русский.
 Отсутствующий parser tag, а также `auto` и `und`, означает отсутствие parser
 сигнала, а не утверждение о языке; в этом случае допускай материал только по
@@ -829,6 +871,11 @@ RU-классификации. Preview дополнительно возвращ
 Если старое ранее принятое observation не проходит текущий gate, worker фиксирует
 terminal `review_required` claim с exact observation/profile revision/reason и не
 повторяет preview при следующих циклах.
+Тематический NEWS RU gate допускает локальный `topic_match_mode=any_token`:
+достаточно совпадения одного полного слова из include-терма с заголовком или
+текстом. Это расширяет только очередь кандидатов; права, язык, свежесть,
+исключённые темы, дедупликация и отдельные допуски preparation/publication
+сохраняются. Прочие профили остаются в стандартном режиме `any`.
 Домен `.ru` не является подтверждением языка. Краткие самостоятельные заметки
 со ссылками допустимы только в рамках отдельно проверенной политики источника;
 отсутствие перевода не даёт права на перепечатку или медиа.
@@ -1351,6 +1398,13 @@ inode. Мягкий порог предупреждает и ограничив�
 durable attempt записи; отказ записи означает ноль внешних эффектов. Возобновление
 не снимает ручные паузы.
 
+Для приёмки A26 обслуживание автоматически запускает очистку при достижении
+мягкого порога по байтам или inode. На затронутом томе оно выбирает записи,
+разрешённые действующей политикой хранения, от самых старых к новым. После
+каждой ограниченной партии обслуживание измеряет фактически свободные байты
+и inode и прекращает очистку при восстановлении запаса. Если кандидаты
+исчерпаны и достигнут жёсткий порог, новый сбор приостанавливается.
+
 NEWS admission consumes the existing read-only `storage_governance.evaluate_storage`
 gates only for new collection and new preparation. Recipe S04 checks new preparation
 claims before durable claim/bind. Finance historical batch import checks new
@@ -1821,7 +1875,10 @@ evidence. Рендер оставил шесть external networks, включа
 owner control-plane создаёт internal network в своём Compose project, NEWS project
 ссылается на него как `external=true`; точная identity/receipt и cross-project
 связность не установлены, execution validator это не принимает. Postiz инфраструктура пока делит широкую
-`fixture` сеть. Generated DB bind mounts используют `create_host_path=true`.
+`fixture` сеть. Исторический снимок generated DB bind mounts использовал
+`create_host_path=true`; актуальный offline 0.15.28 renderer теперь закрепляет
+отказ от автосоздания для configuration и data bind mounts. Runtime mount
+identity и наличие ожидаемых томов этим изменением не проверяются.
 Policy/token contents и фактическая авторизация gateway не доказаны сетевой
 конфигурацией. Маршрут BFF — source evidence, не browser read-back.
 Точный service→role inventory и blockers находятся в
@@ -3898,7 +3955,7 @@ only. They do not prove Linux mount UUID, root-only permissions, ext4 fsync, or
 production trust pins. No VM, Docker, or effect was used; Linux acceptance is
 still outstanding.
 
-#### A22-N create-only executor candidate and current VM102 blockers — 3 December 2026
+#### A22-N create-only executor candidate and historical VM102 blockers — 3 December 2026
 
 `deployment/e8/a22n_create_executor.py::execute_create_only` is a candidate
 effect boundary. It first requires the executable-plan gate, obtains the payload
@@ -4056,16 +4113,17 @@ include Windows/POSIX capabilities and PostgreSQL/owned-monitor QA. This full
 local check does not change the synthetic-only scope of this Compose replay or
 establish production/runtime acceptance.
 
-### Read-only Proxmox target recheck — 4 December 2026, 22:10 Europe/Moscow
+### Historical read-only Proxmox target recheck — 4 December 2026, 22:10 Europe/Moscow
 
 SSH with strict host-key checking, bound to Wi-Fi `10.20.30.93`, reached Inspur
 `10.20.30.69`: PVE `pve-manager` is 9.3.1, VM102 is running, and VM113 has no
 configuration on that node. SSH password authentication to `10.20.30.142` was
-rejected; VM113's current state was therefore not verified in this session.
+rejected; VM113's state was therefore not verified in this session. Later
+read-only evidence for VM113 is linked from the current E8 README and runbook.
 Keep A22-N targeted at VM113 and do not substitute VM102 or infer VM112 state.
 No management-plane, VM, Docker, network, or workload state was changed.
 
-### Read-only VM102 idle resource baseline — 4 December 2026, 22:18 Europe/Moscow
+### Historical read-only VM102 idle resource baseline — 4 December 2026, 22:18 Europe/Moscow
 
 QGA on Inspur VM102 reported 32,933,019,648 B available RAM, no swap, memory
 PSI `some/full avg10/60/300=0.00`, 22,767,202,304 B free on
@@ -4074,7 +4132,7 @@ were not sampled. This is idle-state evidence only; it does not prove complete
 stack capacity or A22-N workload fitness. VM113 remains unverified because its
 Proxmox host `.142` rejected SSH authentication in the preceding check.
 
-### Текущий LAN NTP OMV — сведения владельца, 4 декабря 2026
+### Исторические сведения владельца о LAN NTP OMV — 4 декабря 2026
 
 OMV сообщает сервис `10.20.30.143:123/UDP` (`lan-ntp`, Compose
 `/opt/lan-ntp/compose.yaml`). Конфигурация: chrony 4.3 с `-x`, read-only rootfs,
@@ -4112,7 +4170,7 @@ runtime acceptance. A22-N and E9 remain closed.
 
 NEWS использует штатный `collect_web` и `SafeHTTP` из пакета 0.15.28. Сборщик сохраняет условные запросы RSS и обработку HTTP 304. JSON API и HTML-профили допускаются после проверки конкретного маршрута, прав и доказательств источника. Нормализация входящих событий Telegram/MAX подключается только к разрешённому транспорту получения событий. Предоставленные файлы содержат 565 записей-кандидатов; каталог не подключён и не проверен на VM113. Прежний счёт 150 — исторический, неполный. При импорте записи остаются выключенными до проверки доступа, прав, языка, географии и дублей.
 
-## Актуальный read-only снимок VM113 — 6 декабря 2026, около 17:24 МСК
+## Исторический read-only снимок VM113 — 6 декабря 2026, около 17:24 МСК
 
 Через авторизованный Proxmox UI на `10.20.30.142` (Proxmox VE 9.2.32) около 17:24 МСК наблюдалась VM113 `max-postiz-cas-clone` в состоянии `running`. На странице оборудования указаны 2 vCPU, 15 GiB RAM, загрузочный диск 120 GiB, второй диск 160 GiB, отдельный диск 50 GiB с serial `MAXPOSTIZ-E0-113` и `net0` `virtio=02:00:00:00:01:13,bridge=vmbr113`. Сводка показывала 9.59/15 GiB RAM, 11.78% использования 2 CPU и guest IP-адреса `198.19.64.2`, `198.18.26.33`.
 
@@ -4120,7 +4178,7 @@ NEWS использует штатный `collect_web` и `SafeHTTP` из пак
 
 В дереве ресурсов VM112 не имела индикатора `running`, VM109 имела; никакие действия над ними не выполнялись. Этот снимок supersedes прежние сообщения «VM113 без NIC/сети» только для текущего отображения конфигурации в Proxmox. QGA не проверяет маршруты или egress внутри гостя, Docker-контейнеры и фактический runtime, доступность источников/моделей/каналов, синхронизацию часов гостя, storage admission или состояние A22-N. Команды изменения состояния VM или сети не запускались. Изменений VM/Proxmox, тестов и отправок в рамках снимка не было. Для дальнейшей приёмки нужны независимые guest-exec read-back и runtime receipts.
 
-## Актуальный read-only QGA runtime/storage срез VM113 — 6 декабря 2026, около 17:40 МСК
+## Исторический read-only QGA runtime/storage срез VM113 — 6 декабря 2026, около 17:40 МСК
 
 Через авторизованную Proxmox node shell выполнены только гостевые read-only команды `qm guest exec 113 /usr/bin/free`, `qm guest exec 113 /usr/bin/docker ps` и `df` для `/`, `/srv/max-postiz-e1`, `/srv/editorial-containers`. Видимые строки Docker включали NEWS RU Postiz/Elasticsearch/Temporal/Redis/PostgreSQL и API-профили NEWS, recipes, finance, trend-media с тегом агента `0.15.28`; срез не фиксирует полный список/точные image IDs и не проверяет API/UI, состояние очереди, паузу/права отправителя, маршруты/egress или живую доставку.
 
@@ -4206,6 +4264,16 @@ stale, altered, low-byte/low-inode, mismatched observer, guest, daemon, mount,
 plan or signed digest fails before consume or create. A valid capacity result is
 still only `capacity_preflight_matched_not_authorized`.
 
+Current fail-closed boundary, 9 December 2026: public
+`consume_vm113_authorization()` is a refusal stub returning
+`A22N_AUTH_FINAL_CAPACITY_GATE_UNAVAILABLE` before opening or writing the
+authorization journal. `execute_vm113_create_only(*, plan)` is likewise a
+refusal-only entry point returning `A22N_EXECUTOR_FINAL_CAPACITY_GATE_UNAVAILABLE`;
+it accepts no authorization, observation, runtime, or artifact arguments and
+contains no Docker handoff. This closes the direct-consume bypass while no
+fresh final measurement and bounded/isolated writer boundary exist. Generic
+schema-v1 consume helpers remain separate and do not authorize VM113 creation.
+
 The shared executable plan allowlist remains empty and the create path remains
 blocked pending other A22-N gates. These are synthetic Windows checks of
 authorization/preflight/consume logic only. No live observer key, Linux mount,
@@ -4214,6 +4282,20 @@ performed. The VM113 v3 trust/mount inventory still needs independent Linux
 review and a fresh signed operational observation before it can be used.
 
 ## E8 nonce-bound capacity challenge verifier — 7 December 2026
+
+### Append-only receipt v3 with Docker network identity — 9 December 2026
+
+Keep receipt v2 byte/schema behavior unchanged. The new receipt-v3 schema adds
+`docker.network_ids`, an exact map from the owner-approved logical Compose
+network names to observed Docker 64-hex network IDs, signed in the same payload
+as the Docker daemon ID and data root. The map is bounded (1–32 entries), uses
+strict lowercase name and ID syntax, and the verifier requires exact equality
+with the separately owner-pinned expected mapping. This prevents a name-only or
+`internal=true` declaration from being treated as proof of the live network.
+The v3 signer and verifier remain pure contract helpers: they do not establish
+trust pins, collect Docker state, persist replay state, or authorize Docker.
+The observer and execution path must be explicitly versioned before using v3;
+existing v2 artifacts remain historical and are not upgraded in place.
 
 `deployment/e8/a22n_capacity_challenge.py` is an isolated, non-authorizing
 verifier. Challenge v1 binds VMID 113, a UUID request ID, 32 random bytes encoded
@@ -4291,3 +4373,204 @@ prohibited until secure connection/path binding, an independently trusted
 monotonic checkpoint, and a tested restore/reconciliation procedure are
 implemented. Never resume receipt acceptance from a restored ledger without
 that reconciliation.
+
+## E8 separate NEWS/control-plane Compose pair validator — 9 December 2026
+
+`deployment/e8/news_compose_topology.py` renders the exact existing 0.15.28
+`instance_plan.render_control_plane_compose` and
+`render_instance_compose` outputs, using the five canonical empty-source profile
+templates and a literal shared network name. A duplicate-key-rejecting YAML
+validator checks the exact control service inventory
+(`platform-image-check`, `profile-control-postgres`, `profile-control-init`),
+the paused NEWS base inventory (`postgres`, `editorial-db-init`, `profile-api`),
+every service/network membership, and both project names. The control project
+owns exactly one `internal: true` network; the NEWS project declares that exact
+name `external: true` with no ownership/privacy flags, and `profile-api` alone
+joins it. It rejects added services/members, network-name drift, privacy drift,
+published ports, host networking, undeclared host paths and elevated container
+access. Service and top-level field inventories are allowlisted; mounts, tmpfs,
+secret sources, named-volume options, network attachment options, image
+references, commands, environment, dependencies and healthchecks must match the
+rendered 0.15.28 contract exactly. This rejects host-root and Docker-socket
+binds, bind-backed named volumes, host namespaces, `volumes_from`, `build`, extra
+secrets/configs, network aliases and static addresses. The renderer copies the
+fixed dependency closure and profile templates from one captured byte snapshot,
+runs that copy with `sys.executable -I`, checks imported module/schema paths,
+and the parent independently verifies returned service documents, artifact
+hashes, metadata and canonical manifest hash. Source/profile hashes are compared
+against those captured bytes in
+`deployment/e8/news-control-plane-compose-manifest.json`.
+The subprocess, reduced environment and copied tree are not an OS or network
+sandbox and retain the caller's privileges. This mechanism narrows Python
+imports and inputs; it is for reviewed, hash-pinned source only and is not a
+boundary for untrusted code.
+
+This resolves the old contradictory combined-file `external=true/internal=true`
+diagnostic for this generated two-project base topology. The 18-service combined
+render remains a historical synthetic fixture and is not accepted as production
+topology. This validator runs no Compose or Docker command, creates no resources,
+and does not verify external network ownership, worker/model overlays, effective
+routes, runtime state, image allowlists, storage admission, or production
+eligibility. Its status is `offline_topology_validated_runtime_unverified` and
+`runtime_authorized=false`; all runtime/create gates stay fail-closed.
+
+Every host bind in this generated base pair uses long syntax with
+`bind.create_host_path: false`, including read-only profile configuration,
+PostgreSQL data, and application state/media/logs. The topology validator
+rejects an autocreate-enabled or incomplete bind so Compose cannot silently
+create a missing source path on the host root filesystem. This is an offline
+contract only: actual mount identity and required-volume presence still need
+runtime verification before any start.
+
+### E8 consume-journal copy candidate — 9 December 2026
+
+The unaccepted offline utility reads the schema-v1 authorization journal and
+can copy only its authorization rows to a separate schema-v1 destination. It
+does not upgrade the schema, create capacity-replay tables, or join the
+independent `a22n-capacity-replay-v1` ledger. It is not approved to replace an
+operational journal and must not be called by production startup or executor.
+Its hash/count receipt is migration provenance only, not anti-rollback proof;
+published output without a durable receipt requires manual reconciliation and
+a new unique output path. Linux durability and production restore acceptance
+remain unproven.
+
+## E8 current receipt v3 and authorization v4 contracts — 9 December 2026
+
+Capacity receipt v3 is an append-only pure signed contract. It carries the
+observer's exact Docker logical-network-name to Docker network-ID mapping inside
+the daemon identity. `a22n_capacity_replay.consume_capacity_receipt` can persist
+v2 or v3 replay state in its separate schema-v1 ledger and always returns a
+non-authorizing status. A v2 receipt lacks network IDs and must never satisfy
+the VM113 create gate.
+
+VM113 authorization v4 binds the owner-approved plan, capacity policy hash,
+runtime-binding hash and exact network mapping. It deliberately omits the hash
+of a future final measurement. Its pure verification helper accepts
+`reported_networks` only as an untrusted caller claim, returns
+`...not_executable`, enforces a maximum 300-second authorization lifetime, and
+does not verify a live Docker readback or runtime-binding file. v1-v3 schema and
+verification behavior remain historical and unchanged. These contracts do not
+authorize Docker.
+
+Before enabling any VM113 create path, the coordinator must authenticate a
+one-shot challenge/response to the external observer, derive expected pins only
+from the verified owner-signed authorization/runtime binding, require receipt
+v3, compare actual network IDs, persist and read back replay state, and prove
+anti-rollback/restore. It must also hold a complete global writer/lifecycle
+fence from the fresh final measurement through one exact create-only call. The
+current observer has no challenged signing transport; replay has no independent
+anti-rollback anchor; and the executor/authorization consumer remain
+fail-closed. No live observer, network, VM or Docker acceptance follows from
+these offline tests.
+
+## E8 VM113 receipt downgrade guard — 9 December 2026
+
+The general `consume_capacity_receipt` API retains receipt v2/v3 parsing for
+historical evidence and remains non-authorizing. A VM113 create coordinator must
+use `consume_vm113_capacity_receipt_v3`, which rejects any receipt without the
+v3 schema marker before opening the replay database. This guard prevents the
+legacy receipt without Docker network IDs from satisfying the VM113 create
+receipt gate. The adapter still accepts caller-supplied verifier arguments and
+returns only `verified_not_authorized`; it is not wired to authorization or the
+executor. Owner-binding derivation, anti-rollback, observer transport, final
+measurement, writer fencing and Linux/runtime acceptance remain open.
+## E8 replay ledger capacity and expiry boundary — 9 December 2026
+
+The evidence-only receipt replay ledger has hard limits of 100,000 consumed
+receipts and 256 observer/key scopes. At either limit, new consumption fails
+closed with `A22N_CAPACITY_REPLAY_LEDGER_CAPACITY`; history is never deleted or
+compacted automatically because doing so could weaken replay protection. A
+separate reviewed migration/restore design is required before a deployment can
+approach these limits. Expiry is exclusive: challenge validation and receipt
+signing/verifying reject timestamps equal to the exact expiry instant. These
+limits bound local memory/work and timestamp-boundary ambiguity, but validation
+remains O(n) up to the configured cap. A local warm-cache synthetic SQLite
+benchmark measured 10,000 rows at 0.105 s validation / 0.016 s snapshots and
+100,000 rows at 1.215 s / 0.176 s; peak Python allocations were 2.67/3.15 MB
+and 26.69/29.39 MB respectively, with a 65.45 MB DB at 100,000 rows. This is
+not a process-RSS, SQLite-native-memory, Linux, production-I/O or concurrency
+measurement. A replay-preserving migration/restore design remains required.
+
+## E8 receipt freshness and replay sequence bounds — 10 December 2026
+
+Receipt-v3 verification, including static bundle validation, applies the
+stricter of the signed policy's `max_receipt_age_seconds` and the verifier's
+hard 20-second limit. A receipt older than the signed policy limit is rejected
+before replay state is consumed or reported as verified.
+Receipt-v2 and v3 sequence values are bounded to SQLite's signed 64-bit integer
+range before persistence. These checks do not change the non-authorizing status
+of verification or close the live observer, anti-rollback, Linux or VM113 gates.
+These limits do not provide an anti-rollback anchor or production
+authorization.
+### E8 v2 receipt expiry classification — 9 December 2026
+
+For receipt timestamps, test challenge-window membership before future-time
+classification. An observation exactly at `expires` is outside the window even
+when the caller's verification time is one second earlier. This makes the
+exclusive boundary explicit and testable without relying only on the challenge
+expiry precheck. Targeted v2 challenge suite: 52 passed; production gates are
+unchanged.
+
+
+### E8 owner-trusted VM113 receipt preflight — 9 December 2026
+
+`deployment/e8/a22n_capacity_trust_preflight.py` adds
+`consume_vm113_capacity_receipt_with_owner_trust`. It verifies the owner-pinned
+authorization-v4 and the exact raw runtime-binding-v3 bytes/runtime identity,
+derives the observer ID and key from that owner-signed binding, and checks the
+observer-signed capacity policy and mount inventory. It binds the challenge to
+the authorization, policy, plan and runtime-binding hashes, then invokes the
+receipt-v3 replay ledger. Success remains
+`vm113_capacity_evidence_verified_not_authorized` (with replay status
+`verified_not_authorized`): this is not authorization consumption, Docker access,
+or executor enablement.
+
+The helper checks supplied `measured_network_ids` and runtime identity against
+signed claims, but provenance remains the caller's responsibility. It does not
+prove live held-socket provenance or launch observer transport. Windows tests use
+a test-only SQLite seam. Latest repeated local checks: 202 passed, 1
+Windows-only skip; targeted Ruff and `git diff --check` passed. No live VM,
+Linux, Docker, or production-ledger evidence was collected.
+
+### E8 prestart bundle version mismatch — 9 December 2026
+
+The current prestart bundle manifest is v1 and its historical fixture contains
+authorization v2. The current VM113 signed-bundle verifier requires authorization
+v3, runtime-binding-v3, and two signed capacity observations; the manifest does
+not carry those observation files or their trust binding. The loader therefore
+rejects v2 with `A22N_PRESTART_BUNDLE_AUTH_VERSION_UNSUPPORTED`. It cannot yet
+produce a valid current v3 bundle, and this is not accepted E8 evidence. A new
+versioned manifest and fixture carrying the exact capacity policy, both signed
+observations, owner-derived observer key binding, and mount inventory must be
+implemented and reviewed before any prestart bundle can advance. No execution
+allowlist or VM state is enabled by this guard.
+
+#### Static bundle file-count limit — 9 December 2026
+
+The preceding v1 downgrade note records the historical loader and fixture. The
+current candidate static loader is schema v2 and verifies signed
+authorization-v4, runtime-binding-v3, capacity policy/challenge/receipt-v3,
+and the bounded artifact map. It checks signatures and bytes only; it does not
+measure the runtime, consume replay state, or authorize execution.
+
+The v2 static verifier's 256-file maximum includes the bundle manifest itself;
+no more than 255 payload files are accepted. This bound does not supply the
+runtime observation, establish runtime identity, authorize execution, or
+satisfy VM113 acceptance. Its 255-payload boundary acceptance is a manifest
+schema-validation test; the 256-payload rejection is checked before opening
+payload files. Linux descriptor and guest-runtime checks remain required.
+
+
+## E8 replay candidate lookups — 10 December 2026
+
+The schema-v1 evidence ledger checks only the incoming challenge nonce and canonical receipt digest with equality lookups on their existing UNIQUE indexes. Replay sequence is read by observer/key primary key. Database integrity validation compares the latest receipt sequence/request ID per scope in SQL rather than materializing all history in Python. `PRAGMA integrity_check` and row counts remain in the fail-closed path to validate integrity and enforce the 100,000-receipt/256-scope limits; therefore total work remains O(n) to the cap. No cap, history, schema, transaction, or authorization behavior changes. This is local implementation evidence only; current-hash Linux RSS/I/O/concurrency measurements, anti-rollback/restore, live observer transport and VM113 acceptance remain open.
+
+## NEWS RU candidate freshness window — 11 December 2026
+
+The paused `news-ru-no-translation` profile template accepts candidates up to
+43,200 seconds (twelve hours) after publication. This widens candidate discovery
+for unevenly updated local feeds; it does not change the five-minute poll
+interval, one-per-hour delivery limit, rights/language/geographic/exclusion
+gates, deduplication, manual approval, or paused state. Generic NEWS and other
+profile examples retain their existing freshness values. This is a template
+and local-gate change only; VM113 runtime remains unchanged.

@@ -94,7 +94,7 @@ snapshot contents, and paths are never copied into application logs.
 Unset mode remains a compatibility path for existing unit harnesses only; a
 configured input directory without a mode and any unknown mode fail closed.
 `synthetic_test` requires `E8_SYNTHETIC_TRANSPORT=1` and an explicitly synthetic
-dry-run policy. `required` accepts only `storage-policy-v2` in runtime mode and
+dry-run policy. `required` accepts runtime `storage-policy-v2` and `storage-policy-v3` and
 `storage-snapshot-v2` with matching instance/profile/policy revision, full component
 coverage and exact collector identity. The deployment must provide
 `EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256` matching the exact policy bytes and
@@ -127,6 +127,36 @@ key must remain exclusive to the pinned collector. Hashes inside a signed policy
 not replace reading and checking their referenced artifacts when issuing that policy. No
 production thresholds have been selected. Do not deploy test fixtures or relabel
 synthetic thresholds as measured budgets.
+
+## Runtime storage-policy-v3 continuity — 12 December 2026
+
+The additive `storage-policy-v3` contract permits an absent policy lifetime only
+for the exact tuple `continuity_mode=collection_only_until_revoked`,
+`instance_id=news-ru-production-vm113`, `profile=news`, and the signed operation
+list `[new_collection]`. An optional collection bootstrap is accepted only with
+the existing exact VM113 bootstrap marker and `throughput_per_hour=null`. All
+other v3 policies require the ordinary bounded `valid_from`/`valid_until` pair.
+Unknown fields, other profiles/instances, wider operations, and malformed
+bootstrap scopes fail closed. The v2 byte contract is unchanged.
+
+Continuity does not make measurements or publication permanent. Every collection
+still needs freshly verified policy and observer signatures, the deployment's
+exact policy-byte SHA pin, a matching `snapshot.ready.json`, and the full current
+capacity evaluation. Stale bytes/inodes, missing or changed mounts, incomplete
+PostgreSQL/WAL/component coverage, stale backup/restore evidence, and hard-floor
+conditions continue to block collection. Preparation, generation and sending
+remain denied by this policy. `cycle-pins` retains its independent bounded
+issued/expiry checks; this policy schema does not renew or bypass pin expiry.
+
+This is a local contract/code change only. It has not been signed, deployed or
+applied to VM113 and does not authorize a live poll. The current retention
+planner and archive review remain non-applying/dry-run paths: choosing the oldest
+eligible records can be reported as a plan, but production auto-purge is not
+implemented. Any future automatic reclamation must select oldest explicitly
+retention-authorized records, archive and verify required packages first, and
+recheck holds/links/claims/dedup history under the existing C05 authorizer/CAS.
+It must fail closed when archive evidence or the authorizer is unavailable; active,
+unknown, quarantined, held, and hot dedup/history records remain protected.
 NEWS collection/preparation and Trend Media image/video generation now use the
 runtime admission adapter in production Compose `required` mode. Both generation
 workers check immediately before
@@ -443,18 +473,19 @@ the component layout above. Each PostgreSQL target specifies `cluster_id`,
 passing its digest. Only attach the database routes and filesystem paths that
 are required by this observer. Do not mount the Docker socket or sender secrets.
 
-The publisher locks the destination while collecting, rejects older
-observations and writes the signed candidate via fsync and atomic replacement.
-Before a locked collection starts, the publisher durably removes
-`snapshot.ready.json`. It restores that file only after publishing and syncing
-the new signed snapshot. Required-mode admission needs the exact SHA-256 in
-this readiness file as well as a valid signature and fresh timestamp. The
-publisher's private write scope protects the readiness file. A failure during
-collection preserves the previous snapshot for reconciliation and immediately
-blocks new operations. Existing reconciliation and manual profile pauses are
-independent. If the publisher never starts or loses write access before clearing
-readiness, expiry of the last observation is still the fallback. Production
-evidence sources and scheduling remain open.
+The publisher locks the destination briefly to capture the policy and ready
+generation. It then verifies evidence, collects metrics and signs outside the
+lock. The final lock covers the generation and policy checks, rejection of older
+observations and ordered atomic replacements of `snapshot.json` and
+`snapshot.ready.json` with fsync. Required-mode admission verifies the ready
+file's exact snapshot SHA-256, signatures, scope and freshness. A known
+temporary measurement error can leave the prior generation usable within its
+original signed lifetime. An integrity or critical error atomically replaces
+only that generation's ready file with a non-ready marker. A concurrent update
+or explicit suspension cannot be overwritten by the older cycle. Existing
+reconciliation and manual profile pauses are independent. If the publisher
+never starts or loses access to the directory, freshness and policy expiry
+still apply to consumers.
 
 The lock is `.snapshot.lock`, created by the publisher as a regular mode-0600
 file. NEWS consumers mount the admission directory read-only and use a shared
@@ -1183,10 +1214,12 @@ pins from the approved authorities:
 
 The issuer re-reads archive bytes before signing. It removes an old
 `support.json` under lock and only exposes a new document after successful
-verification and atomic write. The Compose cycle suspends readiness first
-and only invokes the publisher if the issuer succeeds. A failed manual
-publication clears readiness under the publication lock. Configure cadence so the application
-observation remains fresh while archives are being verified.
+verification and atomic write. The Compose cycle invokes the publisher only
+after the issuer succeeds. Known temporary failures leave the preceding ready
+generation usable within its original expiry. Critical errors suspend only
+the matching generation, including when publication is invoked directly.
+Configure cadence so the application observation remains fresh while archives
+are being verified.
 
 On VM100 this path signed a support document from the restored PostgreSQL
 dump and uploads archive and published a snapshot checked by required-mode
@@ -1383,18 +1416,41 @@ bridge networks via `STORAGE_POSTGRES_NETWORK` and `STORAGE_HEALTH_NETWORK`.
 The issuer and suspension roles have no network. No container gets access
 to the Docker socket or sender secrets.
 
-The host lock covers the whole cycle. First the suspension role clears
-readiness. The pin verifier runs before measurement and again before
-publication. A bundle change or expiry keeps readiness closed. Classes,
-application readiness, support and publication run in order.
-A failure during measurement or verification retains the previous
-snapshot and keeps new admissions closed. On an execution timeout the runner
-reports an unknown result and only attempts cleanup of the exact one-shot
-container after checking its Compose ownership. Treat an unknown outcome
-as a read-back requirement. Recurring scheduling and the production pin
-authority's issuance workflow remain open.
+The host cycle lock serializes observation cycles. The separate publication
+lock guards generation capture and commit. The pin verifier runs before
+measurement and again before publication. With the VM113 host scanner, an
+offline service runs the publisher's `--preflight-volumes` mode with read-only
+binds of the pinned measurement `collector.json` and policy public key.
+It checks actual volume identity, free
+bytes and free inodes against the signed hard floors. A critical result skips
+the host scan and closes the matching generation. Classes, application
+readiness, support and publication then run in order. The publisher checks
+the same floors before collecting components and databases and again after
+that collection. It signs only the final volume rows. A failed final
+identity or hard-floor check suspends the matching ready generation without
+publishing any part of the candidate. The earlier supporting observation
+still bounds the signed snapshot's freshness.
 
-VM100 completed this Compose path with isolated PostgreSQL, actual API/C05
+After an allowlisted temporary failure on the VM113 host scan path, the runner
+checks the pinned volumes once more before retaining the previous ready
+generation. The confirmation does not repeat the long scan. The host scanner
+and its one read-only retry on a changed directory share a single 120-second
+monotonic deadline. A temporary confirmation failure such as lock contention
+can leave the exact previous snapshot usable only within its original signed
+expiry. The poll issuer, preparation worker and senders still recheck policy
+validity, snapshot age and the exact ready hash at durable admission. Integrity
+failures, observed hard floors and unclassified outcomes trigger a
+generation-checked suspension. The fast checks sample free space and mount
+identity at those instants. Capacity can change between samples. The existing
+freshness limit also applies if the cycle cannot run or is terminated before
+confirmation.
+
+On a role execution timeout the runner only attempts cleanup of the exact
+one-shot container after checking its Compose ownership. Treat an unknown
+outcome as a read-back requirement. The process does not change manual profile
+pauses.
+
+In the earlier VM100 rehearsal, the Compose path used isolated PostgreSQL, actual API/C05
 health handlers, and restored test artifacts. A second run with a corrupted
 archive left the signed snapshot byte-identical and readiness absent.
 The transient Compose containers were removed. Receipt

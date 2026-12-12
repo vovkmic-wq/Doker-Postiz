@@ -110,8 +110,12 @@ def test_media_compose_uses_allowlisted_entrypoint_roles_without_host_ports_or_s
             assert f"COPY multifunctional-platform/profiles/{module} ./" in dockerfile
         service = compose["services"][filename + "-worker"]
         assert service["environment"]["EDITORIAL_STORAGE_ADMISSION_MODE"] == "required"
-        assert any("/run/storage-admission:ro" in str(mount)
-                   for mount in service["volumes"])
+        admission_mounts = [mount for mount in service["volumes"]
+                            if isinstance(mount, dict) and mount.get("target") == "/run/storage-admission"]
+        assert len(admission_mounts) == 1
+        assert admission_mounts[0]["type"] == "bind"
+        assert admission_mounts[0]["read_only"] is True
+        assert admission_mounts[0]["bind"] == {"create_host_path": False}
     assert "ports" not in qa and "ports" not in worker and "ports" not in video_worker
     for service in (qa, worker, video_worker):
         assert all("docker.sock" not in str(mount) for mount in service.get("volumes", []))
@@ -194,7 +198,7 @@ def test_platform_image_compose_runs_only_the_offline_version_check():
 def test_shared_image_exposes_only_the_documented_role_names():
     assert set(platform_entry.ROLE_MODULES) == {
         "profile-api", "profile-control-init", "profile-control-role-init", "editorial-db-init", "news-poll",
-        "news-prepare", "news-dispatch",
+        "news-prepare", "news-dispatch", "news-poll-admission-issuer",
         "news-telegram-happ-relay",
         "finance-ingest", "recipe-normalizer",
         "media-qa", "media-qa-service", "media-generation", "media-video-generation",

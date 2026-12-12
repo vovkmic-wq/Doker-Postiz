@@ -12,7 +12,7 @@ from strict_json import loads as strict_json_loads
 
 
 MODULE_SHA256 = {
-    "guest_capacity": "cce02aca33fce119cef4f64aae3293451e2604a732785f88a3c0582245f888be",
+    "guest_capacity": "370ccd2e422b639293799efd591ca9747466bf0296f08ea9a528a63a777ec89f",
     "guest_capacity_vm113": "1801a587a2e4d8be7a37e93e7bf9bcea6263f429c812b993f3343ea4b51bb800",
 }
 

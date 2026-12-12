@@ -145,7 +145,12 @@
       },
       "single_project_render_classification": "synthetic_model_fixture_only",
       "single_project_render_is_production_acceptance": false,
-      "external_network_execution_support": "not implemented; execution validator remains fail-closed",
+      "external_network_execution_support": "offline validator implemented; runtime execution remains fail-closed",
+      "two_project_offline_manifest": {
+        "path": "deployment/e8/news-control-plane-compose-manifest.json",
+        "status": "offline_topology_validated_runtime_unverified",
+        "runtime_authorized": false
+      },
       "production_start_order": [
         "control_plane_owner",
         "news_profile"
@@ -323,7 +328,7 @@
       "sidecar_risk": "Rendered direct memberships isolate the sidecar from DB/control networks; live owner identity, IP assignment, endpoint connectivity and deny-path probes are unverified.",
       "control_network_owner": "shared_control_plane_project",
       "control_network_local_copy_allowed": false,
-      "control_network_compose_status": "contradictory_external_true_internal_true",
+      "control_network_compose_status": "historical_single_project_coalescing_not_executable",
       "control_network_compose_status_diagnostic_only": true
     },
     "resolved_candidate_evidence": [
@@ -382,7 +387,7 @@
       "generator_inputs": [
         {
           "path": "profiles/instance_plan.py",
-          "sha256": "bd92e752740eb3e3991c468436ec6f508692deb5b617e28308399917d740cb53"
+          "sha256": "4506a6f24ea3354dcf1d591683be93e9949e01e7d10bcc3ddea74503bf648065"
         },
         {
           "path": "profiles/compose.control-plane.yaml",
@@ -390,15 +395,15 @@
         },
         {
           "path": "profiles/registry.py",
-          "sha256": "69744f02987326038e88350ae666c170bc788f0e693ee5364dbeb217a2c38300"
+          "sha256": "f7b3a5dad23bacd8614e0a0e60875f405a4353d990e1fd7134c9dd50b4deba1e"
         },
         {
           "path": "profiles/validate_profiles.py",
-          "sha256": "d453d8a940a9d8ca57ebd77bf674db8ef727427c34166a5519915474d9e7c973"
+          "sha256": "dc1be2384408e7ec842fb23f38a7fe2c59848eba25f7dd09bbcce5baf669a6b5"
         },
         {
           "path": "profiles/profile.schema.json",
-          "sha256": "9894ca8ef2a573f8f67825e3c6550d48435719643cf38df072db4ad73005107a"
+          "sha256": "1d471d4e6b8d84baffa3d246a5aa0eb709af68fce07ce5a7dddbf0f58d666771"
         },
         {
           "path": "profiles/recipe_editorial_plan.py",
@@ -434,7 +439,7 @@
         },
         {
           "path": "profiles/examples/news-ru-no-translation.json",
-          "sha256": "4f9575a2971336e528d3f2270cf700e7eaf8058d9b9c00002be6368ca9cf7473"
+          "sha256": "a7363b852ded2bf50333bd353eb7f957be75a071d717a1d54f4ace031d7f832a"
         },
         {
           "path": "profiles/examples/recipes.json",
@@ -524,7 +529,7 @@
         },
         {
           "path": "profiles/news_prepare_runner.py",
-          "sha256": "bca24aefddb3d67e6d5443568f640961da4cd0dd920de1dcfe43048e29b6840a"
+          "sha256": "d35cd21b607a490d70e9e4f5d882c8a087de5ee4a9edc373bbe6350224d68a35"
         },
         {
           "path": "profiles/news_ru_draft.py",
@@ -570,13 +575,13 @@
           "id": "instance",
           "path": "generated/instance.yaml",
           "producer": "profiles/instance_plan.py::render_instance_compose(news-ru-template)",
-          "sha256": "041e103174f6f959a5fb736566289e0f2c52798f022e5e0025c505b8d128f63d"
+          "sha256": "6824f40f0b3a0cbd326247ecb33a983aa729447584af234ee9ba5c0d28abd1f6"
         },
         {
           "id": "role",
           "path": "generated/role.yaml",
           "producer": "profiles/instance_plan.py::render_role_provision_compose(news-ru-template)",
-          "sha256": "d776f7682b1e04714a5c96b8ab289d834c6b0ac854d30a87edf8b06a4bb68293"
+          "sha256": "4b25a7e6ae81013066f54eed18934972253603a5b737b77a87dfe0a6a830d763"
         }
       ],
       "generated_artifacts_scope": "snapshot_regression_provenance_only_not_production_pins",
@@ -591,13 +596,13 @@
           "kind": "generated",
           "id": "instance",
           "producer": "profiles/instance_plan.py::render_instance_compose(news-ru-template)",
-          "sha256": "041e103174f6f959a5fb736566289e0f2c52798f022e5e0025c505b8d128f63d"
+          "sha256": "6824f40f0b3a0cbd326247ecb33a983aa729447584af234ee9ba5c0d28abd1f6"
         },
         {
           "kind": "generated",
           "id": "role",
           "producer": "profiles/instance_plan.py::render_role_provision_compose(news-ru-template)",
-          "sha256": "d776f7682b1e04714a5c96b8ab289d834c6b0ac854d30a87edf8b06a4bb68293"
+          "sha256": "4b25a7e6ae81013066f54eed18934972253603a5b737b77a87dfe0a6a830d763"
         },
         {
           "kind": "source",
@@ -612,7 +617,7 @@
         {
           "kind": "source",
           "path": "profiles/compose.news-poll-worker.yaml",
-          "sha256": "a991cd7d1162df831da751f67b2358ffa53c00bdf57c08e0c15d540168c0a3d0"
+          "sha256": "570bab10bbd3a332539f17528346f7e76f107996f7c8d2064c11507e0d4427d9"
         },
         {
           "kind": "source",
@@ -655,13 +660,13 @@
           "sha256": "8538bee3d47fc371da053835dbec84ac5f396b49807538af920366d1dc03d759"
         }
       ],
-      "effective_config_sha256": "639bec1a80c192abfb0bbf503cf9fc3637e6bb990735410cc05bd82c6e9b196e",
+      "effective_config_sha256": "a797f28650b319f2b10e05241b092b779aaff1e5f9c6cd1ba7c5f26d94ceb0b2",
       "config_hash_format": "UTF-8 canonical JSON, sort_keys=true, compact separators; exact snapshot-root prefix replaced by <SNAPSHOT_ROOT>; path separators in the remaining root-relative suffix are normalized to '/'; all other values unchanged.",
       "snapshot_policy": "Inputs are read once with stable metadata, hashed from captured bytes, copied with those same bytes, and generated/rendered only from the isolated snapshot. No manifest self-hash; manifest status remains incomplete.",
       "image_evidence_inputs": [
         {
           "path": "deployment/e3/README.md",
-          "sha256": "e395f934d3f8c1b4a76ef47d319abcc21cbdbdf09aa841926fd54dc89d79fc48"
+          "sha256": "6c098910d1f2f7633fc932db53f7b819f87231bb166e557723748c3cc292f625"
         }
       ]
     },
@@ -751,7 +756,7 @@
       },
       {
         "path": "profiles/news_prepare_runner.py",
-        "sha256": "bca24aefddb3d67e6d5443568f640961da4cd0dd920de1dcfe43048e29b6840a"
+        "sha256": "d35cd21b607a490d70e9e4f5d882c8a087de5ee4a9edc373bbe6350224d68a35"
       },
       {
         "path": "profiles/news_ru_draft.py",

@@ -2,6 +2,7 @@
 """One isolated browser operation. Durable intent is written before the send click."""
 
 import argparse
+from contextlib import contextmanager, nullcontext
 import hashlib
 import json
 import math
@@ -132,7 +133,9 @@ def authorize_dispatch(settings, db, payload, *, worker_authority=None):
                     check_worker_lock_proof,
                     validate_browser_dispatch_claim,
                 )
+                from .server_state import require_running
 
+                require_running(core, s)
                 validate_browser_dispatch_claim(
                     worker_authority, dispatch_id=dispatch.id, dispatch_owner=dispatch.owner,
                     snapshot_hash=dispatch.snapshot_hash, target_id=target.id,
@@ -155,6 +158,13 @@ def authorize_dispatch(settings, db, payload, *, worker_authority=None):
             core.bridge.guard_send(dispatch, target)
             _bind_presentation(settings, payload, dispatch.snapshot)
             payload["dispatch_snapshot_hash"] = fingerprint(dispatch.snapshot)
+            if settings.app["max"].get("browser", {}).get("news_send_admission_required") is True:
+                from .news_send_admission import locked_new_send_admission, require_current_attempt
+
+                if worker_authority is None:
+                    raise AgentError("MAX_BROWSER_AUTHORITY_REQUIRED", 409)
+                with locked_new_send_admission() as decision:
+                    require_current_attempt(s, dispatch, target, decision)
             return True
         finally:
             core.close()
@@ -771,8 +781,23 @@ def reconcile(settings, chat_id, request_id):
 
 
 # Выполняем отправку и возвращаем подтверждённый либо неопределённый результат.
-def publish(settings, payload, *, authorize_before_click=None, publisher_invocation_id=None):
+@contextmanager
+def _guard_news_send_click(settings, payload, worker_authority):
+    from .news_max_stop import require_max_dispatch_running
+    from .news_send_admission import locked_new_send_admission
+
+    with locked_new_send_admission():
+        authorize(settings, payload, worker_authority=worker_authority)
+        require_max_dispatch_running()
+        yield
+
+
+def publish(settings, payload, *, authorize_before_click=None, publisher_invocation_id=None,
+            guarded_click=None):
     request_id, _chat_id, text = payload["request_id"], payload["chat_id"], payload["text"]
+    if (settings.app["max"].get("browser", {}).get("news_send_admission_required") is True
+            and guarded_click is None):
+        raise AgentError("STORAGE_ADMISSION_CONFIGURATION_REQUIRED", 429)
     # Обрабатываем ветвь при условии: not isinstance(text, str) or not text.strip() or len(text) > 4000.
     if not isinstance(text, str) or not text.strip() or len(text) > 4000:
         raise AgentError("BROWSER_TEXT_INVALID")
@@ -820,7 +845,8 @@ def publish(settings, payload, *, authorize_before_click=None, publisher_invocat
         return {"state": "unknown"}
     try:
         return _perform_publish(settings, payload, path, state,
-                                authorize_before_click=authorize_before_click)
+                                authorize_before_click=authorize_before_click,
+                                guarded_click=guarded_click)
     except Exception as exc:
         if state["send_started"]:
             return {"state": "unknown"}
@@ -843,7 +869,7 @@ def publish(settings, payload, *, authorize_before_click=None, publisher_invocat
             return {"state": "unknown"}
 
 
-def _perform_publish(settings, payload, path, state, *, authorize_before_click):
+def _perform_publish(settings, payload, path, state, *, authorize_before_click, guarded_click):
     request_id, chat_id, text = payload["request_id"], payload["chat_id"], payload["text"]
     illustrated = illustrated_presentation(payload.get("presentation_contract"))
     with session(settings) as page:
@@ -890,32 +916,36 @@ def _perform_publish(settings, payload, path, state, *, authorize_before_click):
             raise AgentError("BROWSER_JOURNAL_OWNERSHIP_LOST")
         if authorize_before_click:
             authorize_before_click()
-        if fingerprint(payload) != state["content_hash"]:
-            raise AgentError("BROWSER_INTENT_CONTENT_CHANGED")
-        # После авторизации только немедленные проверки: ждать или менять текст уже нельзя.
-        if (composer.inner_text() != text or not composer.evaluate(
-                "element => element.isConnected && element.isContentEditable && !element.closest('[aria-busy=true]')")):
-            raise AgentError("BROWSER_COMPOSER_TEXT_NOT_READY")
-        if illustrated:
-            title_proof = _text_formatting_proof(composer, payload["title_text"], text)
-            if title_proof.get("title_bold") is not True or title_proof.get("body_unbold") is not True:
-                raise AgentError("BROWSER_ARTICLE_TITLE_FORMAT_UNAVAILABLE")
-        if not send.is_enabled() or page.get_by_role("button", name="Отменить загрузку", exact=True).count():
-            raise AgentError("BROWSER_ATTACHMENT_NOT_READY")
-        state.update(state="sending", send_started=True, phase="send_intent",
-                     text=text, attachment=bool(upload),
-                     attachment_type=payload.get("attachment", {}).get("type") if upload else None,
-                     before_count=before)
-        if illustrated:
-            state.update({field: payload[field] for field in _PRESENTATION_FIELDS})
-            state["illustration_image_sha256"] = payload["attachment"]["payload"]["sha256"]
-            state["composer_title_proof"] = title_proof
-        # An interrupted click must never allow another automatic click.
-        save(path, state)
-        # Выполняем операцию с отдельной обработкой возможных ошибок.
         try:
-            state["phase"] = "send_click"
-            send.click()
+            with guarded_click() if guarded_click is not None else nullcontext():
+                if fingerprint(payload) != state["content_hash"]:
+                    raise AgentError("BROWSER_INTENT_CONTENT_CHANGED")
+                # После авторизации только немедленные проверки: ждать или менять текст уже нельзя.
+                if (composer.inner_text() != text or not composer.evaluate(
+                        "element => element.isConnected && element.isContentEditable && !element.closest('[aria-busy=true]')")):
+                    raise AgentError("BROWSER_COMPOSER_TEXT_NOT_READY")
+                if illustrated:
+                    title_proof = _text_formatting_proof(composer, payload["title_text"], text)
+                    if title_proof.get("title_bold") is not True or title_proof.get("body_unbold") is not True:
+                        raise AgentError("BROWSER_ARTICLE_TITLE_FORMAT_UNAVAILABLE")
+                if not send.is_enabled() or page.get_by_role("button", name="Отменить загрузку", exact=True).count():
+                    raise AgentError("BROWSER_ATTACHMENT_NOT_READY")
+                state.update(state="sending", send_started=True, phase="send_intent",
+                             text=text, attachment=bool(upload),
+                             attachment_type=payload.get("attachment", {}).get("type") if upload else None,
+                             before_count=before)
+                if illustrated:
+                    state.update({field: payload[field] for field in _PRESENTATION_FIELDS})
+                    state["illustration_image_sha256"] = payload["attachment"]["payload"]["sha256"]
+                    state["composer_title_proof"] = title_proof
+                # An interrupted click must never allow another automatic click.
+                save(path, state)
+                state["phase"] = "send_click"
+                if guarded_click is not None:
+                    from .news_max_stop import require_max_dispatch_running
+
+                    require_max_dispatch_running()
+                send.click()
             state["phase"] = "receipt_observation"
             deadline = time.monotonic() + settings.app["max"]["browser"].get("operation_timeout_seconds", 120)
             # Продолжаем цикл, пока выполняется условие: time.monotonic() < deadline.
@@ -944,6 +974,8 @@ def _perform_publish(settings, payload, path, state, *, authorize_before_click):
                 page.wait_for_timeout(500)
         # Обрабатываем Exception и выбираем допустимый исход.
         except Exception as exc:
+            if not state["send_started"]:
+                raise
             state["error"] = "BROWSER_SEND_UNCONFIRMED"
             state["error_detail"] = {"code": exc.code if isinstance(exc, AgentError) else "BROWSER_OPERATION_FAILED",
                                      "type": type(exc).__name__, "message": str(exc)}
@@ -1014,10 +1046,18 @@ def main():
                     dispatch_id=payload.get("request_id"), config_hash=settings.hash,
                 )
             authorize(settings, payload, worker_authority=worker_authority)
+            send_options = {}
+            if settings.app["max"].get("browser", {}).get("news_send_admission_required") is True:
+                from .news_max_stop import require_max_dispatch_running
+
+                require_max_dispatch_running()
+                send_options["guarded_click"] = lambda: _guard_news_send_click(
+                    settings, payload, worker_authority,
+                )
             result = publish(settings, payload,
                              authorize_before_click=lambda: authorize(
                                  settings, payload, worker_authority=worker_authority),
-                             publisher_invocation_id=publisher_invocation_id)
+                             publisher_invocation_id=publisher_invocation_id, **send_options)
         # Обрабатываем ветвь при условии: action == 'reconcile'.
         elif action == "reconcile":
             result = reconcile(settings, payload["chat_id"], payload["request_id"])

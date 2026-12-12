@@ -26,6 +26,67 @@ _MODEL_TASKS = {"classify", "draft", "verify", "cluster", "translate", "language
 _OPENCODE_LOOPBACK_URL = "http://127.0.0.1:4108"
 _OPENCODE_RPC_URL = "http://news-prepare-opencode:4108"
 _OPENCODE_ACCESS_RELATIVE_PATH = "data/opencode-access/access.json"
+_PREPARATION_DB_IDENTITY_SQL = """
+SELECT pg_catalog.current_database(), oid::bigint, pg_catalog.host(pg_catalog.inet_server_addr()),
+       pg_catalog.inet_server_port(), pg_catalog.pg_postmaster_start_time(),
+       session_user::text, current_user::text
+FROM pg_catalog.pg_database WHERE datname=pg_catalog.current_database()
+"""
+_SHARED_ROLE_PRIVILEGES_SQL = """
+SELECT r.rolcanlogin AND NOT (r.rolinherit OR r.rolsuper OR r.rolcreatedb OR r.rolcreaterole
+                            OR r.rolreplication OR r.rolbypassrls)
+   AND NOT EXISTS (SELECT FROM pg_catalog.pg_auth_members WHERE member=r.oid)
+   AND NOT pg_catalog.has_database_privilege(r.oid,pg_catalog.current_database(),'CREATE')
+   AND pg_catalog.has_schema_privilege(r.oid,%s,'USAGE')
+   AND NOT EXISTS (
+       SELECT FROM pg_catalog.pg_namespace n
+       WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+         AND (n.nspowner=r.oid OR pg_catalog.has_schema_privilege(r.oid,n.oid,'CREATE')))
+   AND NOT EXISTS (
+       SELECT FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+       WHERE n.nspname = %s AND (
+           c.relowner=r.oid OR
+           CASE WHEN c.relkind='S' THEN
+               pg_catalog.has_sequence_privilege(r.oid,c.oid,'USAGE,SELECT,UPDATE')
+           WHEN c.relkind IN ('r','p','v','m','f') THEN
+               pg_catalog.has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+               OR pg_catalog.has_any_column_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,REFERENCES')
+           ELSE FALSE END))
+   AND NOT EXISTS (
+       SELECT FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+       WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+         AND p.prosecdef AND pg_catalog.has_schema_privilege(r.oid,n.oid,'USAGE')
+         AND pg_catalog.has_function_privilege(r.oid,p.oid,'EXECUTE'))
+FROM pg_catalog.pg_roles r WHERE r.rolname=%s
+"""
+_OWN_SCHEMA_GRANTS_SQL = """
+WITH relations AS (
+    SELECT c.oid, c.relname, c.relkind, r.oid AS role_oid,
+           CASE WHEN c.relkind = 'S' THEN ARRAY['USAGE','SELECT','UPDATE']
+                ELSE ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']
+                    || CASE WHEN pg_catalog.current_setting('server_version_num')::integer >= 170000
+                            THEN ARRAY['MAINTAIN'] ELSE ARRAY[]::text[] END END AS privileges
+    FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+    CROSS JOIN pg_catalog.pg_roles r
+    WHERE n.nspname=%s AND r.rolname=%s AND c.relkind IN ('r','p','v','m','f','S')
+)
+SELECT rel.relname, rel.relkind::text, a.attname,
+       ARRAY(SELECT p || suffix
+             FROM pg_catalog.unnest(rel.privileges) AS p
+             CROSS JOIN (VALUES (''),(' WITH GRANT OPTION')) AS option(suffix)
+             WHERE CASE WHEN rel.relkind = 'S' THEN
+                    pg_catalog.has_sequence_privilege(rel.role_oid,rel.oid,p || suffix)
+                   ELSE pg_catalog.has_table_privilege(rel.role_oid,rel.oid,p || suffix) END),
+       ARRAY(SELECT p || suffix
+             FROM pg_catalog.unnest(ARRAY['SELECT','INSERT','UPDATE','REFERENCES']) AS p
+             CROSS JOIN (VALUES (''),(' WITH GRANT OPTION')) AS option(suffix)
+             WHERE a.attnum IS NOT NULL AND
+                   pg_catalog.has_column_privilege(rel.role_oid,rel.oid,a.attnum,p || suffix))
+FROM relations rel
+LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid=rel.oid AND a.attnum>0 AND NOT a.attisdropped
+    AND rel.relkind <> 'S'
+"""
+_COLUMN_PRIVILEGES = {"SELECT", "INSERT", "UPDATE", "REFERENCES"}
 
 
 def _expected_opencode_endpoint(options: dict[str, Any]) -> str:
@@ -292,7 +353,21 @@ def prepare_one(core, control, events, *, instance_id: str,
             or activation.get("profile_revision") != profile_record["revision"]):
         return {"state": "paused", "instance_id": instance_id,
                 "profile_revision": profile_record["revision"]}
+    recheck_id = os.environ.get("EDITORIAL_NEWS_RECHECK_TITLE_ID")
     digest = read_event_digest(events, profile_record)
+    if (recheck_id and observation_id is None and re.fullmatch("[a-f0-9]{64}", recheck_id)
+            and config.get("profile") == "news" and config.get("pipeline", {}).get("translation") == "none"
+            and config.get("topics", {}).get("languages") == ["ru"]
+            and not read_claim(events, instance_id=instance_id, observation_id=recheck_id)):
+        with events.cursor() as cursor:
+            cursor.execute(
+                "SELECT source_id FROM editorial_news.observations WHERE instance_id=%s AND observation_id=%s "
+                "AND NOT gate_accepted AND published_at BETWEEN extract(epoch FROM now()) - %s "
+                "AND extract(epoch FROM now())", (instance_id, recheck_id, config["freshness"]["max_publish_age_seconds"]),
+            )
+            pinned = cursor.fetchone()
+        if pinned:
+            digest["events"].append({"observation_id": recheck_id, "source_id": pinned[0], "recheck_title": True})
     requested_observation_id = observation_id
     admission_warning = None
     for candidate in digest["events"]:
@@ -309,8 +384,15 @@ def prepare_one(core, control, events, *, instance_id: str,
         if candidate.get("source_id") not in activation.get("source_ids", []):
             continue
         try:
-            item, proof = preview_news_item(events, profile_record, profile_record["revision"], observation_id)
+            item, proof = preview_news_item(events, profile_record, profile_record["revision"], observation_id,
+                                            **({"recheck_title": True} if candidate.get("recheck_title") else {}))
         except NewsStoreError as exc:
+            if candidate.get("recheck_title"):
+                return {"state": "recheck_rejected", "observation_id": observation_id, "error_code": exc.code}
+            if requested_observation_id is None and exc.code == "NEWS_PREVIEW_OBSERVATION_UNAVAILABLE":
+                # The digest can include updates or entries superseded before preview.
+                # Keep the preview gate and continue scanning other events.
+                continue
             if exc.code not in {
                 "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED", "NEWS_RU_MATERIAL_TOO_SHORT",
                 "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN", "NEWS_RU_LANGUAGE_TEXT_INVALID",
@@ -431,7 +513,11 @@ def prepare_one(core, control, events, *, instance_id: str,
                     {"state": "review_required", "observation_id": observation_id,
                      "error_code": "NEWS_RU_MODEL_LANGUAGE_UNCONFIRMED"}, admission_warning,
                 )
-            accepted = core.ingest(proof["source_id"], [item])
+            # RSS polling has already committed its own cursor in editorial_news.
+            accepted = core.ingest(
+                proof["source_id"], [item], record_poll_cursor=False,
+                pinned_title_review=proof.get("recheck") == "news-ru-title-uncertain-v1",
+            )
             if accepted != 1:
                 transition_claim(events, instance_id=instance_id, observation_id=observation_id,
                                  claim_id=claim["claim_id"], expected_state="claimed", state="duplicate",
@@ -741,6 +827,12 @@ def _status_is_healthy(payload: object, *, max_consecutive_errors: int = 3) -> b
 def _healthcheck(root: Path) -> bool:
     path = _status_path()
     try:
+        journal = root.resolve() / "data/opencode-requests"
+        # OpenCode has to chmod the journal and persist its intent before any RPC.
+        if (journal.resolve() != journal or not journal.is_dir()
+                or (hasattr(os, "geteuid") and journal.stat().st_uid != os.geteuid())
+                or not os.access(journal, os.W_OK | os.X_OK)):
+            return False
         if path.is_symlink() or not path.is_file():
             return False
         payload = json.loads(path.read_bytes())
@@ -797,6 +889,70 @@ def _require_scoped_control_reader(connection, instance_id: str) -> None:
             raise RegistryError("NEWS_PREPARE_CONTROL_READER_INVALID")
 
 
+def _require_exact_prepare_grants(cursor, schema: str, role: str, contract: tuple[dict, dict, dict]) -> None:
+    """Compare effective privileges for every relation and column of the owned schema."""
+    tables, columns, sequences = contract
+    seen_tables, seen_columns, seen_sequences = set(), set(), set()
+    cursor.execute(_OWN_SCHEMA_GRANTS_SQL, (schema, role))
+    for relation, kind, column, relation_grants, column_grants in cursor.fetchall():
+        if kind == "S":
+            seen_sequences.add(relation)
+            expected_relation = sequences.get(relation, set())
+            expected_column = set()
+        else:
+            if kind in {"r", "p"}:
+                seen_tables.add(relation)
+            seen_columns.add((relation, column))
+            expected_relation = tables.get(relation, set())
+            expected_column = ((set(expected_relation) & _COLUMN_PRIVILEGES)
+                               | columns.get(relation, {}).get(column, set())) if column is not None else set()
+        if set(relation_grants) != expected_relation or set(column_grants) != expected_column:
+            raise RuntimeError("NEWS_PREPARE_SHARED_DATABASE_GRANTS_MISMATCH")
+    if (set(tables) - seen_tables or set(sequences) - seen_sequences
+            or any((relation, column) not in seen_columns
+                   for relation, grants in columns.items() for column in grants)):
+        raise RuntimeError("NEWS_PREPARE_SHARED_DATABASE_GRANTS_MISMATCH")
+
+
+def _require_prepare_database_layout(control, events, database, instance_id: str) -> None:
+    """Keep distinct fixtures and allow a checked shared NEWS/Hub DB in production."""
+    layout = os.environ.get("EDITORIAL_NEWS_PREPARE_DATABASE_LAYOUT", "separate")
+    names = (control.info.dbname, events.info.dbname, database.engine.url.database)
+    if layout == "separate":
+        if len(set(names)) != 3:
+            raise RuntimeError("NEWS_PREPARE_DATABASES_NOT_ISOLATED")
+        return
+    expected_database = instance_id.replace("-", "_") + "_editorial"
+    if (layout != "shared_instance" or os.environ.get("EDITORIAL_NEWS_TRANSLATION_MODE") != "none"
+            or not names[0] or names[0] == expected_database
+            or names[1:] != (expected_database, expected_database)):
+        raise RuntimeError("NEWS_PREPARE_SHARED_DATABASE_LAYOUT_INVALID")
+
+    from sqlalchemy import text
+    from news_poll_database_role import poll_database_role_name
+    from news_prepare_hub_role import hub_prepare_grant_contract, hub_prepare_role_name, require_hub_prepare_role
+    from news_prepare_schema import news_prepare_grant_contract
+
+    news_role = poll_database_role_name(instance_id).replace("npoll_", "nrt_", 1)
+    hub_role = hub_prepare_role_name(instance_id)
+    with events.cursor() as cursor, database.engine.connect() as hub:
+        cursor.execute(_PREPARATION_DB_IDENTITY_SQL)
+        news_identity = cursor.fetchone()
+        hub_identity = hub.execute(text(_PREPARATION_DB_IDENTITY_SQL)).one_or_none()
+        if (news_identity is None or hub_identity is None or news_identity[:5] != tuple(hub_identity[:5])
+                or news_identity[0] != expected_database or None in news_identity[:5]
+                or news_identity[5:] != (news_role, news_role)
+                or tuple(hub_identity[5:]) != (hub_role, hub_role)):
+            raise RuntimeError("NEWS_PREPARE_SHARED_DATABASE_IDENTITY_INVALID")
+        for role, own, opposite in ((news_role, "editorial_news", "public"), (hub_role, "public", "editorial_news")):
+            cursor.execute(_SHARED_ROLE_PRIVILEGES_SQL, (own, opposite, role))
+            if cursor.fetchone() != (True,):
+                raise RuntimeError("NEWS_PREPARE_SHARED_DATABASE_PRIVILEGES_UNSAFE")
+        _require_exact_prepare_grants(cursor, "editorial_news", news_role, news_prepare_grant_contract())
+        _require_exact_prepare_grants(cursor, "public", hub_role, hub_prepare_grant_contract())
+    require_hub_prepare_role(database, instance_id)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path,
@@ -849,9 +1005,8 @@ def main(argv: list[str] | None = None) -> int:
                     # statement transaction so DDL and maintenance are not held up.
                     with psycopg.connect(control_dsn, connect_timeout=5, autocommit=True) as control, psycopg.connect(
                             news_dsn, connect_timeout=5, autocommit=True) as events:
-                        if len({control.info.dbname, events.info.dbname, core.db.engine.url.database}) != 3:
-                            raise RuntimeError("NEWS_PREPARE_DATABASES_NOT_ISOLATED")
                         _require_scoped_control_reader(control, instance_id)
+                        _require_prepare_database_layout(control, events, core.db, instance_id)
                         result = prepare_one(core, control, events, instance_id=instance_id)
                     if result.get("state") == "blocked_configuration":
                         _write_worker_status("configuration_blocked")

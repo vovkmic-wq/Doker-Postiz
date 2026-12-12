@@ -14,7 +14,17 @@ Before a NEWS RU item can reach deduplication, material or preparation-job write
 the collector retains parser language and source `language_hint` separately from
 actual-title/body evidence and classifies title/body separately. A title needs at
 least six letters, one Russian marker and 80% Cyrillic; the body needs at least 30
-letters, two Russian markers and 80% Cyrillic. An uncertain/short title is audited as
+letters, one Russian marker and 80% Cyrillic. The one-marker body threshold is scoped
+to the explicit `news_ru` marker profile; other shared-helper callers retain the
+original RU/BG marker vocabularies and the default two markers.
+Known Bulgarian marker vocabulary quarantines a body even when one Russian word is
+inserted. Ambiguous words shared by Russian and Bulgarian are not treated as Bulgarian
+markers. The compact classifier is still heuristic, not a general-purpose language
+model. A body with one Russian marker, at least 80% Cyrillic, and no recognized
+non-Russian marker is accepted by this heuristic; absence of a known foreign marker
+does not prove that the language is Russian. Unlisted Cyrillic languages can therefore
+pass, and this gate grants no preparation or publication authority.
+An uncertain/short title is audited as
 `source_language_quarantined` / `SOURCE_LANGUAGE_UNCERTAIN`; explicit non-Russian
 or mixed title/body, including non-Russian Cyrillic script, is audited as
 `source_language_quarantined` / `SOURCE_LANGUAGE_NOT_RU`. Accepted intake evidence
@@ -102,3 +112,18 @@ duplicate separately and accepts only one row from each of `feed-00` and `feed-0
 for the exact mirror URL, with feed-00 at the current hour and feed-01 exactly 60
 seconds earlier; a missing/mistimed mirror or any other repeated URL fails the target.
 This coverage is local until the post-soak model run completes.
+
+## Расширение русского словаря для новости 47news
+
+Локальный regression `test_preview_accepts_exact_47news_296955_with_lenoblast_topic_and_place`
+проверяет полный preview-путь для сохранённых заголовка и текста 47news:
+русский языковой gate, точный RSS/article URL, разрешённый summary и совпадение
+темы и Ленинградской области. Для распознавания добавлены русские словоформы
+из этого материала; доля кириллицы и отдельные проверки языка не ослаблены.
+Дополнительный тест подтверждает отказ для болгарского текста, содержащего
+общие слова «комитет» и «металлолом».
+
+Это синтетическая проверка preview, а не переобработка сохранённого production
+observation и не переключение работающего poller. Кандидат и его хеши ещё должны
+пройти штатное закрепление образа перед применением; точные gate, права источника,
+свежесть и storage admission остаются обязательными.

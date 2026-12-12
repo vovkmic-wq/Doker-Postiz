@@ -5,10 +5,63 @@ import pytest
 from news_ru_language import validate_russian_material
 
 
+def test_weather_rss_headline_and_summary_have_russian_evidence_without_feed_tag():
+    title = "Неужели полноценная зима? Ленобласть в воскресенье заметет"
+    body = (
+        'Гидрометцентр России объявил "желтое" погодное предупреждение до часу дня '
+        "13 декабря в связи с сильным снегом и обледенением."
+    )
+    assert validate_russian_material(title, body, "")["accepted"]
+    assert not validate_russian_material(title, body, "en")["accepted"]
+    assert not validate_russian_material(title, body + " Днес обсъдиха планът.", "")["accepted"]
+
+
+@pytest.mark.parametrize("body", [
+    "Открыт музей, для которого художники оформили залы.",
+    "Посетителям показали несколько картин из коллекции.",
+])
+def test_russian_relative_and_quantity_words_in_news_body(body):
+    title = "В Петербурге открыли музей"
+    assert validate_russian_material(title, body, "ru")["accepted"]
+    assert not validate_russian_material(title, body, "en")["accepted"]
+    assert not validate_russian_material(title, body + " Днес представиха проекта.", "ru")["accepted"]
+
+
+@pytest.mark.parametrize("title", [
+    "Петербургские коммунальщики за ночь вывезли снег",
+    "Петербургских коммунальщиков вызвали на уборку улиц",
+    "Уборка петербургского снега продолжается",
+])
+def test_petersburg_adjective_is_a_news_title_marker(title):
+    body = "В Петербурге ночью работали городские коммунальные службы."
+    assert validate_russian_material(title, body, "ru")["accepted"]
+    assert not validate_russian_material(title, body, "en")["accepted"]
+
+
 def test_accepts_russian_text_when_parser_and_both_fields_agree():
     result = validate_russian_material(
         "Российская обсерватория обнаружила новую планету",
         "Российские астрономы сообщили о новой планете после наблюдений в течение нескольких месяцев.",
+        "ru",
+    )
+    assert result["accepted"] is True
+    assert result["language"] == "ru"
+
+
+def test_accepts_russian_news_with_one_body_marker():
+    result = validate_russian_material(
+        "В Петербурге открыли новый музей",
+        "В Петербурге открылся новый музей рядом с центром города для посетителей.",
+        "ru",
+    )
+    assert result["accepted"] is True
+    assert result["language"] == "ru"
+
+
+def test_accepts_russian_weather_excerpt_with_one_body_marker():
+    result = validate_russian_material(
+        "Снег продолжит заваливать Петербург и Ленобласть",
+        "Температура воздуха -2…-4°, в Ленинградской области -2…-7°. Ветер восточный 5-10 м/с.",
         "ru",
     )
     assert result["accepted"] is True
@@ -32,6 +85,31 @@ def test_rejects_non_russian_mixed_or_short_content(title, text, hint, reason):
 def test_missing_parser_signal_does_not_override_ambiguous_content():
     result = validate_russian_material("Краткий заголовок новости", "Несколько слов без языковых маркеров.", "unknown")
     assert result == {"accepted": False, "reason_code": "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN"}
+
+
+def test_pinned_title_recheck_requires_confident_russian_body():
+    title = "Краткий заголовок новости"
+    russian = "В Петербурге открыли новый музей для посетителей."
+    assert not validate_russian_material(title, russian, "ru")["accepted"]
+    assert validate_russian_material(title, russian, "ru", allow_uncertain_title=True)["accepted"]
+    for rejected_title, body in (
+        (title, "Краткий заголовок новости. Заголовок новости."),
+        ("Това е важна новина за хората", russian),
+        ("New museum opens today", russian),
+        ("Зал", russian),
+    ):
+        assert not validate_russian_material(
+            rejected_title, body, "ru", allow_uncertain_title=True,
+        )["accepted"]
+
+
+def test_recognizes_russian_verb_forms_in_local_news_excerpt():
+    title = "Свалка рядом с дачным посёлком"
+    body = "Внезапная свалка строительного мусора появилась в Ломоносовском районе Ленобласти."
+    assert validate_russian_material(title, body, "ru")["reason_code"] == "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN"
+    assert validate_russian_material(title, body, "ru", allow_uncertain_title=True)["accepted"]
+    assert not validate_russian_material(title, body + " Днес представиха проекта.", "ru",
+                                         allow_uncertain_title=True)["accepted"]
 
 
 def test_explicit_non_russian_parser_signal_conflicts_with_russian_text():
@@ -93,6 +171,63 @@ def test_russian_looking_title_with_bulgarian_body_is_rejected():
     assert result == {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}
 
 
+def test_bulgarian_with_shared_industry_words_does_not_pass_new_russian_markers():
+    result = validate_russian_material(
+        "Избранный избранному металлолом не прощает",
+        "Общинският комитет обсъди металлолом и старо желязо в района на заседанието. "
+        "Комисията подготви местни данни за жителите. Разошлись во взглядах.",
+        "ru",
+    )
+    assert result["accepted"] is False
+
+
+def test_bulgarian_body_with_one_russian_insertion_is_still_rejected():
+    result = validate_russian_material(
+        "В Петербурге сегодня открыли новый объект",
+        "Общинският съвет разгледа планът за строителни дейности в района, сегодня.",
+        "ru",
+    )
+    assert result == {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}
+
+
+def test_bulgarian_body_without_old_markers_and_one_russian_insertion_is_rejected():
+    result = validate_russian_material(
+        "В Петербурге сегодня открыли новый объект",
+        "Днес представиха нов план за строителни дейности в района след подробен "
+        "преглед на местните данни и проекта, сегодня.",
+        "ru",
+    )
+    assert result == {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}
+
+
+def test_russian_use_of_vazhna_does_not_trigger_bulgarian_classifier():
+    result = validate_russian_material(
+        "В Петербурге утвердили важное решение",
+        "Эта мера важна для Петербурга и поможет сохранить исторические здания.",
+        "ru",
+    )
+    assert result["accepted"] is True
+
+
+def test_default_language_profile_keeps_its_original_marker_vocabulary():
+    from max_postiz_agent.collectors import detect_language_evidence
+
+    russian = "Избранный кандидат получил поддержку после длительного обсуждения проекта."
+    assert detect_language_evidence(russian)["language"] == "und"
+    assert detect_language_evidence(
+        russian, min_russian_markers=1, marker_profile="news_ru"
+    )["language"] == "ru"
+
+    bulgarian = "Днес представиха нов план за строителни дейности в района след подробен преглед."
+    assert detect_language_evidence(bulgarian + " сегодня")["language"] == "und"
+    assert detect_language_evidence(
+        bulgarian + " сегодня",
+        min_russian_markers=1,
+        min_bulgarian_markers=1,
+        marker_profile="news_ru",
+    )["language"] == "bg"
+
+
 def test_short_ambiguous_title_does_not_pass_on_body_language_alone():
     result = validate_russian_material(
         "Событие",
@@ -149,7 +284,8 @@ def test_language_tags_are_normalized_and_uzbek_tajik_characters_are_rejected():
         "SOURCE_LANGUAGE_UNCERTAIN",
     ),
 ])
-def test_non_russian_or_ambiguous_material_is_quarantined_before_preparation(title, text, reason):
+@pytest.mark.parametrize("record_poll_cursor", [True, False])
+def test_non_russian_or_ambiguous_material_is_quarantined_before_preparation(title, text, reason, record_poll_cursor):
     from types import SimpleNamespace
 
     from max_postiz_agent.collectors import Item, detect_language_evidence
@@ -174,6 +310,7 @@ def test_non_russian_or_ambiguous_material_is_quarantined_before_preparation(tit
 
         def get(self, model, _key):
             assert model.__name__ == "Cursor"
+            assert record_poll_cursor, "prepare-only ingest has no Hub polling cursor"
             return SimpleNamespace(last_success=None, next_due=None, status=None, data=None)
 
         def add(self, _value):
@@ -223,12 +360,53 @@ def test_non_russian_or_ambiguous_material_is_quarantined_before_preparation(tit
         language="ru",
     )
 
-    assert service.ingest("spb-feed", [item]) == 0
+    assert service.ingest("spb-feed", [item], record_poll_cursor=record_poll_cursor) == 0
     assert len(audit) == 1
     assert audit[0][0] == "source_language_quarantined"
     assert audit[0][1]["reason_code"] == reason
     evidence = audit[0][1]["language_evidence"]
     assert evidence["title"]["language"] != "ru" or evidence["body"]["language"] != "ru"
+
+
+def test_hub_ingest_honors_pinned_title_review_only_on_prepare_path(tmp_path):
+    from types import SimpleNamespace
+
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import sessionmaker
+
+    from max_postiz_agent.collectors import Item
+    from max_postiz_agent.db import Audit, Cursor, Database, Material, Story
+    from max_postiz_agent.service import Service
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'news.db'}")
+    for model in (Audit, Cursor, Material, Story):
+        model.__table__.create(engine)
+    db = Database.__new__(Database)
+    db.session = sessionmaker(engine)
+    source = {
+        "enabled": True, "rights": {"verified": True}, "purpose": "news",
+        "language_hint": "ru", "type": "rss", "max_items_per_run": 10,
+        "article_url_policy": {"origin": "https://news.example.test", "path_prefixes": ["/spb"]},
+        "channel_ids": [], "interval_seconds": 3600,
+    }
+    service = Service.__new__(Service)
+    service.settings = SimpleNamespace(source=lambda _: source)
+    service.db = db
+    service.editor = SimpleNamespace(mode="dry_run")
+    item = Item("pinned", "Краткий заголовок новости", "В Петербурге открыли новый музей для посетителей.",
+                "https://news.example.test/spb/event-1", 1_798_000_000, "ru")
+    with db.session.begin() as conn:
+        conn.add(Cursor(id="spb-feed"))
+    try:
+        assert service.ingest("spb-feed", [item], pinned_title_review=True) == 0
+        assert service.ingest("spb-feed", [item], record_poll_cursor=False) == 0
+        assert service.ingest("spb-feed", [item], record_poll_cursor=False, pinned_title_review=True) == 1
+        with db.session() as conn:
+            assert conn.scalars(select(Material)).one().title == item.title
+            audit = conn.scalars(select(Audit).where(Audit.action == "source_language_verified")).one()
+            assert audit.details["language_evidence"]["pinned_title_review"] is True
+    finally:
+        engine.dispose()
 
 
 def test_preliminary_script_gate_rejects_distinctively_ukrainian_characters():

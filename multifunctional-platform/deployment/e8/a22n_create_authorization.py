@@ -44,6 +44,7 @@ TRUST_PINS_PATH = Path("/run/secrets/a22n-owner-trust-pins.json")
 MAX_ENVELOPE_BYTES = 64 * 1024
 MAX_TRUST_PINS_BYTES = 16 * 1024
 MAX_JSON_DEPTH = 32
+VM113_AUTHORIZATION_MAX_LIFETIME_SECONDS = 300
 TRUST_MOUNTPOINT = "/run/secrets"
 CONSUME_VOLUME_MOUNTPOINT = Path("/srv/max-postiz-e1")
 CONSUME_PRIVATE_DIRECTORY = CONSUME_VOLUME_MOUNTPOINT / "a22n-consume"
@@ -225,11 +226,14 @@ def _mountinfo_has_exact_read_only_mount(
     return matching[0][0] == fd_mount_id and matching[0][2]
 
 
-def _validate_schema(envelope: dict[str, Any], *, vm113: bool = False) -> None:
+def _validate_schema(
+    envelope: dict[str, Any], *, vm113: bool = False, vm113_version: int | None = None,
+) -> None:
     try:
+        version = vm113_version if vm113_version is not None else (3 if vm113 else None)
         schema_name = (
-            "a22n-vm113-create-authorization-v3.schema.json"
-            if vm113 else "a22n-create-authorization.schema.json"
+            f"a22n-vm113-create-authorization-v{version}.schema.json"
+            if version is not None else "a22n-create-authorization.schema.json"
         )
         schema_path = Path(__file__).with_name(schema_name)
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
@@ -253,7 +257,10 @@ def _parse_utc(value: Any, code: str) -> datetime:
     return parsed
 
 
-def _validate_payload(payload: Any, *, now: datetime, expected_vmid: int = 102) -> None:
+def _validate_payload(
+    payload: Any, *, now: datetime, expected_vmid: int = 102,
+    authorization_version: int | None = None,
+) -> None:
     if not isinstance(payload, dict):
         _fail("A22N_AUTH_PAYLOAD_INVALID")
     expected_top = {"authorization_id", "nonce", "issued_at", "expires_at", "target", "bindings", "allowlist", "create_command"}
@@ -270,6 +277,9 @@ def _validate_payload(payload: Any, *, now: datetime, expected_vmid: int = 102) 
     expires = _parse_utc(payload["expires_at"], "A22N_AUTH_TIME_INVALID")
     if issued >= expires or issued > now or now >= expires:
         _fail("A22N_AUTH_EXPIRED_OR_NOT_YET_VALID")
+    if (authorization_version == 4
+            and (expires - issued).total_seconds() > VM113_AUTHORIZATION_MAX_LIFETIME_SECONDS):
+        _fail("A22N_AUTH_LIFETIME_TOO_LONG")
 
     target = payload["target"]
     if (not isinstance(target, dict) or set(target) != {"vmid", "host_id", "daemon_id", "instance_id", "project", "agent_version", "volume_uuid"}
@@ -283,15 +293,23 @@ def _validate_payload(payload: Any, *, now: datetime, expected_vmid: int = 102) 
 
     bindings = payload["bindings"]
     expected_bindings = REQUIRED_BINDINGS
-    if expected_vmid == 113:
+    vm113_version = authorization_version or (3 if expected_vmid == 113 else None)
+    if expected_vmid == 113 and vm113_version == 3:
         expected_bindings = REQUIRED_BINDINGS | {"capacity_policy_sha256", "capacity_receipt_sha256"}
+    elif expected_vmid == 113 and vm113_version == 4:
+        expected_bindings = REQUIRED_BINDINGS | {"capacity_policy_sha256"}
     if not isinstance(bindings, dict) or set(bindings) != expected_bindings:
         _fail("A22N_AUTH_BINDINGS_INVALID")
     if any(not _valid_hash(bindings.get(k)) for k in ("candidate_sha256", "lock_sha256", "manifest_sha256", "merged_compose_sha256", "policy_sha256", "owner_lock_sha256")):
         _fail("A22N_AUTH_BINDINGS_INVALID")
-    if expected_vmid == 113 and any(
-        not _valid_hash(bindings.get(k)) for k in ("capacity_policy_sha256", "capacity_receipt_sha256")
-    ):
+    capacity_hashes = (
+        ("capacity_policy_sha256", "capacity_receipt_sha256")
+        if expected_vmid == 113 and vm113_version == 3
+        else ("capacity_policy_sha256",)
+        if expected_vmid == 113 and vm113_version == 4
+        else ()
+    )
+    if capacity_hashes and any(not _valid_hash(bindings.get(k)) for k in capacity_hashes):
         _fail("A22N_AUTH_CAPACITY_BINDING_INVALID")
     for field in ("source_inputs", "image_receipts"):
         records = bindings[field]
@@ -411,6 +429,43 @@ def _verify_owner_signature(payload: dict, signature: dict, pins: dict) -> None:
         key.verify(sig, canonical_bytes(payload))
     except (InvalidSignature, ValueError, TypeError, KeyError):
         _fail("A22N_AUTH_SIGNATURE_INVALID")
+
+
+def verify_vm113_authorization_v4(
+    raw_authorization: bytes, *, reported_networks: Mapping[str, str],
+) -> dict[str, Any]:
+    """Validate stable owner pins and exact network IDs without granting execution.
+
+    V4 binds the owner-approved plan, capacity policy, runtime-binding digest,
+    and pre-created Docker network IDs. The nonce-bound capacity receipt is
+    intentionally obtained later and is not part of this signed payload.
+    ``reported_networks`` is an untrusted caller report matched to the signed
+    mapping; it is not proof of a live Docker inspection. This helper does not
+    verify/consume a receipt, open the authorization journal, or invoke Docker.
+    """
+    envelope = parse_authorization_json(raw_authorization)
+    if set(envelope) != {"schema_version", "payload", "signature"} or envelope.get("schema_version") != 4:
+        _fail("A22N_AUTH_ENVELOPE_INVALID")
+    _validate_schema(envelope, vm113_version=4)
+    pins = _read_trusted_pins()
+    _verify_owner_signature(envelope["payload"], envelope["signature"], pins)
+    payload = dict(envelope["payload"])
+    payload.pop("vm113_runtime_binding_sha256")
+    _validate_payload(
+        payload, now=_utc_now(), expected_vmid=113, authorization_version=4,
+    )
+    bindings = payload["bindings"]
+    if any(bindings[key] != pins[key] for key in ("policy_sha256", "owner_lock_sha256")):
+        _fail("A22N_AUTH_OUT_OF_BAND_POLICY_OR_LOCK_PIN_MISMATCH")
+    if not isinstance(reported_networks, Mapping) or dict(reported_networks) != bindings["networks"]:
+        _fail("A22N_AUTH_NETWORK_BINDING_MISMATCH")
+    return {
+        "status": "vm113_authorization_v4_pins_and_network_claim_matched_not_executable",
+        "authorization_id": payload["authorization_id"],
+        "capacity_policy_sha256": bindings["capacity_policy_sha256"],
+        "networks": dict(bindings["networks"]),
+        "runtime_binding_sha256": envelope["payload"]["vm113_runtime_binding_sha256"],
+    }
 
 
 def verify_vm113_runtime_binding(
@@ -1303,26 +1358,13 @@ def consume_vm113_authorization(
     raw_capacity_first_observation: bytes,
     raw_capacity_second_observation: bytes,
 ) -> dict[str, Any]:
-    """Consume v3 once after rechecking capacity and held Docker identity under lock."""
-    def verify_payload(raw: bytes, evidence: dict[str, Any]) -> dict[str, Any]:
-        receipt = verify_vm113_create_preflight(
-            raw, raw_runtime_binding, evidence,
-            runtime_identity=observe_identity(), target_artifacts=target_artifacts,
-            raw_capacity_policy=raw_capacity_policy,
-            raw_capacity_first_observation=raw_capacity_first_observation,
-            raw_capacity_second_observation=raw_capacity_second_observation,
-        )
-        payload = parse_authorization_json(raw)["payload"]
-        if receipt["authorization_id"] != payload["authorization_id"]:
-            _consume_fail("A22N_AUTH_CONSUME_VERIFICATION_MISMATCH")
-        return payload
-
-    if CONSUME_JOURNAL_PATH.parent != CONSUME_PRIVATE_DIRECTORY or CONSUME_POISON_PATH.parent != CONSUME_PRIVATE_DIRECTORY:
-        _consume_fail("A22N_AUTH_CONSUME_PATH_INVALID")
-    return _consume_with_paths(
-        raw_authorization, actual, CONSUME_JOURNAL_PATH, CONSUME_POISON_PATH,
-        expected_dev=None, verify_payload=verify_payload,
+    """Refuse VM113 consumption until the final capacity gate exists."""
+    del (
+        raw_authorization, raw_runtime_binding, actual, observe_identity,
+        target_artifacts, raw_capacity_policy, raw_capacity_first_observation,
+        raw_capacity_second_observation,
     )
+    _consume_fail("A22N_AUTH_FINAL_CAPACITY_GATE_UNAVAILABLE")
 
 
 def _initialize_test_consume_journal(journal_path: Path, poison_path: Path) -> None:

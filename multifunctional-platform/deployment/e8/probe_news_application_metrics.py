@@ -127,7 +127,7 @@ def recovery_metrics(*, instance_id: str, support_file: Path, public_key_file: P
     support = json.loads(_read_regular_file(support_file, maximum=1_048_576),
                          object_pairs_hook=_unique_pairs)
     key = serialization.load_pem_public_key(_read_regular_file(public_key_file, maximum=4096))
-    measured, backup, restore = verify_storage_support_recovery(
+    measured, backup, restore, _host_docker_receipt = verify_storage_support_recovery(
         support, key, key_id, instance_id=instance_id, profile="news",
         policy_pin=policy_pin, boundary_pin=boundary_pin, now=now, max_age_seconds=90,
     )

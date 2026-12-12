@@ -1,0 +1,79 @@
+# Apply last: profiles/compose.news-prepare.yaml, profiles/compose.news-prepare-ru.yaml,
+# deployment/e8/compose.news-ru-opencode-rpc.yaml, then this overlay.
+# Render with --profile news-production-prepare config --format json. The overlay
+# consumes verified images only. Keep all three exact image references pinned.
+# The read-only control login, the NEWS claim login and the Hub prepare login
+# must already exist. NEWS and Hub have distinct DSNs on the same editorial
+# network. Confirm both external DB networks are internal before startup.
+services:
+  news-metrics-role-init: !reset null
+  news-prepare-schema: !reset null
+  news-prepare:
+    profiles: [news-production-prepare]
+    build: !reset null
+    environment:
+      EDITORIAL_NEWS_PREPARE_DATABASE_LAYOUT: shared_instance
+    networks: !override [editorial_db, control_db, opencode_rpc]
+    depends_on: !override
+      news-prepare-opencode:
+        condition: service_started
+    volumes: !override
+      - type: bind
+        source: ${EDITORIAL_SETTINGS_ROOT:?Set the verified per-profile settings directory}
+        target: /srv/editorial
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the existing signed admission directory}
+        target: /run/storage-admission
+        read_only: true
+        bind: {create_host_path: false}
+      - news_opencode_access:/srv/editorial/data/opencode-access:ro
+      - news_opencode_requests:/srv/editorial/data/opencode-requests
+    ports: !override []
+  news-prepare-opencode:
+    profiles: [news-production-prepare]
+    build: !reset null
+    environment: !override
+      NEWS_OPENCODE_SCOPE: production-news-prepare
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the authorized NEWS instance}
+      EDITORIAL_PROFILE: news
+      EDITORIAL_NEWS_TRANSLATION_MODE: "none"
+      EDITORIAL_OPENCODE_TRANSPORT: service_dns
+      NEWS_OPENCODE_RUNTIME_ROOT: /runtime
+      NEWS_OPENCODE_ACCESS_ROOT: /opt/opencode-access
+      NEWS_OPENCODE_RPC_BIND_IP: ${NEWS_OPENCODE_RPC_BIND_IP:?Set the audited private RPC address}
+      NEWS_OPENCODE_RPC_SUBNET: ${NEWS_OPENCODE_RPC_SUBNET:?Set the audited private RPC subnet}
+      NEWS_MODEL_POLICY_FILE: /run/secrets/news_model_policy
+      NEWS_MODEL_PROFILE_FILE: /run/secrets/news_model_profile
+      NEWS_PRODUCTION_MODEL_GATEWAY_TOKEN_FILE: /run/secrets/model_gateway_token
+  model-gateway:
+    profiles: [news-production-prepare]
+    build: !reset null
+    environment:
+      MODEL_GATEWAY_UPSTREAM_SOCKET: /run/model-upstream/llama-router.sock
+    networks: !override
+      profile_model:
+        aliases: [model-gateway]
+    # Bind the directory containing only the dedicated socket to the pinned
+    # upstream. Only the gateway can access it.
+    volumes: !override
+      - type: bind
+        source: ${NEWS_PRODUCTION_MODEL_RELAY_DIR:?Set the directory of the existing dedicated model relay socket}
+        target: /run/model-upstream
+        read_only: true
+        bind: {create_host_path: false}
+    ports: !override []
+
+networks:
+  profile_model:
+    ipam:
+      config:
+        - subnet: ${NEWS_PRODUCTION_MODEL_SUBNET:?Set the audited private model subnet}
+  news_db: !reset null
+  model_backend: !reset null
+
+secrets:
+  news_metrics_dsn: !reset null
+  news_metrics_superuser_dsn: !reset null
+  news_migration_dsn: !reset null

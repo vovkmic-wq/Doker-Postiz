@@ -6707,6 +6707,937 @@
         "No signed production storage admission was issued or consumed",
         "RSS worker remains stopped; no real collection or publication was performed"
       ]
+    },
+    {
+      "id": "E8-news-control-plane-compose-pair-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "47ed1ce7c8de0d0b5c09fc3dc7e783a8cb6d8ba2641c0be839d8a1099a08cd16",
+        "multifunctional-platform/CHANGELOG.md": "10f06ce688df89c89df6c4bab6f0048585548e8a908b801f48419a8bc98d7aa7",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "833cea8fd3031864ba8d63054f9b7e252bab2885d23ee63119cd2608e1f59261",
+        "multifunctional-platform/agent.md": "7104d2134d198d8aeb1fa9041a37c2f303f6104a17d989741bada31fcf033123",
+        "multifunctional-platform/deployment/e8/README.md": "d04a5a7c1c5810e4a27f0333dd4b21889487f3d2fd91c0408c1eb384ce9ef6b2",
+        "multifunctional-platform/deployment/e8/a22n-canonical-input-manifest.json": "9cae94c14e683f8564090b5fc99ef20e308d582ae9855d4c4109023bc4505ca0",
+        "multifunctional-platform/deployment/e8/news-control-plane-compose-manifest.json": "331ab7d8920f5bd7ab4d133a244088bea55b3829135df5919a7c1674bb2ebe38",
+        "multifunctional-platform/deployment/e8/news_compose_topology.py": "2808752c8ba2d644cc53dcbfabe7887c6ea5970968476f9cf1fc0ca6d578e5c8",
+        "multifunctional-platform/deployment/e8/test_news_compose_topology.py": "267fa1826205fbdf8d3c631062131ba7c1a26aba113395cfceadff460e47f829",
+        "multifunctional-platform/deployment/e8/test_news_full_merge_inventory.py": "46d1f5ed9249ea9b7ef66a0134e18c0abce6f7e246942a8eedd66e6925116dd4",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "a98c59e5424c5a98bb25e44c911cbbfcf6528356a864ac002b885983451f969e",
+        "multifunctional-platform/profiles/instance_plan.py": "de60140a7a4e34163efadfa7a876bf53360793ad89c87282cde0143422d3b7bc",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "ce5208833d27681d9a3fb8b92a2473deb7787e26448bd4ac453f07e5424791bb"
+      },
+      "checks": {
+        "focused": "28 passed in 3.04s: deployment/e8/test_news_compose_topology.py and test_news_full_merge_inventory.py; no skips",
+        "full_suite": "completed before security hardening on the exact initial E8 source hashes: scripts/check.py passed; 8,526 passed / 0 failed / 230 skipped; 8,756 total, 4 wheel tests passed; run data/check-runs/20261208T234705Z-497fc9a7/report.json; Windows only, PostgreSQL/live Docker/VM not covered",
+        "docker_runtime": "not run; no create/up/build performed"
+      },
+      "limits": [
+        "The pair covers only current control-plane and base NEWS profile Compose documents; poll/prepare/model/Postiz overlays are not part of this artifact.",
+        "Offline rendering and YAML structure do not prove external network owner identity, Docker state, VM readiness, or A22-N acceptance.",
+        "No containers, VM settings, external sends, or working servers were changed."
+      ]
+    },
+    {
+      "id": "E8-news-control-plane-compose-pair-hardening-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "0e6dd6b1e32d57bb9aaa73f44c5170afa2ebd4d9db8b6fce035130926902e7b2",
+        "multifunctional-platform/CHANGELOG.md": "77cbe9da1e6d851892390f1e03c48063e022f58365c63a1d56afb79818822717",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "c4b0439583b51073c6417b068897c856320b0a6dfcbb8b6481516b83fc77e6a8",
+        "multifunctional-platform/agent.md": "f6861caf5ab758fb525c90073d9fd79b984b448980c2f1e19570f055cb28ac52",
+        "multifunctional-platform/deployment/e8/README.md": "950b0e4a6b50a855546e31ac3eae8b43cecb6b36b1f4be308a923bf8132e775d",
+        "multifunctional-platform/deployment/e8/a22n-canonical-input-manifest.json": "b5db8419d3af229c85738ba7d5e1f4ca3a16ccb37302bd15982da346bccfba48",
+        "multifunctional-platform/deployment/e8/news-control-plane-compose-manifest.json": "0f41274b71cb13334494153545b8bb35d7b4f10d58c3fccc308f7ae2b353ba16",
+        "multifunctional-platform/deployment/e8/news_compose_topology.py": "f79c1f5cfc5951885adf5d9c176ab0a3b7a3f02d4d553a01adcbb6bcdfd6cf17",
+        "multifunctional-platform/deployment/e8/test_news_compose_topology.py": "c1623e00ee4db1bb3f28a0c1711d0e1dc51253c63ee0462be729017d75f8c4eb",
+        "multifunctional-platform/deployment/e8/test_news_full_merge_inventory.py": "293312d9bf63449b8fb46b9423a3188f7c81e91e1283a69361117a58e9585822",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "7e37a22fecc59695686025a481ee00e4d9766c2b2675bd6cc345c8546c17b12a",
+        "multifunctional-platform/profiles/instance_plan.py": "4506a6f24ea3354dcf1d591683be93e9949e01e7d10bcc3ddea74503bf648065",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "e531a5f9b2633f2c3dd1525f93fbf675f37d56db95e8ebad1030628565518633"
+      },
+      "checks": {
+        "pre_hardening_full_suite": "scripts/check.py passed on the initial E8 revision: 8,526 passed / 0 failed / 230 skipped; Windows, PostgreSQL and runtime gates not covered; data/check-runs/20261208T234705Z-497fc9a7/report.json",
+        "focused": "69 passed / 0 failed / 0 skipped; pytest reported 11.63s, wall interval 08:02:29.713+03:00 to 08:02:42.044+03:00 Europe/Moscow. Receipt/JUnit/log: data/check-runs/e8-bind-mount-final2-20261209/. Prior summaries 10.61s vs 10.85s have no common run receipt, so the historical discrepancy remains unresolved; this is the current exact receipt.",
+        "ruff": "ruff check passed for instance_plan.py, news_compose_topology.py, test_news_compose_topology.py, and test_news_full_merge_inventory.py",
+        "docker_runtime": "not run; no create/up/build performed",
+        "format": "ruff format --check passed for both new E8 Python files",
+        "diff": "git diff --check passed",
+        "final_full_suite": "pending; the completed full suite is the pre-hardening baseline only"
+      },
+      "limits": [
+        "Offline two-project base NEWS/control-plane topology only; NEWS worker/model/Postiz overlays are out of scope.",
+        "No Docker/VM runtime, external network owner identity, RSS database read-back, A22-N, storage admission, or production acceptance is established.",
+        "VM112 remains off; no working server or external destination was changed; no real sends were performed."
+      ]
+    },
+    {
+      "id": "E8-news-compose-bind-mount-negative-tests-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "focused_regression_only",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/CHANGELOG.md": "ed93ee19fdb7908e66d9a4a7cff022e63b7a28d608d1c4e0a3ef7755a6bf037c",
+        "multifunctional-platform/deployment/e8/README.md": "478c6dbf6e87c21cccb721c7c2c32377ab0b33b77d2d1af7957bfc8e145c30b3",
+        "multifunctional-platform/deployment/e8/test_news_compose_topology.py": "5a12d98707d0d4532c735f9dfda9fc8ebdecbc51752c85794882dab746dc58e8",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "b97a17215405c6e9ea3e64de36d614d6f122e8f2a39f8562579a0f13f1717184"
+      },
+      "checks": {
+        "focused": "102 passed / 0 failed / 0 skipped; pytest 13.16s; captured 2026-12-09 08:16:21.3340173–08:16:35.5935989 Europe/Moscow; receipt data/check-runs/e8-bind-mount-coverage-20261209/receipt.json",
+        "runtime": "no Docker resources or VM runtime used"
+      },
+      "limits": [
+        "Offline Compose contract tests only; no Docker resources or VM runtime were used."
+      ]
+    },
+    {
+      "id": "E8-vm113-atomic-capacity-handoff-v2-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "focused_regression_only",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "95e4e59aa7b75c6b1d0d01f56b1aa9f3afcf4503af10e0de464e88dfc45bcb35",
+        "multifunctional-platform/CHANGELOG.md": "5f960a26535b5849f04520a21b24f0f2811fd7d86793bfe0bdedda1791837ca7",
+        "multifunctional-platform/deployment/e8/README.md": "ea67d29f45cd4f9bfa93839981b9df35e93b0514996d8c747779703574b4b5ff",
+        "multifunctional-platform/deployment/e8/a22n_capacity_replay.py": "ec5d0474335ba689f7fccbc4a870cf0a04025ad7def2d004309bed3306009004",
+        "multifunctional-platform/deployment/e8/a22n_create_authorization.py": "f8eb19285cc25d48ef41dac61beae40d166d06322466baccfb77022a1ffe395e",
+        "multifunctional-platform/deployment/e8/a22n_create_executor.py": "28279271ec41cbb37cfecff4fbfd8324bee41b003743d972dea5dbb53a1ce9b7",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_replay.py": "3dffd0a7b70e08fed674a7cf049c094a2b1fd41ac987745139ce95d68869bbe6",
+        "multifunctional-platform/deployment/e8/test_a22n_create_authorization.py": "ccd06f01c005bc07186c26cd3a31df6f4e51d91858b24fb80f059a12ac3a8b59",
+        "multifunctional-platform/deployment/e8/test_a22n_create_executor.py": "fd72131e7d918eeedd29d2442cb184456d552057bce09b9d9be4d37ee57354b5",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "4a8cdf2c68a4cfc60eb3ec4fc78b4cfed045aebde6c15c2e80fe119289cce76c",
+        "multifunctional-platform/deployment/e8/test_news_compose_topology.py": "788bdccfba5383d2753bf6202dfc5d6f58d055e1a24e7deb74b678f70be43285"
+      },
+      "checks": {
+        "focused": "capacity challenge/replay/receipt, authorization and executor suites: 231 passed / 2 platform skips; Python 3.12 Windows local synthetic run",
+        "ruff": "ruff check passed for changed implementation and test modules",
+        "diff": "git diff --check passed",
+        "runtime": "no VM, Docker, observer service, or live authorization execution",
+        "canonical_full": "python scripts/check.py: all nine stages passed; 8,526 passed / 0 failed / 0 errors / 230 skipped; wheel 4/4; report data/check-runs/20261209T071312Z-1156b457/report.json"
+      },
+      "limits": [
+        "PostgreSQL was not requested because TEST_DATABASE_URL was absent; Linux/POSIX and symlink paths are skipped on Windows.",
+        "No VM/Docker runtime, production observer, storage admission, RSS database read-back, or live delivery is established; executable plan allowlist remains empty.",
+        "Anti-rollback/restore fencing, schema-v1 journal migration, production observer transport, and Linux durability acceptance remain unresolved."
+      ]
+    },
+    {
+      "id": "E8-offline-consume-journal-v1-v2-importer-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "offline_migration_utility_synthetic_regression_only",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "b95483429802c7741a6e97e52b1750e0a890d672196b4225896ddcb149938fe1",
+        "multifunctional-platform/CHANGELOG.md": "0958984ea63f2a1abc646e716a67f783b0c8d1b3acd30b00c48f84c973c22d2a",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "0dd0276feb489d177877d42043c65fceaa0277f26e6813203dc69c3367224c3e",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "e37caa2411e2d4b541a18e218013ec8f62c59d42e9f8981a7e80c7e29d764e8c",
+        "multifunctional-platform/deployment/e8/README.md": "9d9191e37318204cbd514a014a17d8358385a8c5928e2b92ec0aac6f6b4174c6",
+        "multifunctional-platform/deployment/e8/a22n_consume_journal_migrate.py": "07104bb082dc71cf60aee755a4a477724036aad4e6a08ce522daf4844eca2876",
+        "multifunctional-platform/deployment/e8/test_a22n_consume_journal_migrate.py": "42117ed929050c59b1431514b7a7b618a6e6618697f4a1f3cd501551ddb1d967",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "5a4a9acb68084f8b290546b99a92953277f21b69c2bf40d3c4ac2934056f1a79"
+      },
+      "checks": {
+        "focused": "synthetic offline importer tests: 11 passed; Python 3.12 Windows",
+        "ruff": "ruff check passed for importer and tests",
+        "diff": "git diff --check passed",
+        "directory_fsync": "tests inject the directory fsync function because Windows denies opening directory handles; no Linux durability evidence",
+        "runtime": "no VM, Docker, production startup, or executor invocation"
+      },
+      "limits": [
+        "Migration receipt status is migration_only_not_antirollback_proof; external anti-rollback/restore fencing remains unresolved.",
+        "If output publication precedes a receipt/directory durability failure, output is retained and same-path retry is forbidden pending manual reconciliation and a new unique destination.",
+        "The earlier full canonical run predates this importer; Linux filesystem durability was not tested."
+      ]
+    },
+    {
+      "id": "E8-offline-consume-journal-v1-v2-importer-hash-refresh-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "offline_migration_utility_synthetic_regression_only_hash_refresh",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "a03f8d66a275eb25ec51cd6a05b2ca93c78e7aa21a5f37c0bc7fcc3611928577",
+        "multifunctional-platform/CHANGELOG.md": "116b549fbadf745f8a931214c0dc667e40c0fc5f3f6f8694a35af6072bb1f683",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "0dd0276feb489d177877d42043c65fceaa0277f26e6813203dc69c3367224c3e",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "e37caa2411e2d4b541a18e218013ec8f62c59d42e9f8981a7e80c7e29d764e8c",
+        "multifunctional-platform/deployment/e8/README.md": "9d9191e37318204cbd514a014a17d8358385a8c5928e2b92ec0aac6f6b4174c6",
+        "multifunctional-platform/deployment/e8/a22n_consume_journal_migrate.py": "07104bb082dc71cf60aee755a4a477724036aad4e6a08ce522daf4844eca2876",
+        "multifunctional-platform/deployment/e8/test_a22n_consume_journal_migrate.py": "42117ed929050c59b1431514b7a7b618a6e6618697f4a1f3cd501551ddb1d967",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "0049af7f9059a81ed4915301b6d935a67ed34f1659be87880d06b13f1186ee46"
+      },
+      "checks": {
+        "focused": "E8 importer and capacity handoff suites: 242 passed, 2 platform-specific skips",
+        "ruff": "ruff check passed for importer and tests",
+        "diff": "git diff --check passed",
+        "runtime": "no VM, Docker, production startup, or executor invocation"
+      },
+      "limits": [
+        "Windows skip: renaming an open SQLite DB is denied.",
+        "Linux-only executor handoff (memfd, seals, O_PATH, Unix socket) was not exercised on Windows.",
+        "Anti-rollback/restore fencing and Linux filesystem durability remain unproven."
+      ]
+    },
+    {
+      "id": "E8-offline-consume-journal-lock-dirfd-hardening-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "offline_migration_utility_synthetic_regression_only_lock_dirfd",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "73b250574f5671d4aeb386114520f140bfde20a4d34b5f4973e337ea840dbe6a",
+        "multifunctional-platform/CHANGELOG.md": "73e2a4ec8ce9e895c0c03d745db23ccd0f9157fa0bc488bed3e8f62f82a55800",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "0dd0276feb489d177877d42043c65fceaa0277f26e6813203dc69c3367224c3e",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "e37caa2411e2d4b541a18e218013ec8f62c59d42e9f8981a7e80c7e29d764e8c",
+        "multifunctional-platform/deployment/e8/README.md": "b300660cfe69be5511082f4c2565aa3ed9bb4abd75b286fa345f494f7802ca87",
+        "multifunctional-platform/deployment/e8/a22n_consume_journal_migrate.py": "a6d3ec4b6e3e254a002e8157d1b650fcd0bd3218c6ba76f74beacfbe96912457",
+        "multifunctional-platform/deployment/e8/test_a22n_consume_journal_migrate.py": "be71399607d814d9b9a7d33d4156da14c9361decf82b38897b83dff35891d3f2",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "b816c9f7ab2f79c5fd523b5b0e4ad820f54c84ffa22ff04f152f0308f8904963"
+      },
+      "checks": {
+        "focused": "targeted E8 importer/capacity-handoff suites: 243 passed, 2 platform-specific skips",
+        "ruff": "ruff check and format check passed for importer and tests",
+        "diff": "git diff --check passed",
+        "race": "synthetic writer blocked under injected same-lock contract until receipt publication",
+        "runtime": "no VM, Docker, production startup, or executor invocation"
+      },
+      "limits": [
+        "Windows tests inject the serialization lock and do not establish Linux flock/dirfd behavior.",
+        "Linux filesystem/directory durability acceptance and external anti-rollback/restore fencing remain open.",
+        "Output directory is euid-owned and not group/other writable; same-UID mutation remains in the trusted offline operator boundary."
+      ]
+    },
+    {
+      "id": "E8-migration-mandatory-dirfd-fsync-exact-source-inode-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "offline_migration_synthetic_regression_only_posix_acceptance_open",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "a6c56150b86f7740f2a51c391da0602c0cd35a5e99df33885d0eb1f0328d8f92",
+        "multifunctional-platform/CHANGELOG.md": "50a20058c0c6c95129cbc20f3d12bae0c2a8bd66c610dffcbd2220b5d164c649",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "0dd0276feb489d177877d42043c65fceaa0277f26e6813203dc69c3367224c3e",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "e37caa2411e2d4b541a18e218013ec8f62c59d42e9f8981a7e80c7e29d764e8c",
+        "multifunctional-platform/deployment/e8/README.md": "bc756e182ac625b0dceaac124061ea7b457fb98fd077037aa480e9c37710208f",
+        "multifunctional-platform/deployment/e8/a22n_consume_journal_migrate.py": "29c9741690aa2971e656719950db3cc1ae7a47c978a079d9ce40092bf4412fc7",
+        "multifunctional-platform/deployment/e8/test_a22n_consume_journal_migrate.py": "db2d7f591b011d7c3c2969cb3410b7324d8cf8e57b28711ab6a6a0d5d4f370bd",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "68a57b557cacc3d8a93884215a8790138f5b0c566fe4c7f033217faf46e722e7"
+      },
+      "checks": {
+        "focused": "E8 importer/capacity-handoff suite: 244 passed, 3 platform-specific skips",
+        "ruff": "ruff check and format check passed for importer and tests",
+        "diff": "git diff --check passed",
+        "runtime": "no VM, Docker, production startup, or executor invocation"
+      },
+      "limits": [
+        "POSIX exact-inode test requiring /proc/self/fd skipped on Windows.",
+        "Windows SQLite rename and Linux-only executor handoff tests skipped for platform requirements.",
+        "Linux flock/dirfd/fsync acceptance and external anti-rollback/restore fencing remain open."
+      ]
+    },
+    {
+      "id": "E8-migration-test-only-fsync-and-pinned-poison-marker-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "offline_migration_synthetic_regression_only_callback_and_marker_pinning",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "81a3cee7d0d28632198e3fe6882ac4ca83ea2f8987d339969c542e60ac8f8400",
+        "multifunctional-platform/CHANGELOG.md": "0995fdf43fe10b90e269502bbd80c8fb033a307cb7209f781815826d9652ffd4",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "0dd0276feb489d177877d42043c65fceaa0277f26e6813203dc69c3367224c3e",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "e37caa2411e2d4b541a18e218013ec8f62c59d42e9f8981a7e80c7e29d764e8c",
+        "multifunctional-platform/deployment/e8/README.md": "b91df9550035e02a792a16705a9d9853707eb78288836cce58941843d463dbf7",
+        "multifunctional-platform/deployment/e8/a22n_consume_journal_migrate.py": "4c29be6b33c47389df292698ee0fcbcce9e4bb4eed8c1e69af21f74d21201c98",
+        "multifunctional-platform/deployment/e8/test_a22n_consume_journal_migrate.py": "b16afdd7ea02f6df4831375fa73d72a15f41ccb7f7fb0ba397a5a69f1b099050",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "ca4c866cf536a73f21b304fcc1dea1340f2a27c424b748b15aa3302d6ab84168"
+      },
+      "checks": {
+        "focused": "E8 importer/capacity-handoff suite: 246 passed, 4 platform-specific skips",
+        "ruff": "ruff check and format check passed for importer and tests",
+        "diff": "git diff --check passed",
+        "runtime": "no VM, Docker, production startup, or executor invocation"
+      },
+      "limits": [
+        "Windows skips marker replacement and /proc/self/fd exact-inode regressions.",
+        "Windows SQLite rename and Linux-only executor handoff tests also remain platform-skipped.",
+        "Linux flock/dirfd/fsync acceptance and external anti-rollback/restore fencing remain open."
+      ]
+    },
+    {
+      "id": "E8-canonical-check-final-windows-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "final_local_windows_check_and_review_only",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "e94651a5b02de63f35105f58d7a9a47bafc0fd64a4a677de75296ec597ac5bdc",
+        "multifunctional-platform/CHANGELOG.md": "3942a3a81469128f32bc5179ce37dc6182802d0dbe5267b16fb0463d79e28cf8",
+        "multifunctional-platform/deployment/e8/README.md": "e9a03d33178746e3e920670458f295203ea4604b0954a2d824f6cc66901d2353",
+        "multifunctional-platform/deployment/e8/a22n_consume_journal_migrate.py": "4c29be6b33c47389df292698ee0fcbcce9e4bb4eed8c1e69af21f74d21201c98",
+        "multifunctional-platform/deployment/e8/test_a22n_consume_journal_migrate.py": "b16afdd7ea02f6df4831375fa73d72a15f41ccb7f7fb0ba397a5a69f1b099050",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "92c3f5b13a2e0a1ecf19d09c4c641e9ca8cbf3d1e6e8bc9a21e8eab5ea2f31c7"
+      },
+      "checks": {
+        "canonical": "python scripts/check.py: all stages passed; 8526 passed, 0 failed, 0 errors, 230 skipped",
+        "targeted_e8": "246 passed, 4 platform-specific skips",
+        "review": "independent code/security review; no blocking issue found; performance estimate 1.8-2.2 GiB peak at maximum caps is unmeasured",
+        "environment": "Windows Python 3.12.0; Docker unavailable; no TEST_DATABASE_URL; no VM runtime"
+      },
+      "limits": [
+        "PostgreSQL gate was not run because Docker and TEST_DATABASE_URL are unavailable.",
+        "Linux flock/dirfd/fsync, VM113, Docker runtime and A22-N acceptance remain unverified.",
+        "No real sends or working-server changes were made; VM112 remains off."
+      ]
+    },
+    {
+      "id": "E8-receipt-signer-mutability-bounds-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "synthetic_only_pure_receipt_signing_primitive",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "411ee016f3cef3e8439049d21d70f1b7a7ac4794e3798594734bc65b4f9126ee",
+        "multifunctional-platform/CHANGELOG.md": "092cf9406a99860bffa7ba62216f956013a8cfc4797ac24f08e59f7007513fe1",
+        "multifunctional-platform/deployment/e8/README.md": "1929c3e572c9e77bf074b2ca30a8e951f511afead69115499eddb66ca05242ae",
+        "multifunctional-platform/deployment/e8/a22n_capacity_receipt_signer.py": "0d59aa152b67005827cab47ba6d5fc4eed063c49fb3eb99762c9d9db112d5e94",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_receipt_signer.py": "c12592b9a44a5496d412ecbd05aab1353caf66648d9b425dbac77ce2af1650bf",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "e9b45403c82e8ad5df7c6a8f518ebfadd307e05fae91a7ee515676bb7c0358d2"
+      },
+      "checks": {
+        "focused": "signer/challenge/replay suites: 100 passed, 1 Windows-only skip",
+        "review": "independent security and code review; mutation and input-size findings fixed",
+        "format": "Ruff check and format check passed",
+        "diff": "git diff --check passed after documentation and manifest updates",
+        "runtime": "no VM, Docker, observer service, executor create, or external send"
+      },
+      "limits": [
+        "Helper signs only caller-supplied normalized facts; it does not prove sample authenticity or collect observations.",
+        "Private-key custody, owner pin enrollment, durable sequence/nonce/digest replay state and authenticated transport are external requirements.",
+        "CAPACITY_OBSERVER_EXCHANGE remains unset; production executor and execution allowlist remain fail-closed.",
+        "The one Windows-specific SQLite open-file rename skip and Linux/runtime acceptance remain unresolved."
+      ]
+    },
+    {
+      "id": "E8-capacity-ledger-contract-repair-fail-closed-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "synthetic_only_fail_closed_capacity_contract_repair",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "9f06588c7d1f4f76769372e0c74646c552bc61003638c05ee671d1285730c689",
+        "multifunctional-platform/CHANGELOG.md": "ae5a5c5e5f9bcb038f1ff905084b9103cf868bf30fb050dba26bc10f596b82e1",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "6ff5fc30b482772b5c7fab8bb78d6ad3869fd7172a0f7479d703d6899c7684d6",
+        "multifunctional-platform/agent.md": "9b0b8b0a40629a157658e6af6ed4f1af8e54094498650d7de4aecd15d23a948f",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "477a6921206dbc90b627ea5bd6119346d0cefb98c7e25ef2037484e487eb3641",
+        "multifunctional-platform/deployment/e8/README.md": "f402062ed16a47bd3f64e93b4b961d9e09a1623af94fd5b46f6313ed66394adb",
+        "multifunctional-platform/deployment/e8/a22n_capacity_replay.py": "f9d314c65f14c840f731bd49104b2f9b7468c323954e9a458d37b6340e821f8e",
+        "multifunctional-platform/deployment/e8/a22n_create_authorization.py": "3c14991e1b900c808dbce44b0dcd4a094bf2a28a48fb1b01642924f90f054ae6",
+        "multifunctional-platform/deployment/e8/a22n_create_executor.py": "7f5d1be9076c42571641b573008baafada73c8bf76eff01ae7f5b6321c6dbc1a",
+        "multifunctional-platform/deployment/e8/test_a22n_create_authorization.py": "3f2cb2a9a01d33d52e86a46322b4c113014e889900bb48494e13c0dc0b5e8847",
+        "multifunctional-platform/deployment/e8/test_a22n_create_executor.py": "b5cbbf96eb405760e1a2cc731e23054daefe60064758f65ff7e0fb38cafe8261",
+        "multifunctional-platform/deployment/e8/a22n_consume_journal_migrate.py": "ee0c35af028bba28f57449c53072740acbef77ef37b5651ec5d322a75f5d166b",
+        "multifunctional-platform/deployment/e8/test_a22n_consume_journal_migrate.py": "95f11854698595958115f6b21cc87617c6604adf0f143f6fad12efeed0bd2c42",
+        "multifunctional-platform/deployment/e8/a22n-canonical-input-manifest.json": "b5db8419d3af229c85738ba7d5e1f4ca3a16ccb37302bd15982da346bccfba48",
+        "multifunctional-platform/deployment/e8/test_a22n_canonical_prestart.py": "a4d81c5de49a5dda969e6b89593eca991d1e820300c549ed7e729ffded5cc7d5",
+        "multifunctional-platform/deployment/e8/news_compose_topology.py": "f79c1f5cfc5951885adf5d9c176ab0a3b7a3f02d4d553a01adcbb6bcdfd6cf17",
+        "multifunctional-platform/deployment/e8/news-control-plane-compose-manifest.json": "0f41274b71cb13334494153545b8bb35d7b4f10d58c3fccc308f7ae2b353ba16",
+        "multifunctional-platform/deployment/e8/test_news_compose_topology.py": "f43d2a90be7c9f522ba49a0523841e0e13465cb6e3c8ba0e130e8c305127e8db",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "7f880b6380142b60837cac7493be46ed20dcd9744e4bff309b5d7b30c263b783"
+      },
+      "checks": {
+        "focused": "capacity replay/auth/executor/journal-copy: 123 passed, 3 skipped; Compose topology/canonical prestart/full merge: 134 passed, 6 skipped; direct guard parameterization: 2 passed",
+        "review": "independent read-only review found no critical findings; executor and direct authorization consume fail before effects",
+        "ruff": "targeted Ruff check passed for changed Python test modules",
+        "diff": "git diff --check passed after documentation and manifest updates",
+        "runtime": "no VM, Docker runtime, external observer, or external send",
+        "reuse_hash_regression": "test_reuse_addendum_hashes_match_tracked_files passed after changelog and manifest hash refresh"
+      },
+      "limits": [
+        "Windows skips open-file replacement and /proc/self/fd exact-inode behavior; Linux durability and VM113 acceptance remain unverified.",
+        "The VM113 create executor has no final live capacity sampler or competing-writer isolation and remains fail-closed; executable allowlist remains empty.",
+        "The offline authorization-journal copy candidate is not an operational replacement, migration, or anti-rollback proof.",
+        "The full canonical scripts/check.py was not run because C: has insufficient free space; PostgreSQL, Docker, and runtime acceptance remain open."
+      ]
+    },
+    {
+      "id": "E8-a22n-capacity-receipt-v3-network-identity-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "synthetic_only_versioned_capacity_receipt_contract",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "1dffabf1116bb62c691f601c07eb5f4d626f9a7b157363b69fc864a5fa1a494e",
+        "multifunctional-platform/CHANGELOG.md": "60a70a281ac3df6c664f1f73dd828bf73beafe75378560746e194235766eb791",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "76ffab750b9773c2808131cd140bb74d89e082d8783cc93bb91da4be4ac1c6c4",
+        "multifunctional-platform/agent.md": "0ec128735cdd614b21379779b23191a7d72659cdeec0a97037291620b32c3a4f",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "fa7f65545647a455761623bafd1ea859801d0abf4d3cccd88467e42ed6e0d1f3",
+        "multifunctional-platform/deployment/e8/README.md": "81e9ca982b60aed90e049b80106cebaaf3247b79634457fee0584c4fe6621d11",
+        "multifunctional-platform/deployment/e8/a22n-capacity-receipt-v3.schema.json": "14d06c86ea84bb157ca89aaefb4b3e3393f3fbbdd215c4031c946b3ebb7fd992",
+        "multifunctional-platform/deployment/e8/a22n_capacity_receipt_v3.py": "4cce846e60544ebfdc2436ff2a15d3dbeed3a758692df36d4657481d0d9a4b63",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_receipt_v3.py": "741c5c732454789a62c708cd57614adf6b95eb07b5b36d4d5926124cece875e3",
+        "multifunctional-platform/deployment/e8/test_news_compose_topology.py": "1c55b3fa021c05bab0ed882d96d8241503866f45f3024b8dfc96b0fa0dfbcf93",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "75255a8a2a17af2711a1dbdf43801c101feec285a26221e660ca782aec5524cc"
+      },
+      "checks": {
+        "focused": "capacity receipt v2 and v3 signer/verifier tests: 96 passed; v2 contract regression included",
+        "ruff": "targeted Ruff check passed",
+        "diff": "git diff --check passed after docs and manifest refresh",
+        "runtime": "no VM, Docker runtime, external observer, or external send"
+      },
+      "limits": [
+        "Receipt v3 is a pure signed schema/helper only; no live Docker network inspection or observer transport is implemented.",
+        "Durable replay consumption, independently provisioned trust pins, final point-of-create capacity measurement, writer fencing, and A22-N remain unimplemented; create stays fail-closed.",
+        "No Linux, VM113, Docker, or production acceptance was performed."
+      ]
+    },
+    {
+      "id": "E8-a22n-capacity-receipt-v3-auth-v4-replay-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "synthetic_only_fail_closed_contract_integration",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "a8408525701a6bb4c801bc6ab78df7c1f35f1854b556d35f0ab97edf6b6f7438",
+        "multifunctional-platform/CHANGELOG.md": "96695a15fc702e253c73c451d8c1dae9560f1e0860ca0a027ffa53cff7cd3ea8",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "d2ea4fa9f00280d4ca4011e619017ddc5272ce7fdd3d22e5064773129449c9de",
+        "multifunctional-platform/agent.md": "35839d83ace0461c6c4cac2546fb7004a7c660bde0f86d09184aad89d00bd5da",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "71a6d2ebf995a657f57a928591bb1f8e414c94909909f33afbf3988877ad76d6",
+        "multifunctional-platform/deployment/e8/README.md": "4ba49fcd8f2895cfbe6e0a96d77a0fc8b9293c1db10042ef90596256eabb21c4",
+        "multifunctional-platform/deployment/e8/a22n-capacity-challenge-v1.schema.json": "3bd79c3f757516579d334053769cb195e60fdd8252c82a320faf231edf61512e",
+        "multifunctional-platform/deployment/e8/a22n-capacity-receipt-v2.schema.json": "925ccaa5ab1ae4d7c7306c2da36e27736185377c0e29156b219c195690454898",
+        "multifunctional-platform/deployment/e8/a22n-capacity-receipt-v3.schema.json": "14d06c86ea84bb157ca89aaefb4b3e3393f3fbbdd215c4031c946b3ebb7fd992",
+        "multifunctional-platform/deployment/e8/a22n-vm113-create-authorization-v4.schema.json": "3a3f516202b12e0e7c1a150b9f065a1291e3c0e0310477372f2399446195a23e",
+        "multifunctional-platform/deployment/e8/a22n_capacity_challenge.py": "6cd133708d298b7fec74ee16cea2da76cee930d979c088a0f8805a615072e346",
+        "multifunctional-platform/deployment/e8/a22n_capacity_receipt.py": "01e4639d64b2408fae696c00dcb8306b2f632de275d6f7934145fcf47166751b",
+        "multifunctional-platform/deployment/e8/a22n_capacity_receipt_signer.py": "0d59aa152b67005827cab47ba6d5fc4eed063c49fb3eb99762c9d9db112d5e94",
+        "multifunctional-platform/deployment/e8/a22n_capacity_receipt_v3.py": "4cce846e60544ebfdc2436ff2a15d3dbeed3a758692df36d4657481d0d9a4b63",
+        "multifunctional-platform/deployment/e8/a22n_capacity_replay.py": "082b5d954e660c5d404725a661b598f7f343b7350ed9aefde5d18d5387456ab7",
+        "multifunctional-platform/deployment/e8/a22n_create_authorization.py": "04cadd0e559bea085c8acc5e1c0ec186b95cdd6ec12d989d071a66e1f5997007",
+        "multifunctional-platform/deployment/e8/a22n_create_executor.py": "7f5d1be9076c42571641b573008baafada73c8bf76eff01ae7f5b6321c6dbc1a",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_challenge.py": "9f7cd72d8bd9b71ae7ceb78f3c00108a6f5a4a58050d66f868e3c7789ad450e4",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_receipt.py": "6daa5716edabefb1cacb90d4b7905628b6fe70ca36c028c1228f3cbbe988abc9",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_receipt_signer.py": "c12592b9a44a5496d412ecbd05aab1353caf66648d9b425dbac77ce2af1650bf",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_receipt_v3.py": "741c5c732454789a62c708cd57614adf6b95eb07b5b36d4d5926124cece875e3",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_replay.py": "a9c8b242f59801a437b2cf2986d04c0851f47d8af21326881906b02da1d84073",
+        "multifunctional-platform/deployment/e8/test_a22n_create_authorization.py": "45dee429285efe2d39810a3aa183d13e42b60db60dead7e934ff24c0864219a1",
+        "multifunctional-platform/deployment/e8/test_a22n_create_executor.py": "b5cbbf96eb405760e1a2cc731e23054daefe60064758f65ff7e0fb38cafe8261",
+        "multifunctional-platform/deployment/e8/test_news_compose_topology.py": "75e33f8df3cf74e4e934447590cee604a00e1311e27d54bd6b56b81066724026",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "e6719a3108d85afef5f4862364a5fae3a284d137fcf4260d81080aa9ffb84fa5"
+      },
+      "checks": {
+        "focused": "A22 challenge/receipt v2+v3, replay v2+v3, authorization v1-v4, executor guard: 286 passed, 1 Windows-only skip",
+        "review": "independent security review: no critical finding; transport, anti-rollback and final create gates remain blockers",
+        "ruff": "targeted Ruff passed for modified A22 Python modules",
+        "diff": "git diff --check passed after documentation and manifest update",
+        "runtime": "no VM, Docker runtime, external observer, or external send",
+        "reuse_hash_regression": "test_reuse_addendum_hashes_match_tracked_files: 1 passed after final changelog/manifest hash refresh"
+      },
+      "limits": [
+        "Receipt signer/verifier are pure helpers; observer transport does not establish sample provenance.",
+        "Replay v2/v3 remains evidence-only in a separate schema-v1 DB and has no independent anti-rollback anchor or verified restore.",
+        "Authorization v4 is non-executable; reported network IDs are caller claims and no runtime binding readback is proven by this helper.",
+        "The executor and VM113 consume path remain fail-closed; final fresh measurement, complete writer fence, Linux/VM acceptance and A22-N remain open.",
+        "The single skipped test requires Windows to rename an open SQLite database; PostgreSQL, Docker, Linux durability and VM113 were not exercised."
+      ]
+    },
+    {
+      "id": "E8-a22n-capacity-replay-bounds-expiry-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "synthetic_only_fail_closed_replay_contract",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "7f2a8f6c76ed0857e2b73d37336565e32e94efa830620c78e93ea89f4499a262",
+        "multifunctional-platform/CHANGELOG.md": "07d98f5ef69c382bc2f0108aa16c8594b779db5eea7f0e9953e784219f71aaf5",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "31fd585fe6ad02d5495e82ed48edb08e7806cf2cf61abc99b41ea2e61a74041f",
+        "multifunctional-platform/agent.md": "d9e6c41089e966dd7c8350a67a11648e9240da68ad4f754086eb0033951d0fe5",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "86b061b7258a2ab431db23071e70e1c3d6e681d3bcd96da2de776689e7f76af6",
+        "multifunctional-platform/deployment/e8/README.md": "c2a07833432764fca8435a8187b62f1d0567ef8fb6176d1afee21fa65294c7f6",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "2a347c6354ac362713521214cad200649f4727e36bc49fd4a4dc2d9b6b3ef43e",
+        "multifunctional-platform/deployment/e8/a22n_capacity_challenge.py": "201b03eba13a0fae612cef18dc4aa4a33d60671cc56bc69a2b8295bfb35c57e5",
+        "multifunctional-platform/deployment/e8/a22n_capacity_receipt_signer.py": "9ce69e940a0589e0f93da3deebfeaa11309ae298064fbe2c34c34261b82b7e43",
+        "multifunctional-platform/deployment/e8/a22n_capacity_receipt_v3.py": "344aec9fa8f62ec6e5290b70fe9b40376ab51ec493b271256dabd0f260bcf12c",
+        "multifunctional-platform/deployment/e8/a22n_capacity_replay.py": "c5fc9029530dffe4f21156b73ea9e5380b98612a69507e921762c582e289cba3",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_challenge.py": "58b3c8de5f5c45ea567322dcad17e4a71bc1f9b03b7908735667e50eb8b82f9e",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_receipt_v3.py": "17826309bb7305546fd090523357a642e6b807598ced0b0d51fb168b2dd94f82",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_replay.py": "9855195caee991b3a9a0f72c6a1ea01632d74f4ef8a3a69319315bbd747cc98c",
+        "multifunctional-platform/deployment/e8/test_news_compose_topology.py": "52db72f1e7e638797b0eb95760d5ae54d148798a71c4699b1038fdec84ead687"
+      },
+      "checks": {
+        "focused": "A22 challenge/receipt/replay/auth/executor suites plus reuse-hash regression: 293 passed, 1 Windows-only skip",
+        "ruff": "targeted Ruff passed",
+        "diff": "git diff --check passed",
+        "review": "Independent code review: no new critical finding; noted O(n) per-call work and local-only benchmark limits",
+        "runtime": "no VM, Docker runtime, external observer, or external send",
+        "reuse_hash_regression": "test_reuse_addendum_hashes_match_tracked_files: 1 passed after final content hash refresh",
+        "performance": "Synthetic warm-cache SQLite: 100k rows validate 1.215s/26.7MB peak Python allocation, snapshots 0.176s/29.4MB; 10k rows 0.105s/2.67MB and 0.016s/3.15MB; DB 65.45MB at 100k"
+      },
+      "limits": [
+        "Replay ingestion fails closed at 100,000 receipts or 256 observer/key scopes; no pruning or migration is implemented.",
+        "Validation remains O(n) to the cap. The warm-cache benchmark excludes SQLite native allocation, process RSS, Linux storage and production concurrency.",
+        "Receipt replay remains evidence-only, has no independently anchored anti-rollback checkpoint or tested restore, and does not authorize VM113 create.",
+        "Full canonical check, PostgreSQL, Linux, Docker, VM113, external observer and A22-N were not exercised."
+      ]
+    },
+    {
+      "id": "E8-a22n-v2-expiry-boundary-01528-2026-12-09",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "synthetic_only_expiry_boundary_regression",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "CHANGELOG.md": "b501b7822f00b4b3acaeef1ff1bb8bf45fc90d0152c99ad0d50a8415612fca52",
+        "multifunctional-platform/CHANGELOG.md": "32ae98127bb58169ca78af70081f191149aa777e3e636af192149be4a4441f49",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "4fea02d302809f0b9234804576d6dcfb251723d416a952bf6b51239f95dd2cf0",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "b8b8144abb9ef95428403a30da8a861247d7b5b8c0bb43dacc031e832f88d47d",
+        "multifunctional-platform/agent.md": "f0c938711000f8e5d1dae2bf85677f2da3af4ac0ade26db8f7634185e267e98d",
+        "multifunctional-platform/deployment/e8/README.md": "8bf7222a4c09a2c01dfdac48c49e85f589bbc427d5d782259743ade1608f1995",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "8eee2dfcb07387613f10bd313701c44d46928ae025253ca91f5182f73afefc5d",
+        "multifunctional-platform/deployment/e8/a22n_capacity_challenge.py": "a339458c9c30d942edfcaeac7818acc449a34baa767f478aa474c55d9ab22a8f",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_challenge.py": "76a114db5688072b7eb3dbff37b8dbc89a98f2a7803dd96daff18be6406e46b3",
+        "multifunctional-platform/deployment/e8/test_news_compose_topology.py": "1097e9a0ce444387b993aa19d1316d435fce763d747c2d2e0ef1d31b13a43f10"
+      },
+      "checks": {
+        "focused": "test_a22n_capacity_challenge.py: 52 passed",
+        "ruff": "targeted Ruff passed",
+        "diff": "git diff --check passed",
+        "reuse_hash_regression": "test_reuse_addendum_hashes_match_tracked_files: 1 passed after final content hash refresh",
+        "runtime": "no VM, Docker runtime, external observer, or external send"
+      },
+      "limits": [
+        "This is a local synthetic verifier regression, not live observer or VM113 acceptance.",
+        "The verifier and replay state remain non-authorizing; anti-rollback, observer transport and final create gates remain open."
+      ]
+    },
+    {
+      "id": "E8-a22n-policy-age-sequence-01528-2026-12-10",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "synthetic_only_e8_policy_and_fixture_regressions",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/TECHNICAL_SPEC.md": "88e76316a34b54b1b4d542f372ccae47374c9461b0cf670ce365cc9ad4b5950d",
+        "multifunctional-platform/agent.md": "98b32804fcd2b0a074976b52655cd41973a7bb613136fcb345fd60d5c23ec897",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "8b108034c3dcf1a9e885d0f5051fff2c70d3288ca13593d8dc6ee1e94c6ac1bc",
+        "multifunctional-platform/deployment/e8/README.md": "6e399ad816aa86ba7f042258371e94e0d21c64ab8a59f10aab801730db2ea818",
+        "multifunctional-platform/profiles/README.md": "1b113bde440162bede2e991e94c664fa70ef7c87d9a172b8d55b8ad2823ae787",
+        "multifunctional-platform/profiles/examples/news-ru-no-translation.json": "4f9575a2971336e528d3f2270cf700e7eaf8058d9b9c00002be6368ca9cf7473",
+        "multifunctional-platform/deployment/e8/a22n_capacity_challenge.py": "43cfa4e8382cd7e381d77a112afa7d2cebde9304427b981fa90d4adf92e99849",
+        "multifunctional-platform/deployment/e8/a22n_capacity_receipt_v3.py": "06b97dc97955f541b376821bdf76c7d8d5b7bc7f7e52d4f87d9d3c3f97a7f693",
+        "multifunctional-platform/deployment/e8/a22n_capacity_trust_preflight.py": "7c04cc86b90daf96a39a57ad34ed3cb0a72ff050c4dc02a0f55e741b9e9cbf4f",
+        "multifunctional-platform/deployment/e8/a22n-capacity-receipt-v2.schema.json": "af4482f29273c512f75d46fcf93008b0c47c0642cc1ccc5dd7760802f31655cc",
+        "multifunctional-platform/deployment/e8/Dockerfile.news-application-observer": "d7ee7ee49d447e3ef4cfbe93d421bcba8308e7beeed7b200fa48f18bf9a649a8",
+        "multifunctional-platform/deployment/e8/Dockerfile.news-rss-fixture-poll": "5b3ade5a1e718c14aa1b6171da1e75a500befe784287cb97eaa35ac1381c365c",
+        "multifunctional-platform/deployment/e8/Dockerfile.vm113-news-profile-api-postiz": "4b045e990b5ed14fb9d71b101d2fe5669171768dc95e4aeaac80c2ae1c8c8bae",
+        "multifunctional-platform/deployment/e8/Dockerfile.vm113-news-profile-api-v8": "5000646a44cd14fc4a15143e68563bb41d7d5b621fc552b4da290cce5146a280",
+        "multifunctional-platform/deployment/e8/soak_hub_setup.py": "a939bfad1055da11b931681b661121a890e11da843f8b788339e4b99f00d7685",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_challenge.py": "76a114db5688072b7eb3dbff37b8dbc89a98f2a7803dd96daff18be6406e46b3",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_replay.py": "05926c99a5556196d0463d005b91bac9b45393c77711cf4c43030eb4bcbe6587",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_trust_preflight.py": "f77de635de409a0d151dc40cc7a1ae45a6f90da5e5f4179b6fee3f942a6c73c2",
+        "multifunctional-platform/deployment/e8/test_news_russian_gateway_contract.py": "8fe99faca130070482b73cb94ef5d988794c839ced4f466fe8e599ac2f19ec40",
+        "multifunctional-platform/deployment/e8/test_soak_feed.py": "1054d735e4ad72ae6c9ceb989a7ddd828d8b3c9bb89fec6d52e08f7bac2890e7",
+        "multifunctional-platform/deployment/e8/test_news_compose_topology.py": "6640b87e057f18175503454776f3360f0ff634b5d563561931e5aff5a869ac3b",
+        "multifunctional-platform/deployment/e8/test_seed_news_model_acceptance.py": "215a5f93b25113b1a4b619e8f1ce24c8fa10e5b61ac340d066d4f3b6a19e7173",
+        "multifunctional-platform/profiles/test_image_version_policy.py": "7ac640a151cb9f529fb8ff15d6f0b2d096eeaa70d500940da134a7d2edf347b0",
+        "multifunctional-platform/profiles/test_news_preview_ru.py": "ea97c64a01cf6585534baccb37f51f7c71645242ae820466632fb7e8add562b1",
+        "multifunctional-platform/profiles/test_platform_entry.py": "4ddf774cb9905db7eae3f6dfe649dc73ab1ef1baf188c88be9934235b117b4dd",
+        "multifunctional-platform/profiles/test_validate_profiles.py": "e55da0da580ba689878fe378fb0c1f4fbfa40c5e7a736f3c289ac4198b737ea5",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "557f8edf8d0d9e01500520c9b75361987721c0feded4c8e4cc90b5105aa56cb0",
+        "multifunctional-platform/deployment/e8/a22n-canonical-input-manifest.json": "0a13f56740f6e8e649c505ddade97448445b33703aa54c0ed6b317c25e80c7f8",
+        "multifunctional-platform/deployment/e8/test_news_full_merge_inventory.py": "293312d9bf63449b8fb46b9423a3188f7c81e91e1283a69361117a58e9585822",
+        "multifunctional-platform/profiles/legacy_collector_adapter.py": "158a360c310f965ab4201b79a1d467e7aa6f6b66b6b51c6b9608d4ca4a7a1fef",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "ac0f54627eb7633fd80ce5dc8c0a4f77aa3dc4be70e49c8921a48790bb12a1f6",
+        "multifunctional-platform/deployment/e8/a22n_vm113_prestart_bundle.py": "3ee1785aa010c1918df7c25f736d141f80ba72a44fc987b98eee63205d33aba7",
+        "multifunctional-platform/deployment/e8/test_a22n_vm113_prestart_bundle.py": "918da3e63ae6770f90314fe64b2aa53a9392531600743f2c900df1250da2385a"
+      },
+      "checks": {
+        "focused": "Bundle plus owner-trust receipt-age suite: 34 passed, 2 Windows-only skips; targeted Ruff and git diff --check passed.",
+        "platform_suite": "PYTHONPATH E8+profiles+E1 Compose suite: 3,144 passed, 151 skipped, 0 failed; JUnit data/targeted-tmp/platform-e8-final.xml SHA-256 95c93d089edc59706798deae35fd1069bf3a47d125dfd1842460c79e51c23543.",
+        "canonical": "python scripts/check.py passed on Windows, package 0.15.28: installed wheel 4/4; all 9 stages passed; pytest 8,526 passed / 230 skipped / 0 failed / 0 errors (8,756 total), 1 Starlette/httpx deprecation warning; report data/check-runs/20261209T220419Z-cfb2c8d5/report.json. Skips include Linux/POSIX and symlink capabilities unavailable on this Windows host and PostgreSQL tests without TEST_DATABASE_URL. This is local-only, not VM/Linux/live acceptance.",
+        "review": "independent architecture/code/security review; local-only claims noted separately",
+        "runtime": "no live VM113, Docker create, external observer, or external send"
+      },
+      "limits": [
+        "These local synthetic checks do not prove live observer provenance, anti-rollback/restore durability, Linux or VM113 acceptance.",
+        "The create executor remains fail-closed and no real messages were sent."
+      ]
+    },
+    {
+      "id": "E8-replay-candidate-index-01528-2026-12-10",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "synthetic_only_replay_candidate_index_optimization",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/TECHNICAL_SPEC.md": "84c1191aebc9fe25df64b4f8e439543f3b96526e6d22adcf86e1f396ba520bd6",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "5a91970affc0f110aec956a4a951b7ec4e7cbb83c63d47fbd4a6c878a45b3ed9",
+        "multifunctional-platform/agent.md": "d95ad6cc05c4718a0c2f97526b3cab97b92d694a6a40caeaa6de5a0f482dca3a",
+        "multifunctional-platform/deployment/e8/README.md": "68187f3a1cd1a6045e0ae1170e51fdb2f9a80c22ff2f964a0ab74c4478c9467c",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "0cc9149a3462e370df98bfce0bfec6e740eec09cceb35e716ece4803acbbca8a",
+        "multifunctional-platform/deployment/e8/a22n_capacity_replay.py": "c24cb5ab4438f41933acf62bcae36179b05bbe0985d672666836611f7ddda85d",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_replay.py": "9376f393a6d7f608482eecf97e3566396aadcbe981623a57e12cc3115a923ddd",
+        "multifunctional-platform/deployment/e8/test_news_compose_topology.py": "d78c38f52a2aeb587e48bd251e1d1f305e14cf75000f683c0176dd885b757299"
+      },
+      "checks": {
+        "focused": "a22n_capacity_replay.py suite: 29 passed, 1 Windows-only SQLite rename skip; targeted Ruff and git diff --check passed.",
+        "query_plan": "SQLite EXPLAIN QUERY PLAN showed indexed SEARCH for candidate nonce, canonical envelope digest, and observer/key sequence lookups.",
+        "canonical": "python scripts/check.py passed on Windows Python 3.12.0, package 0.15.28: installed wheel 4/4; all nine stages passed; pytest 8,526 passed / 230 skipped / 0 failed / 0 errors; 1 Starlette/httpx deprecation warning. Report: data/check-runs/20261209T233431Z-38a704bd/report.json. Local-only; PostgreSQL was not requested; Linux/POSIX and symlink-capability skips remain, as do Linux/VM113/live acceptance gates.",
+        "review": "Independent code review found no blocking correctness/security issue; candidate lookups remain inside BEGIN IMMEDIATE.",
+        "runtime": "No Linux, VM113, Docker, external observer, or external send.",
+        "reuse_hash_regression": "test_reuse_addendum_hashes_match_tracked_files passed after refreshing README/REUSE pins."
+      },
+      "limits": [
+        "The schema, hard caps, replay history, full PRAGMA integrity_check, row counts, transaction order and fail-closed behavior are unchanged.",
+        "Total replay validation and consumption remains O(n) to the configured caps because integrity and exact cap counts scan ledger state.",
+        "No current-hash Linux RSS/storage/concurrency benchmark, anti-rollback/restore acceptance, or live observer transport was performed."
+      ]
+    },
+    {
+      "id": "E8-synthetic-monotonic-anchor-01528-2026-12-10",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "synthetic_only_non_authorizing_protocol_model",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/external_monotonic_anchor.py": "653701193001d4eba7121747a476603820c1f8b7884631fb392b3c93cc6bc802",
+        "multifunctional-platform/deployment/e8/test_external_monotonic_anchor.py": "6e8fc4113187126753461d3a4eebe9f5887c7bd77f4ac5f9e446402d0d245a22",
+        "multifunctional-platform/deployment/e8/README.md": "68187f3a1cd1a6045e0ae1170e51fdb2f9a80c22ff2f964a0ab74c4478c9467c",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "0cc9149a3462e370df98bfce0bfec6e740eec09cceb35e716ece4803acbbca8a"
+      },
+      "checks": {
+        "focused": "12 passed; Ruff passed; git diff --check passed.",
+        "runtime": "No external anchor service, production wiring, VM, Docker, or sends.",
+        "canonical": "python scripts/check.py passed on Windows Python 3.12.0, package 0.15.28: all nine stages passed; installed wheel 4/4; pytest 8,526 passed / 230 skipped / 0 failed / 0 errors; 1 Starlette/httpx deprecation warning. Report: data/check-runs/20261210T011047Z-af939351/report.json. Local-only; PostgreSQL not requested; Linux/POSIX and symlink capabilities skipped; no VM/Docker/external observer/send."
+      },
+      "limits": [
+        "The anchor is an in-memory synthetic fake.",
+        "This evidence does not establish production anti-rollback or external durability.",
+        "Distinct request IDs may carry identical payloads; uniqueness is request-ID scoped, not payload scoped."
+      ]
+    },
+    {
+      "id": "E8-persistent-sqlite-anchor-candidate-01528-2026-12-10",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "uninstalled_non_authorizing_persistent_anchor_candidate",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/external_monotonic_anchor.py": "b963a749f25711cdfadaa9920f3478a56ea21e08257ca28d4d041a38bd22bfc5",
+        "multifunctional-platform/deployment/e8/test_external_monotonic_anchor.py": "9c37195adbba3a8aa110fea10e4d99e4eda7c19abccd0b0ea46d795f4dacf5b3",
+        "multifunctional-platform/deployment/e8/README.md": "9e171af08f45ee4f5e3ab5e554693ec85f13496868651992ca969c353dbe9cb8",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "08cef5f749baefda5b18db9407859e6a062b532eec8d76882de94a1b115a06ae"
+      },
+      "checks": {
+        "focused": "18 passed; Ruff passed; git diff --check passed.",
+        "runtime": "No VM or Docker; candidate backend tested only on temporary local paths."
+      },
+      "limits": [
+        "No production path, service user, installation, or executor wiring.",
+        "Filesystem permissions, real separate-mount identity on Linux, fsync/power-loss semantics, and OMV backup/restore remain unaccepted."
+      ]
+    },
+    {
+      "id": "E8-vm113-sampler-private-test-seam-01528-2026-12-10",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "read_only_non_authorizing_public_api_boundary",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/a22n_vm113_guest_receipt_sample.py": "fa97b099f3e9ae589fde7ba38b5929edb59271deab2986ac84a8fa156216c3d2",
+        "multifunctional-platform/deployment/e8/test_a22n_vm113_guest_receipt_sample.py": "d56daa7f1fae1a9d76ae9b741696b7396520a2ef3e3a633a81593e4cf358dd46",
+        "multifunctional-platform/deployment/e8/README.md": "64588105ef23bd872229f0577a1102cf7b7b3711c857db0229e2fd87853d196c",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "8def8773465df34a02832168ef763f393041999fe14c9c005a902b9b339f2446",
+        "multifunctional-platform/README.md": "634927593691556471f5f71013d1dc7cbf85ce762f63f8a07d875cc332907f3f"
+      },
+      "checks": {
+        "focused": "20 passed; Ruff passed; git diff --check passed.",
+        "runtime": "No VM, OMV, Docker, network, or sends. Public API uses real fixed sources; synthetic callbacks remain private test-only seam."
+      },
+      "limits": [
+        "This does not establish end-to-end provenance. QGA caller/coordinator/signer/anti-rollback contracts remain open.",
+        "No live guest sample, Docker inventory, resource telemetry, RSS DB read-back, storage admission, or A22-N acceptance."
+      ]
+    },
+    {
+      "id": "E8-vm113-sampler-held-socket-consistency-01528-2026-12-10",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "read_only_non_authorizing_consistency_fix",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/a22n_vm113_guest_receipt_sample.py": "e03b481e2bfa92b96d42b6fc9b1fb9c9bd832e6d24e9d3abe3653546acb025e6",
+        "multifunctional-platform/deployment/e8/test_a22n_vm113_guest_receipt_sample.py": "fd937f1ea7630773aaa091f03346db5abb1153abf851f35b6de4ffc054822da2",
+        "multifunctional-platform/deployment/e8/README.md": "cb71ad50909b0812c66a62a4b462c3f6aad32ad05e421291bfe9828946b0e7e0",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "978c75a79933d2ae96cba39e3a2148fd0631126b659c0823b0645fc808170140"
+      },
+      "checks": {
+        "focused": "23 passed; Ruff passed; git diff --check passed.",
+        "runtime": "No VM, server, Docker, network, or sends."
+      },
+      "limits": [
+        "The sampler retains its held socket during filesystem measurements and rejects network/daemon identity drift observed after measurement.",
+        "No live runtime, Linux filesystem, signer/coordinator, provenance, or authorization evidence."
+      ]
+    },
+    {
+      "id": "E8-capacity-trust-exact-replay-status-01528-2026-12-10",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "synthetic_non_authorizing_replay_result_validation",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/a22n_capacity_trust_preflight.py": "6c9589c9ce0fb12d23c196f307070a0e1a34ba1bd370ab0fcb469faa2d883953",
+        "multifunctional-platform/deployment/e8/test_a22n_capacity_trust_preflight.py": "8d088085aed1c66c74621092da446d62c66a9d9c042a0b61069bca7fb981d0b1",
+        "multifunctional-platform/deployment/e8/README.md": "b1512783defc8ff6561cee0f7ab3699c477a9fa716a0209f10c0e23d2c50ba8c",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "a19f396bcac75c93525d6311ea2e00e6a186dc4dfe99ee452a4e341d9d7885b4"
+      },
+      "checks": {
+        "focused": "12 passed; Ruff and git diff --check passed.",
+        "runtime": "No VM, server, Docker, network, or sends."
+      },
+      "limits": [
+        "Only the exact v3 replay success status is accepted.",
+        "No live observer provenance, VM113 capacity admission, Docker create, PostgreSQL runtime, or A22-N acceptance."
+      ]
+    },
+    {
+      "id": "E8-vm113-sampler-bounded-resource-deadline-01528-2026-12-10",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "read_only_non_authorizing_bounded_sampler",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/a22n_vm113_guest_receipt_sample.py": "60c762c081ec94dd08c0d4cad3e012d3b14c890df9a8b55654e716979a4fba52",
+        "multifunctional-platform/deployment/e8/a22n_compose_fd_probe.py": "d30e72172f58e50a603cfac757cf82e374977994f73f7fd78767544814c5e036",
+        "multifunctional-platform/deployment/e8/guest_capacity.py": "370ccd2e422b639293799efd591ca9747466bf0296f08ea9a528a63a777ec89f",
+        "multifunctional-platform/deployment/e8/test_a22n_vm113_guest_receipt_sample.py": "810c571f0e20b0e5326a77cafdace3dc911a468e741dc9e748b11b9153314141",
+        "multifunctional-platform/deployment/e8/README.md": "6eacbe1b581860009eda5852964e76637c31eb889a05b04bc98e71a0e11124ed",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "c4a1950751ab69f0dcbc50252e9656ef84420e2ac0d62b6459c06c7006d6348f"
+      },
+      "checks": {
+        "focused": "32 passed; Ruff passed; git diff --check passed.",
+        "runtime": "No VM, server, Docker, network, or sends."
+      },
+      "limits": [
+        "A 12-second monotonic deadline is passed to Docker HTTP reads and findmnt; this is a code-level bound and has not been measured on Linux.",
+        "No live runtime, Linux performance, signer/coordinator, provenance, or authorization evidence."
+      ]
+    },
+    {
+      "id": "E8-sampler-utf8-policy-validation-01528-2026-12-10",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "utf8_path_policy_fail_closed_validation",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/a22n_vm113_guest_receipt_sample.py": "73bbc1cfebe54fdb99dae5684de29c59d7078989344970e68e875f47dc821f1d",
+        "multifunctional-platform/deployment/e8/test_a22n_vm113_guest_receipt_sample.py": "047e5a634e3349f6c270b7ab784a14bc1521110e7b57892bf41b4c4dcb255344",
+        "multifunctional-platform/deployment/e8/README.md": "c980aa2859d85825fa13344a62a1cf5a4c7354c04078256c4472a8ccb74157b7",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "c49f8f127e3f833b43adbd734a8d90742cf05fb654b4ed0202b1017388bce189"
+      },
+      "checks": {
+        "focused": "33 passed; Ruff and git diff --check passed.",
+        "runtime": "No VM, server, Docker, network, or sends."
+      },
+      "limits": [
+        "Lone surrogate code points are rejected before I/O.",
+        "No Linux/VM runtime, capacity receipt, signer or authorization acceptance."
+      ]
+    },
+    {
+      "id": "E8-vm113-sampler-absolute-docker-deadline-01528-2026-12-10",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "read_only_non_authorizing_docker_api_absolute_deadline",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/a22n_vm113_guest_receipt_sample.py": "d6081b7ac61e1d3d881bbf97ea7a0894594a623129f9e9f677375321157a3a89",
+        "multifunctional-platform/deployment/e8/a22n_compose_fd_probe.py": "7d1b8a8b7ff4ddb36c64dc09996521af2226a17ae7e38a88acc5e17c7864b251",
+        "multifunctional-platform/deployment/e8/test_a22n_vm113_guest_receipt_sample.py": "f45d1c51df6a3ef7af62667fd514aefc1707b376e2fa76b75c45656f86256d1e",
+        "multifunctional-platform/deployment/e8/test_a22n_compose_fd_probe.py": "0ac9c704c370d43c7ed0476857456f8b9bdf67532570f7cbc01bf746eabcc04a",
+        "multifunctional-platform/deployment/e8/README.md": "1e959167c39c92bac05d1e5a193832ff7f8d9e2662f83d5f85d49b6bca3b1e18",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "662a010821f23aa849f7728494ad16bdabd618e4350067b8b5475ae53bfa0c0d"
+      },
+      "checks": {
+        "focused": "Guest sampler: 34 passed. Combined sampler and Docker FD probe: 69 passed, 1 platform skip. Ruff and git diff --check passed.",
+        "runtime": "No Linux guest, VM113, Docker daemon, signer, provenance, network, or sends."
+      },
+      "limits": [
+        "Absolute monotonic deadline interrupts each Docker HTTP exchange, including the slow-dribble case; findmnt receives remaining time.",
+        "The capacity reader and synchronous filesystem syscalls cannot be preempted; this is not a hard end-to-end wall-clock guarantee.",
+        "No Linux runtime, VM113 Docker runtime, external observer, signer, or authorization acceptance."
+      ]
+    },
+    {
+      "id": "E8-vm113-sampler-timeout-input-ceiling-01528-2026-12-10",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "read_only_non_authorizing_docker_timeout_error_normalization",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/a22n_compose_fd_probe.py": "5b8898bd61ef81d8d59d7725e833e2306718a60f9f0d66552bbb2d2ed3658883",
+        "multifunctional-platform/deployment/e8/test_a22n_compose_fd_probe.py": "51ad8930eee823c84c828510f802848c0d27d1c636b2e60160b2411a28cb632b",
+        "multifunctional-platform/deployment/e8/README.md": "ad87e9b98c2f0c2ff7b6141ea118bcc0daa085255a2b19b48899a23dc54904ab"
+      },
+      "checks": {
+        "focused": "Sampler and Docker FD probe: 84 passed, 1 Linux-only skip; latest reuse hash regression: 1 passed; Ruff and git diff --check passed.",
+        "runtime": "No VM, server, Docker, network, or sends."
+      },
+      "limits": [
+        "Docker connection timeouts and malformed/deep JSON fail with stable non-authorizing errors; non-finite timing inputs are rejected.",
+        "Capacity reads and synchronous filesystem syscalls are not preempted by the sampler deadline.",
+        "No Linux runtime, VM113 Docker runtime, external observer, signer, or authorization acceptance."
+      ]
+    },
+    {
+      "id": "E8-vm113-sampler-socket-setup-errors-01528-2026-12-10",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "read_only_non_authorizing_docker_socket_error_normalization",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/a22n_compose_fd_probe.py": "f80a079e84988243ed340195786dbccd4bd5828e2642d8b99c56ef1f43842db9",
+        "multifunctional-platform/deployment/e8/test_a22n_compose_fd_probe.py": "46445cbcfdf6680791eb0166f16139cf64d7a66d1e22f9e25aa4344a8162992c",
+        "multifunctional-platform/deployment/e8/README.md": "1ae1c97e0272e5d3a8f8b81849f7613bd1ed4517de41b5c07d70b5e04881c779"
+      },
+      "checks": {
+        "focused": "Sampler and Docker FD probe: 86 passed, 1 Linux-only skip; latest reuse hash regression: 1 passed; Ruff and git diff --check passed.",
+        "runtime": "No VM, server, Docker, network, or sends."
+      },
+      "limits": [
+        "Socket creation/setup errors, connect timeouts and malformed/deep JSON fail with stable non-authorizing errors.",
+        "The sampler deadline does not preempt capacity reads or synchronous filesystem syscalls.",
+        "No Linux runtime, VM113 Docker runtime, external observer, signer, or authorization acceptance."
+      ]
+    },
+    {
+      "id": "E8-vm113-sequential-final-capacity-observations-01528-2026-12-10",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "synthetic_non_authorizing_sequential_capacity_observation_coordinator",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/a22n_final_capacity_observation.py": "17ad3e625adee459a6aab726fd42fd73847af712ba0041d0482788da2dc54957",
+        "multifunctional-platform/deployment/e8/test_a22n_final_capacity_observation.py": "494c2b805a75c77cb895c6854de77e90d7a108ebfaccc3c58ea47ea1f8f3f90f",
+        "multifunctional-platform/deployment/e8/test_news_compose_topology.py": "c3967f5481a10b8b2068f47bc9fa7e9c4a876c7006d9bde9be209df997671820"
+      },
+      "checks": {
+        "focused": "Synthetic two-observation coordinator: 5 passed; Ruff check/format passed.",
+        "canonical": "python scripts/check.py: 8526 passed, 230 skipped; all stages passed.",
+        "runtime": "No VM, server, Docker, network, or sends."
+      },
+      "limits": [
+        "Observer transport and durable-consume callback are injected seams; live provenance and anti-rollback are not proven.",
+        "The helper returns verified_not_authorized evidence and never invokes Docker create.",
+        "PostgreSQL gate and Linux/VM113 runtime were not checked."
+      ]
+    },
+    {
+      "id": "E8-vm113-sequential-final-capacity-observations-canonical-01528-2026-12-10",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "synthetic_non_authorizing_sequential_capacity_observation_canonical_check",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/a22n_final_capacity_observation.py": "17ad3e625adee459a6aab726fd42fd73847af712ba0041d0482788da2dc54957",
+        "multifunctional-platform/deployment/e8/test_a22n_final_capacity_observation.py": "494c2b805a75c77cb895c6854de77e90d7a108ebfaccc3c58ea47ea1f8f3f90f",
+        "multifunctional-platform/deployment/e8/test_news_compose_topology.py": "78294259e1830af683e79501849fb6a03e32cfd97bef998a4721a23265cf10b1",
+        "multifunctional-platform/deployment/e8/README.md": "08f2e0903974b2c9f4e52424896db553222acbc6d83235a24a4b8ff63b9c25ed",
+        "multifunctional-platform/TECHNICAL_SPEC.md": "cf0f2c5cb5bbaf77dd6a13974bd5e60e87387523895652580c7f71dadf9d3e03",
+        "multifunctional-platform/prompts/IMPLEMENTATION_PROMPT.md": "c291e3b20a99543403eb8a773e01a3f6ff210be40459b608651541ded1699102",
+        "multifunctional-platform/agent.md": "f8e660f8acefffc0a3ccad9f50a382d4a94315b5cea147e3cd697709443524a3"
+      },
+      "checks": {
+        "focused": "Synthetic two-observation coordinator and current reuse-hash regression: 6 passed; Ruff, format and git diff --check passed.",
+        "canonical": "python scripts/check.py passed all nine stages on exact checkout: installed wheel 4/4; pytest 8,526 passed / 230 skipped / 0 failed / 0 errors; lint, format, JavaScript dashboard/app, browser and diff passed. Report data/check-runs/20261210T074850Z-58e9c7d9/report.json.",
+        "runtime": "No VM, server, Docker, external observer, network, or sends."
+      },
+      "limits": [
+        "230 skips are Linux/POSIX/cgroup and unavailable Windows symlink capabilities plus PostgreSQL tests without TEST_DATABASE_URL.",
+        "No PostgreSQL, Linux, VM113 Docker runtime, external observer provenance, anti-rollback/restore, Docker create, or A22-N acceptance."
+      ]
+    },
+    {
+      "id": "E8-news-source-use-boundary-01528-2026-12-11",
+      "baseline_commit": "1daa7c05a98d1a000865425d0f3ff9395e37d670",
+      "package_version": "0.15.28",
+      "classification": "synthetic_only_news_poll_requested_use_boundary",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/profiles/legacy_collector_adapter.py": "158a360c310f965ab4201b79a1d467e7aa6f6b66b6b51c6b9608d4ca4a7a1fef",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "185790910ee5e4e0e54cf541547a8cd34142773038205b5367435764bff829ca",
+        "multifunctional-platform/profiles/validate_profiles.py": "dc1be2384408e7ec842fb23f38a7fe2c59848eba25f7dd09bbcce5baf669a6b5",
+        "multifunctional-platform/profiles/test_validate_profiles.py": "5c483de5f0bd432df99be16d8ffdce5c3a3d64de08731b1c5c95cd67fd4dc765"
+      },
+      "checks": {
+        "focused": "Exact 0.15.28 legacy collector module: 17 passed, including RSS/C05/reuse-manifest integrity and NEWS requested-use boundary regression.",
+        "runtime": "No source activation, VM, database/runtime changes, or publication."
+      },
+      "limits": [
+        "The requested use is explicitly fixed to summary for NEWS poll candidates; source rights must independently allow summary.",
+        "This records local source/test provenance only and does not establish source permission or activate any source."
+      ]
+    },
+    {
+      "id": "E8-current-readme-01528-2026-12-11",
+      "baseline_commit": "aed194d8e7521eb51bc77b5263b1fe294aa511c6",
+      "package_version": "0.15.28",
+      "classification": "current_documentation_snapshot_non_authorizing",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/README.md": "0fd0db996161d51a3b1d55ca7bc3f1b920ddabfc7ca9f5ce9ae8efc17a041b1e"
+      },
+      "checks": [
+        "test_external_monotonic_anchor.py::test_reuse_manifest_pins_the_synthetic_protocol_files",
+        "test_news_compose_topology.py::test_reuse_addendum_hashes_match_tracked_files"
+      ],
+      "limits": [
+        "The Dec 10 addenda retain their original bytes and historical README/document hashes.",
+        "This entry pins only the current E8 README; it does not establish runtime or deployment acceptance."
+      ]
+    },
+    {
+      "id": "E8-a22n-canonical-input-refresh-01528-2026-12-11",
+      "baseline_commit": "aed194d8e7521eb51bc77b5263b1fe294aa511c6",
+      "package_version": "0.15.28",
+      "classification": "candidate_provenance_refresh_tool_non_authorizing",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/a22n_candidate_manifest_refresh.py": "65b6d46cac654e0dd85cfbac3df712925917bf082e7262efd980c50b968e9fc7",
+        "multifunctional-platform/deployment/e8/test_a22n_candidate_manifest_refresh.py": "0589c4e6eee1c39d0ba095661d1a8d3f4a4479e8a6fcd0c6e9b57b80a77f128a",
+        "multifunctional-platform/deployment/e8/test_news_full_merge_inventory.py": "9500704c1cdff6d7ee9e324c0d4111cc6f50266b73715a2ae48ca6a3ddd95e7e",
+        "multifunctional-platform/deployment/e8/test_external_monotonic_anchor.py": "00b4ddd9dd17a33a678d1b36ab4e0a9d5db26e6449e3dbe58eb6a22acbc15600",
+        "multifunctional-platform/deployment/e8/test_news_compose_topology.py": "aca44c15984bd2f0b0e5ae1579bf79f679aacb9eebb761110de5fcc3dc8727d5",
+        "multifunctional-platform/deployment/e8/a22n-canonical-input-manifest.json": "21f01dd6d96a8d88025a778b6cb3c0b23576f755cd0d5a4294cea3617a0e4ba8",
+        "multifunctional-platform/deployment/e8/README.md": "9333f5ce191b07fb5605bb52ddadcaad1a3c7d3f6b14343e8f79d94a92bbc608",
+        "multifunctional-platform/docs/REUSE_MANIFEST.md": "47dc6fd18ec1f750a2f756435a1e4e3ca1b80708697e03736f2996daeef9abce"
+      },
+      "checks": [
+        "test_a22n_candidate_manifest_refresh.py",
+        "test_news_full_merge_inventory.py::test_synthetic_single_project_model_fixture_renders_but_is_not_production"
+      ],
+      "limits": [
+        "The candidate refresh performs per-file stable reads; it does not claim a cross-file atomic filesystem snapshot.",
+        "Offline rendering remains candidate-only; no production runtime or execution gate is enabled."
+      ]
+    },
+    {
+      "id": "E8-current-readme-01528-2026-12-11-a22n-refresh",
+      "baseline_commit": "aed194d8e7521eb51bc77b5263b1fe294aa511c6",
+      "package_version": "0.15.28",
+      "classification": "current_documentation_snapshot_non_authorizing",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/deployment/e8/README.md": "9333f5ce191b07fb5605bb52ddadcaad1a3c7d3f6b14343e8f79d94a92bbc608"
+      },
+      "limits": [
+        "This entry pins only current README bytes and does not establish runtime or deployment acceptance."
+      ]
     }
   ]
 }

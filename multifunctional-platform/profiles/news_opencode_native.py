@@ -1,13 +1,16 @@
-"""Build the isolated, tools-disabled OpenCode config for synthetic NEWS work."""
+"""Build the isolated, tools-disabled OpenCode config for NEWS preparation."""
 
 from __future__ import annotations
 
 import hashlib
+import hmac
 import importlib.metadata
 import json
 import math
 import os
 from pathlib import Path
+import re
+import stat
 import sys
 import tempfile
 
@@ -16,6 +19,10 @@ WRITER_ALIAS = "qwen35-9b"
 REVIEWER_ALIAS = "qwen25-coder-7b"
 MODEL_GATEWAY_URL = "http://model-gateway:8083/v1"
 _ALLOWED_PARAMETERS = {"temperature", "seed", "top_k", "top_p"}
+SYNTHETIC_SCOPE = "synthetic-news-prepare"
+PRODUCTION_SCOPE = "production-news-prepare"
+_POLICY_FIELDS = {"scope", "native_profile_sha256", "writer_model", "reviewer_model", "max_output_tokens"}
+_PRODUCTION_FIELDS = {"instance_id", "profile", "translation_mode", "gateway_token_sha256"}
 
 
 def _require_exact_base() -> None:
@@ -84,14 +91,30 @@ def _atomic_create(path: Path, content: bytes) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def configure(runtime: Path, policy: dict, native: dict, token: str) -> Path:
+def _scope_matches(policy: dict, token: str, scope: str, instance_id: str | None) -> bool:
+    if scope == SYNTHETIC_SCOPE:
+        return (instance_id is None and set(policy) == _POLICY_FIELDS
+                and policy.get("scope") == SYNTHETIC_SCOPE)
+    if scope != PRODUCTION_SCOPE or set(policy) != _POLICY_FIELDS | _PRODUCTION_FIELDS:
+        return False
+    token_digest = policy["gateway_token_sha256"]
+    return (policy["scope"] == PRODUCTION_SCOPE
+            and isinstance(instance_id, str) and re.fullmatch(r"[a-z][a-z0-9-]{2,47}", instance_id) is not None
+            and policy["instance_id"] == instance_id and policy["profile"] == "news"
+            and policy["translation_mode"] == "none"
+            and isinstance(token_digest, str) and re.fullmatch(r"[a-f0-9]{64}", token_digest) is not None
+            and re.fullmatch(r"[!-~]{32,512}", token) is not None
+            and hmac.compare_digest(token_digest, hashlib.sha256(token.encode("ascii")).hexdigest()))
+
+
+def configure(runtime: Path, policy: dict, native: dict, token: str, *,
+              scope: str = SYNTHETIC_SCOPE, instance_id: str | None = None) -> Path:
     """Materialize only the pinned NEWS model pair into a private runtime volume."""
     _require_exact_base()
     if not isinstance(policy, dict) or not isinstance(native, dict):
         raise ValueError("NEWS_OPENCODE_POLICY_INVALID")
-    if (set(policy) != {"scope", "native_profile_sha256", "writer_model", "reviewer_model",
-                       "max_output_tokens"}
-            or policy.get("scope") != "synthetic-news-prepare"
+    if (not isinstance(token, str) or len(token) < 16 or any(char.isspace() for char in token)
+            or not _scope_matches(policy, token, scope, instance_id)
             or policy.get("native_profile_sha256") != _canonical_digest(native)
             or policy.get("writer_model") != f"proxmox/{WRITER_ALIAS}"
             or policy.get("reviewer_model") != f"proxmox/{REVIEWER_ALIAS}"
@@ -99,8 +122,7 @@ def configure(runtime: Path, policy: dict, native: dict, token: str) -> Path:
             or native.get("base_url") != MODEL_GATEWAY_URL
             or set(native) != {"base_url", "models"}
             or not isinstance(native.get("models"), dict)
-            or set(native["models"]) != {WRITER_ALIAS, REVIEWER_ALIAS}
-            or not isinstance(token, str) or len(token) < 16 or any(char.isspace() for char in token)):
+            or set(native["models"]) != {WRITER_ALIAS, REVIEWER_ALIAS}):
         raise ValueError("NEWS_OPENCODE_PROVIDER_POLICY_MISMATCH")
 
     models = {}
@@ -138,7 +160,8 @@ def configure(runtime: Path, policy: dict, native: dict, token: str) -> Path:
         "$schema": "https://opencode.ai/config.json",
         "model": f"proxmox/{WRITER_ALIAS}",
         "providers": {"proxmox": {
-            "name": "Isolated synthetic NEWS models",
+            "name": ("Isolated production NEWS RU models" if scope == PRODUCTION_SCOPE
+                     else "Isolated synthetic NEWS models"),
             "package": "@opencode-ai/ai/providers/openai-compatible",
             "settings": {"baseURL": MODEL_GATEWAY_URL, "apiKey": token},
             "models": models,
@@ -162,12 +185,42 @@ def _read_secret(env_name: str) -> str:
     return secret
 
 
-def prepare_runtime_from_environment() -> Path:
+def _read_production_token() -> str:
+    value = os.environ.get("NEWS_PRODUCTION_MODEL_GATEWAY_TOKEN_FILE")
+    if not value or os.environ.get("NEWS_MODEL_GATEWAY_TOKEN_FILE") is not None:
+        raise ValueError("NEWS_OPENCODE_PRODUCTION_TOKEN_REQUIRED")
+    path = Path(value)
+    if not path.is_absolute() or path.resolve(strict=True) != path:
+        raise ValueError("NEWS_OPENCODE_SECRET_FILE_INVALID")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError("NEWS_OPENCODE_SECRET_FILE_INVALID")
+        raw = stream.read(1025)
+    if not 32 <= len(raw) <= 1024:
+        raise ValueError("NEWS_OPENCODE_SECRET_FILE_INVALID")
+    return raw.decode("ascii").rstrip("\r\n")
+
+
+def prepare_runtime_from_environment(*, rpc: bool = False) -> Path:
     """Write the pinned provider config and return the private OpenCode root."""
     policy = json.loads(Path(os.environ["NEWS_MODEL_POLICY_FILE"]).read_bytes())
     native = json.loads(Path(os.environ["NEWS_MODEL_PROFILE_FILE"]).read_bytes())
     runtime = Path(os.environ.get("NEWS_OPENCODE_RUNTIME_ROOT", "/runtime"))
-    configure(runtime, policy, native, _read_secret("NEWS_MODEL_GATEWAY_TOKEN_FILE"))
+    scope = os.environ.get("NEWS_OPENCODE_SCOPE", SYNTHETIC_SCOPE)
+    instance_id = None
+    if scope == PRODUCTION_SCOPE:
+        instance_id = os.environ.get("EDITORIAL_INSTANCE_ID")
+        if (not rpc or os.environ.get("EDITORIAL_OPENCODE_TRANSPORT") != "service_dns"
+                or os.environ.get("EDITORIAL_PROFILE") != "news"
+                or os.environ.get("EDITORIAL_NEWS_TRANSLATION_MODE") != "none"):
+            raise ValueError("NEWS_OPENCODE_PRODUCTION_SCOPE_INVALID")
+        token = _read_production_token()
+    elif scope == SYNTHETIC_SCOPE:
+        token = _read_secret("NEWS_MODEL_GATEWAY_TOKEN_FILE")
+    else:
+        raise ValueError("NEWS_OPENCODE_PROVIDER_POLICY_MISMATCH")
+    configure(runtime, policy, native, token, scope=scope, instance_id=instance_id)
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
         os.environ.pop(name, None)
     return runtime

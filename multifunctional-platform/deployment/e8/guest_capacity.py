@@ -470,14 +470,16 @@ def validate_a22n_container_storage(value):
     return dict(value)
 
 
-def _docker_mount_identity(mountpoint):
+def _docker_mount_identity(mountpoint, *, timeout=5):
     """Read exact target and UUID for one fixed mount using findmnt."""
+    if type(timeout) not in (int, float) or timeout <= 0:
+        raise ValueError("CAPACITY_A22N_DOCKER_MOUNT_TIMEOUT_INVALID")
     try:
         result = subprocess.run(
             ["findmnt", "--noheadings", "--raw", "--output", "TARGET,UUID", "--target", mountpoint],
             capture_output=True,
             env={"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
-            timeout=5,
+            timeout=timeout,
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:

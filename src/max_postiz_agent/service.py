@@ -257,7 +257,10 @@ class Service:
         return result
 
     # Сохраняем материал и связываем его с историей обработки.
-    def ingest(self, source_id, items, cursor=None):
+    def ingest(self, source_id, items, cursor=None, *, record_poll_cursor=True,
+               pinned_title_review=False):
+        if not record_poll_cursor and cursor is not None:
+            raise ValueError("SOURCE_CURSOR_WITHOUT_POLL")
         source = self.settings.source(source_id)
         # Обрабатываем ветвь при условии: not source['enabled'] or not source['rights']['verified'].
         if not source["enabled"] or not source["rights"]["verified"]:
@@ -277,10 +280,20 @@ class Service:
                     supplied_language,
                     min_text_chars=6,
                     min_russian_markers=1,
+                    min_bulgarian_markers=1,
+                    marker_profile="news_ru",
                 )
-                body_evidence = detect_language_evidence(item.text, supplied_language)
+                body_evidence = detect_language_evidence(
+                    item.text,
+                    supplied_language,
+                    min_russian_markers=1,
+                    min_bulgarian_markers=1,
+                    marker_profile="news_ru",
+                )
                 evidence = detect_language_evidence(
-                    str(item.title or "") + "\n" + str(item.text or ""), supplied_language
+                    str(item.title or "") + "\n" + str(item.text or ""),
+                    supplied_language,
+                    marker_profile="news_ru",
                 )
                 evidence["title"] = title_evidence
                 evidence["body"] = body_evidence
@@ -290,8 +303,16 @@ class Service:
                         "source_language_hint", "auto"
                     )
                 title_letters = title_evidence["letter_count"]
+                # The NEWS preparation worker sets this only after recording
+                # two independent confirmations for the exact pinned input.
+                reviewed_uncertain_title = (
+                    pinned_title_review and not record_poll_cursor
+                    and title_evidence["language"] == "und"
+                    and not title_evidence["bulgarian_markers"]
+                    and title_letters >= 6
+                )
                 title_invalid = (
-                    title_evidence["language"] != "ru"
+                    (title_evidence["language"] != "ru" and not reviewed_uncertain_title)
                     or title_evidence["non_russian_cyrillic"]
                     or (title_letters >= 6 and title_evidence["cyrillic_share"] < 0.8)
                 )
@@ -304,6 +325,8 @@ class Service:
                               or title_evidence["non_russian_cyrillic"]
                               or (title_letters >= 6 and title_evidence["cyrillic_share"] < 0.8)
                               else "SOURCE_LANGUAGE_UNCERTAIN")
+                elif reviewed_uncertain_title:
+                    evidence["pinned_title_review"] = True
             else:
                 evidence = {}
             prepared_items.append((item, article_url, evidence, reason))
@@ -433,15 +456,15 @@ class Service:
                             channel_id,
                         )
                 accepted += 1
-            row = session.get(Cursor, source_id)
-            # Обрабатываем ветвь при условии: cursor is not None.
-            if cursor is not None:
-                row.data = cursor
-            row.last_success, row.next_due, row.status = (
-                now(),
-                now() + source["interval_seconds"],
-                "ok",
-            )
+            if record_poll_cursor:
+                row = session.get(Cursor, source_id)
+                if cursor is not None:
+                    row.data = cursor
+                row.last_success, row.next_due, row.status = (
+                    now(),
+                    now() + source["interval_seconds"],
+                    "ok",
+                )
         return accepted
 
     # Собираем материалы источника с учётом курсора и ограничений.

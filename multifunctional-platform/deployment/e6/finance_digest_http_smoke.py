@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import nullcontext
+import hashlib
 import json
 import os
 import secrets
@@ -20,6 +21,9 @@ from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
 import uvicorn
 from finance_batch import batch_digest
+import finance_cbr_daily
+from finance_cbr_daily import METRIC as CBR_METRIC, PUBLISHER as CBR_PUBLISHER, SOURCE_ID as CBR_SOURCE
+from finance_cbr_daily import SOURCE_URL as CBR_URL, build_batch as build_cbr_batch
 from finance_ingest_runner import run
 from finance_source_policy import canonical_policy_bytes, policy_sha256
 from finance_store import initialize as initialize_finance, provision_runtime_roles, writer_role
@@ -120,7 +124,9 @@ def observe_new_fixture_event(admin, profile):
         print("E56_FINANCE_NEW_BULLETIN_RECORDED")
 
 
-def main(seed_dir=None, *, fixture_dsn=None, fixture_profile=None, browser_fixture=None):
+def main(seed_dir=None, *, fixture_dsn=None, fixture_profile=None, browser_fixture=None, cbr_fixture=False):
+    if cbr_fixture and seed_dir is None:
+        raise ValueError("E56_CBR_SEED_DIRECTORY_REQUIRED")
     if any(value is not None for value in (fixture_dsn, fixture_profile, browser_fixture)):
         if seed_dir is not None or any(value is None for value in (fixture_dsn, fixture_profile, browser_fixture)):
             raise ValueError("E56_BROWSER_FIXTURE_SCOPE_INVALID")
@@ -160,6 +166,9 @@ def main(seed_dir=None, *, fixture_dsn=None, fixture_profile=None, browser_fixtu
             },
         }
     ]
+    if cbr_fixture:
+        profile["sources"][0].update(source_id=CBR_SOURCE, kind="xml", url=CBR_URL)
+        profile["sources"][0]["rights"]["basis"] = "isolated archived CBR acceptance fixture"
     writer, reader = writer_role(instance), role_for(instance)
     writer_password, reader_password = secrets.token_hex(32), secrets.token_hex(32)
     writer_dsn = make_conninfo(admin, user=writer, password=writer_password)
@@ -178,12 +187,13 @@ def main(seed_dir=None, *, fixture_dsn=None, fixture_profile=None, browser_fixtu
                 actor="e56-synthetic-fixture", command_id=str(uuid.uuid4()),
             )
             db.commit()
-            activation = activate_fixture_source(
-                admin, profile, profile_revision=command["revision"],
-                actor="e56-synthetic-fixture",
-            )
-            (seed_dir / "activation.json").write_text(json.dumps(activation))
-        for scope in (instance, "foreign-finance"):
+            if not cbr_fixture:
+                activation = activate_fixture_source(
+                    admin, profile, profile_revision=command["revision"],
+                    actor="e56-synthetic-fixture",
+                )
+                (seed_dir / "activation.json").write_text(json.dumps(activation))
+        for scope in (() if cbr_fixture else (instance, "foreign-finance")):
             item = record_candidate(
                 db,
                 profile={**profile, "instance_id": scope},
@@ -232,6 +242,11 @@ def main(seed_dir=None, *, fixture_dsn=None, fixture_profile=None, browser_fixtu
                 "currencies": ["SYN"], "availabilities": ["historical"],
             }],
         }
+        if cbr_fixture:
+            source_policy["sources"][0].update(
+                source_id=CBR_SOURCE, publisher=CBR_PUBLISHER, url_template=CBR_URL,
+                metrics=[CBR_METRIC], instruments=["CNY/RUB", "EUR/RUB", "USD/RUB"], currencies=["RUB"],
+            )
         source_policy_path = folder / "finance-source-policy.json"
         source_policy_path.write_bytes(canonical_policy_bytes(source_policy))
         source_policy_receipt = {
@@ -279,20 +294,35 @@ def main(seed_dir=None, *, fixture_dsn=None, fixture_profile=None, browser_fixtu
             }):
                 return run(batch_path, dsn=writer_dsn)
 
-        assert (
-            stage([{**fact, "fact_id": "historical-peer", "value": "13.50"}])["counts"]["inserted"]
-            == 1
-        )
-        assert stage([fact])["counts"]["inserted"] == 1
+        if cbr_fixture:
+            xml = (Path(finance_cbr_daily.__file__).with_name("fixtures") / "cbr-official-20261205.xml").read_bytes()
+            assert hashlib.sha256(xml).hexdigest() == "536600dda1a4583ee3f6f3d879f211bd4d990b9c725162ea5404062702a90c6a"
+            captured = datetime.fromisoformat("2026-12-05T15:11:58.280940+00:00")
+            batch = build_cbr_batch(xml, instance_id=instance, source_policy=source_policy,
+                                    source_policy_sha256=source_policy_receipt["policy_sha256"],
+                                    observed_at=captured, received_at=captured)
+            assert {row["instrument"]: row["value"] for row in batch["facts"]} == {
+                "CNY/RUB": "12.4365", "EUR/RUB": "90.2736", "USD/RUB": "83.3782",
+            }
+            batch_path.write_text(json.dumps(batch))
+            with patch.dict(os.environ, {
+                "EDITORIAL_STORAGE_ADMISSION_MODE": "synthetic_test",
+                "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": str(admission_dir),
+                "E8_SYNTHETIC_TRANSPORT": "1",
+            }):
+                assert run(batch_path, dsn=writer_dsn)["counts"]["inserted"] == 3
+        else:
+            assert stage([{**fact, "fact_id": "historical-peer", "value": "13.50"}])["counts"]["inserted"] == 1
+            assert stage([fact])["counts"]["inserted"] == 1
         original = run(batch_path, dsn=reader_dsn, review=True)
-        assert len(original["conflicts"]) == 1
+        assert len(original["conflicts"]) == (0 if cbr_fixture else 1)
         with psycopg.connect(admin) as db:
             for store in ("events", "facts", "events"):
                 provision(db, instance, store)
         with psycopg.connect(reader_dsn) as reader_db:
             assert reader_db.execute(
                 "SELECT DISTINCT instance_id FROM editorial_news.observations"
-            ).fetchall() == [(instance,)]
+            ).fetchall() == ([] if cbr_fixture else [(instance,)])
             assert not reader_db.execute(
                 "SELECT has_column_privilege(current_user,'editorial_news.source_poll_events','state','SELECT')"
             ).fetchone()[0]
@@ -300,7 +330,22 @@ def main(seed_dir=None, *, fixture_dsn=None, fixture_profile=None, browser_fixtu
         secret.write_text(reader_dsn)
         if seed_dir is not None:
             secret.chmod(0o400)
-            (seed_dir / "profile.json").write_text(json.dumps(profile, ensure_ascii=False))
+            (seed_dir / "profile.json").write_text(json.dumps(profile, ensure_ascii=False), encoding="utf-8")
+            if cbr_fixture:
+                assert len(original["facts"]) == 3
+                expected = {"schema": "E6NativeFinanceExpectation/v1", "instance_id": instance,
+                            "events": [], "facts_state": "historical_review",
+                            "facts": {"body": original["body"], "fact_count": 3, "conflict_count": 0}}
+                (seed_dir / "cbr-initial.expected.json").write_text(
+                    json.dumps(expected, ensure_ascii=False), encoding="utf-8")
+                denied = {**expected, "facts_state": "rights_review", "facts": None}
+                (seed_dir / "cbr-withdrawn.expected.json").write_text(
+                    json.dumps(denied, ensure_ascii=False), encoding="utf-8")
+                profile["sources"][0]["rights"].update(status="rejected", allowed_uses=[])
+                (seed_dir / "cbr-withdrawn.profile.json").write_text(
+                    json.dumps(profile, ensure_ascii=False), encoding="utf-8")
+                print("E56_CBR_SEEDED historical_facts=3 conflicts=0 events=0")
+                return
             print("E56_FINANCE_SEEDED historical_facts=2 conflicts=1 events=1")
             return
         env = {
@@ -417,6 +462,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--seed-e56", type=Path)
+    modes.add_argument("--seed-e56-cbr", type=Path)
     modes.add_argument("--withdraw-e56", type=Path)
     modes.add_argument("--observe-e56", type=Path)
     args = parser.parse_args()
@@ -431,4 +477,4 @@ if __name__ == "__main__":
         else:
             observe_new_fixture_event(admin, config)
     else:
-        main(args.seed_e56)
+        main(args.seed_e56 or args.seed_e56_cbr, cbr_fixture=args.seed_e56_cbr is not None)

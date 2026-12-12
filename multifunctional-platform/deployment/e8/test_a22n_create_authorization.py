@@ -58,6 +58,7 @@ def test_authorization_schemas_are_immutable_versioned_contracts() -> None:
     v1 = json.loads((schema_dir / "a22n-create-authorization.schema.json").read_text(encoding="utf-8"))
     v2 = json.loads((schema_dir / "a22n-vm113-create-authorization-v2.schema.json").read_text(encoding="utf-8"))
     v3 = json.loads((schema_dir / "a22n-vm113-create-authorization-v3.schema.json").read_text(encoding="utf-8"))
+    v4 = json.loads((schema_dir / "a22n-vm113-create-authorization-v4.schema.json").read_text(encoding="utf-8"))
 
     assert v1["$id"].endswith("a22n-create-authorization-v1.json")
     assert v1["properties"]["schema_version"]["const"] == 1
@@ -70,7 +71,13 @@ def test_authorization_schemas_are_immutable_versioned_contracts() -> None:
         v3["$defs"]["payload"]["properties"]["bindings"]["required"]
     )
     assert v3["$defs"]["payload"]["properties"]["target"]["properties"]["vmid"]["const"] == 113
-    for schema in (v1, v2, v3):
+    v4_bindings = v4["$defs"]["payload"]["properties"]["bindings"]
+    assert v4["properties"]["schema_version"]["const"] == 4
+    assert "capacity_policy_sha256" in v4_bindings["required"]
+    assert "capacity_receipt_sha256" not in v4_bindings["required"]
+    assert "capacity_receipt_sha256" not in v4_bindings["properties"]
+    assert v4["$defs"]["payload"]["properties"]["target"]["properties"]["vmid"]["const"] == 113
+    for schema in (v1, v2, v3, v4):
         authorization.Draft202012Validator.check_schema(schema)
 
 
@@ -193,6 +200,23 @@ def verify(envelope: dict):
     return authorization._verify_authorization(auth_bytes(envelope), now=NOW)
 
 
+def _v4_authorization_payload() -> dict:
+    value = payload()
+    value["issued_at"] = "2026-12-03T09:59:00Z"
+    value["expires_at"] = "2026-12-03T10:04:00Z"
+    value["target"].update(vmid=113, volume_uuid="53669360-37ee-4259-a109-287c190cb355")
+    value["bindings"]["volume_uuid"] = value["target"]["volume_uuid"]
+    value["bindings"]["capacity_policy_sha256"] = sha_bytes(b"capacity policy")
+    value["vm113_runtime_binding_sha256"] = sha_bytes(b"owner-pinned runtime binding")
+    return value
+
+
+def _signed_v4(payload_value: dict | None = None) -> bytes:
+    envelope = signed(payload_value or _v4_authorization_payload())
+    envelope["schema_version"] = 4
+    return auth_bytes(envelope)
+
+
 def actual_evidence(envelope: dict) -> dict:
     return {
         "artifacts": {
@@ -221,6 +245,76 @@ def test_signature_pin_and_full_create_bindings_verify_offline():
     assert result["status"] == "signed_payload_validated_not_artifact_verified"
     assert result["payload"]["target"]["vmid"] == 102
     assert result["payload"]["create_command"]["argv"][6:] == ["create", "--pull", "never", "--no-build", "news-api"]
+
+
+def test_vm113_authorization_v4_matches_stable_pins_and_exact_networks_but_not_execution():
+    value = _v4_authorization_payload()
+    networks = dict(value["bindings"]["networks"])
+    result = authorization.verify_vm113_authorization_v4(
+        _signed_v4(value), reported_networks=networks,
+    )
+    assert result["status"] == "vm113_authorization_v4_pins_and_network_claim_matched_not_executable"
+    assert result["capacity_policy_sha256"] == value["bindings"]["capacity_policy_sha256"]
+    assert result["networks"] == networks
+
+
+@pytest.mark.parametrize("mutation", ["missing_capacity_policy", "extra_binding", "future_receipt_hash"])
+def test_vm113_authorization_v4_rejects_missing_or_unstable_binding(mutation):
+    value = _v4_authorization_payload()
+    if mutation == "missing_capacity_policy":
+        del value["bindings"]["capacity_policy_sha256"]
+    elif mutation == "extra_binding":
+        value["bindings"]["unexpected"] = sha("a")
+    else:
+        value["bindings"]["capacity_receipt_sha256"] = sha("b")
+    with pytest.raises(CreateAuthorizationError, match="A22N_AUTH_SCHEMA_INVALID"):
+        authorization.verify_vm113_authorization_v4(
+                _signed_v4(value), reported_networks={"news_internal": "a" * 64},
+        )
+
+
+@pytest.mark.parametrize("network_case", ["changed", "missing", "extra"])
+def test_vm113_authorization_v4_rejects_network_drift_and_signature_tampering(network_case):
+    raw = _signed_v4()
+    observed = {"news_internal": "b" * 64}
+    if network_case == "missing":
+        observed = {}
+    elif network_case == "extra":
+        observed = {"news_internal": "a" * 64, "unapproved": "c" * 64}
+    with pytest.raises(CreateAuthorizationError, match="A22N_AUTH_NETWORK_BINDING_MISMATCH"):
+        authorization.verify_vm113_authorization_v4(
+            raw, reported_networks=observed,
+        )
+    envelope = json.loads(raw)
+    envelope["payload"]["bindings"]["networks"]["news_internal"] = "b" * 64
+    with pytest.raises(CreateAuthorizationError, match="A22N_AUTH_SIGNATURE_INVALID"):
+        authorization.verify_vm113_authorization_v4(
+            auth_bytes(envelope), reported_networks={"news_internal": "b" * 64},
+        )
+
+
+def test_vm113_authorization_v4_rejects_pin_mismatch_and_expiry():
+    value = _v4_authorization_payload()
+    value["bindings"]["policy_sha256"] = sha("0")
+    with pytest.raises(CreateAuthorizationError, match="A22N_AUTH_OUT_OF_BAND_POLICY_OR_LOCK_PIN_MISMATCH"):
+        authorization.verify_vm113_authorization_v4(
+            _signed_v4(value), reported_networks=value["bindings"]["networks"],
+        )
+    expired = _v4_authorization_payload()
+    expired["expires_at"] = "2026-12-03T09:58:00Z"
+    with pytest.raises(CreateAuthorizationError, match="A22N_AUTH_EXPIRED_OR_NOT_YET_VALID"):
+        authorization.verify_vm113_authorization_v4(
+            _signed_v4(expired), reported_networks=expired["bindings"]["networks"],
+        )
+
+
+def test_vm113_authorization_v4_rejects_lifetime_over_five_minutes():
+    value = _v4_authorization_payload()
+    value["expires_at"] = "2026-12-03T10:05:00Z"
+    with pytest.raises(CreateAuthorizationError, match="A22N_AUTH_LIFETIME_TOO_LONG"):
+        authorization.verify_vm113_authorization_v4(
+            _signed_v4(value), reported_networks=value["bindings"]["networks"],
+        )
 
 
 @pytest.mark.parametrize("wrong_image", [False, True])
@@ -322,54 +416,23 @@ def test_vm113_create_preflight_links_signed_runtime_without_enabling_executor(w
             raw_capacity_second_observation=digest_mismatch,
         )
 
-    journal, poison = tmp_path / "authorization.sqlite3", tmp_path / "unknown-outcome.poison"
-    authorization._initialize_test_consume_journal(journal, poison)
-    consume_with_paths = authorization._consume_with_paths
-
-    def consume_test_journal(raw_intent, evidence, _journal, _poison, *, expected_dev, verify_payload):
-        assert expected_dev is None
-        return consume_with_paths(
-            raw_intent, evidence, journal, poison, expected_dev=tmp_path.stat().st_dev,
-            test_mode=True, verify_payload=verify_payload,
-        )
-
-    monkeypatch.setattr(authorization, "_consume_with_paths", consume_test_journal)
-    consume = authorization.consume_vm113_authorization
-    low = json.loads(raw_capacity_second)
-    low["payload"]["filesystems"][0]["available_inodes"] = 1
-    low_capacity = _capacity_sign(low["payload"])
-    with pytest.raises(CreateAuthorizationError, match="A22N_CAPACITY_BELOW_RESERVE"):
-        consume(
-            raw, raw_binding, actual, observe_identity=lambda: identity, target_artifacts=artifacts,
-            raw_capacity_policy=raw_capacity_policy,
-            raw_capacity_first_observation=raw_capacity_first,
-            raw_capacity_second_observation=low_capacity,
-        )
-    with sqlite3.connect(journal) as connection:
-        assert connection.execute("SELECT COUNT(*) FROM consumed_authorizations").fetchone()[0] == 0
-    assert poison.read_bytes() == b"0"
-    observations = iter((identity, {**identity, "socket_inode": 9}))
-    with pytest.raises(CreateAuthorizationError, match="A22N_VM113_BINDING_RUNTIME_MISMATCH"):
-        consume(
-            raw, raw_binding, actual, observe_identity=lambda: next(observations), target_artifacts=artifacts,
-            raw_capacity_policy=raw_capacity_policy,
+    journal = tmp_path / "authorization.sqlite3"
+    poison = tmp_path / "unknown-outcome.poison"
+    monkeypatch.setattr(authorization, "CONSUME_JOURNAL_PATH", journal)
+    monkeypatch.setattr(authorization, "CONSUME_POISON_PATH", poison)
+    calls = []
+    monkeypatch.setattr(authorization, "_consume_with_paths", lambda *a, **k: calls.append("consume"))
+    monkeypatch.setattr(authorization, "_secure_consume_files", lambda *a, **k: calls.append("open"))
+    with pytest.raises(authorization.CreateConsumeUnavailable, match="A22N_AUTH_FINAL_CAPACITY_GATE_UNAVAILABLE"):
+        authorization.consume_vm113_authorization(
+            raw, raw_binding, actual, observe_identity=lambda: identity,
+            target_artifacts=artifacts, raw_capacity_policy=raw_capacity_policy,
             raw_capacity_first_observation=raw_capacity_first,
             raw_capacity_second_observation=raw_capacity_second,
         )
-    receipt = consume(
-        raw, raw_binding, actual, observe_identity=lambda: identity, target_artifacts=artifacts,
-        raw_capacity_policy=raw_capacity_policy,
-        raw_capacity_first_observation=raw_capacity_first,
-        raw_capacity_second_observation=raw_capacity_second,
-    )
-    assert receipt["authorization_id"] == intent["authorization_id"]
-    with pytest.raises(authorization.CreateConsumeUnavailable, match="A22N_AUTH_CONSUME_REPLAY_ID"):
-        consume(
-            raw, raw_binding, actual, observe_identity=lambda: identity, target_artifacts=artifacts,
-            raw_capacity_policy=raw_capacity_policy,
-            raw_capacity_first_observation=raw_capacity_first,
-            raw_capacity_second_observation=raw_capacity_second,
-        )
+    assert calls == []
+    assert not journal.exists()
+    assert not poison.exists()
 
 
 @pytest.mark.parametrize(

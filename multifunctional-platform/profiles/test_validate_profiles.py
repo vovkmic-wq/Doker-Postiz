@@ -53,6 +53,7 @@ def _configured_news(source_url="https://feeds.example.test/news.xml"):
         "source_id": "synthetic-rss",
         "kind": "rss",
         "url": source_url,
+        "article_url_policy": {"origin": "https://feeds.example.test", "path_prefixes": ["/materials/"]},
         "enabled": False,
         "collector": {"max_items_per_run": 50, "language_hint": "auto", "full_text": False},
         "rights": {"status": "unknown", "basis": "not yet reviewed", "evidence_hashes": [],
@@ -68,7 +69,29 @@ def test_paused_profile_can_store_disabled_source_with_rights_provenance():
     assert compiled == {
         "id": "synthetic-rss", "type": "rss", "endpoint": "https://feeds.example.test/news.xml",
         "max_items_per_run": 50, "language_hint": "auto", "full_text": False,
+        "article_url_policy": {"origin": "https://feeds.example.test", "path_prefixes": ["/materials/"]},
     }
+
+
+def test_any_token_topic_matching_is_limited_to_ru_news_without_translation():
+    profile = json.loads(
+        (ROOT / "examples" / "news-ru-no-translation.json").read_text(encoding="utf-8")
+    )
+    validate_profile(profile)
+
+    profile["topics"]["languages"] = ["ru", "en"]
+    with pytest.raises(ValueError, match="only allowed for RU-only NEWS"):
+        validate_profile(profile)
+
+    profile["topics"]["languages"] = ["ru"]
+    profile["pipeline"]["translation"] = "when_needed"
+    with pytest.raises(ValueError, match="only allowed for RU-only NEWS"):
+        validate_profile(profile)
+
+    profile["pipeline"]["translation"] = "none"
+    profile["profile"] = "finance"
+    with pytest.raises(ValueError, match="only allowed for RU-only NEWS"):
+        validate_profile(profile)
 
 
 def test_starter_template_directory_still_requires_empty_sources(tmp_path):

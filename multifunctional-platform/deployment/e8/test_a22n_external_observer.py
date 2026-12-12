@@ -299,6 +299,15 @@ def test_guest_capacity_helper_hash_pin_matches_checked_in_bytes():
     assert digest == observer.PINNED_GUEST_CAPACITY_SHA256
 
 
+def test_vm113_guest_bundle_accepts_the_pinned_capacity_helper():
+    from omv_vm113_capacity_probe import _guest_argv
+
+    argv = _guest_argv()
+    assert argv[:2] == ["python3", "-B"]
+    assert argv[2] == "-c"
+    assert "guest_capacity" in argv[3]
+
+
 def test_guest_capacity_stable_error_codes_are_all_observer_allowlisted():
     from guest_capacity import STABLE_GUEST_ERROR_CODES
 

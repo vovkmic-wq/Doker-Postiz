@@ -36,7 +36,9 @@ class FakeCursor:
 
     def execute(self, sql, params):
         if "FROM editorial_news.observations o" in sql:
-            assert params == (INSTANCE, "synthetic-observation")
+            assert params[:2] == (INSTANCE, "synthetic-observation")
+            self.recheck = params[2]
+            self.observation_sql = sql
             self.query = 1
         elif "FROM editorial_news.source_poll_events" in sql:
             assert params == (INSTANCE, SOURCE_ID, NOW - 120)
@@ -66,19 +68,28 @@ class FakeEvents:
         return self._cursor
 
 
-def _preview_fixture(title, body, *, language_hint="auto"):
+def _preview_fixture(
+    title,
+    body,
+    *,
+    language_hint="auto",
+    source_url=SOURCE_URL,
+    article_url=SOURCE_URL,
+    topics_include=None,
+    topics_places=None,
+):
     raw_digest = hashlib.sha256(b"synthetic captured source page").hexdigest()
     rights = {"status": "verified", "basis": "synthetic source terms",
               "evidence_hashes": [EVIDENCE]}
     fetched_at = datetime.fromtimestamp(NOW - 120, tz=timezone.utc).isoformat().replace("+00:00", "Z")
     page = build_source_observation(
-        instance_id=INSTANCE, source_id=SOURCE_ID, cursor=None, url=SOURCE_URL,
+        instance_id=INSTANCE, source_id=SOURCE_ID, cursor=None, url=source_url,
         fetched_at=fetched_at, raw_sha256=raw_digest, parser_version="synthetic-rss-v1",
         rights=rights, completeness="complete",
     )
     source = {
         "source_id": SOURCE_ID,
-        "url": SOURCE_URL,
+        "url": source_url,
         "collector": {"language_hint": language_hint},
         "rights": {**rights, "allowed_uses": ["summary"]},
     }
@@ -86,14 +97,19 @@ def _preview_fixture(title, body, *, language_hint="auto"):
         "instance_id": INSTANCE,
         "profile": "news",
         "state": "paused",
-        "topics": {"include": ["наука"], "exclude": [], "languages": ["ru"]},
+        "topics": {
+            "include": topics_include if topics_include is not None else ["наука"],
+            "exclude": [],
+            "languages": ["ru"],
+            "places": topics_places if topics_places is not None else [],
+        },
         "sources": [source],
         "pipeline": {"translation": "none", "independent_review": "required"},
         "freshness": {"max_publish_age_seconds": 3600},
         "profile_options": {"event_clustering": True},
     }
     observation_row = (
-        SOURCE_ID, "synthetic-article", SOURCE_URL, title, body, NOW - 60, None,
+        SOURCE_ID, "synthetic-article", article_url, title, body, NOW - 60, None,
         "synthetic-event", NOW - 120, NOW,
     )
     poll_row = ("synthetic-poll", "b" * 64, "success")
@@ -102,21 +118,74 @@ def _preview_fixture(title, body, *, language_hint="auto"):
     return events, record, raw_digest
 
 
+def test_preview_accepts_exact_47news_296955_with_lenoblast_topic_and_place():
+    title = "Избранный избранному металлолом не прощает"
+    body = (
+        "Депутаты двух районов Ленобласти разошлись во взглядах на тонны старого железа. "
+        "К спору подключился Следственный комитет. На одного депутата может стать меньше."
+    )
+    article_url = "https://47news.ru/articles/296955/"
+    events, record, raw_digest = _preview_fixture(
+        title,
+        body,
+        source_url="https://47news.ru/rss/",
+        article_url=article_url,
+        topics_include=["депутаты"],
+        topics_places=["Ленобласти"],
+    )
+
+    item, evidence = preview_news_item(events, record, 7, "synthetic-observation")
+
+    assert item.title == title
+    assert item.text == body
+    assert item.url == article_url
+    assert item.language == "ru"
+    assert evidence["raw_sha256"] == [raw_digest]
+
+
+def test_title_recheck_keeps_provenance_and_requires_only_one_specific_refusal():
+    events, record, raw_digest = _preview_fixture("Петербург: наука — новое наблюдение", BODY_RU)
+    _, original = preview_news_item(events, record, 7, "synthetic-observation")
+    _, reviewed = preview_news_item(events, record, 7, "synthetic-observation", recheck_title=True)
+    sql = events.cursor().observation_sql
+    assert events.cursor().recheck is True
+    assert "NOT gate_accepted" in sql and "sibling.event_id=o.event_id" in sql
+    assert "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN" in sql and "gate_reason_codes=" in sql
+    assert reviewed["recheck"] == "news-ru-title-uncertain-v1"
+    assert reviewed["raw_sha256"] == [raw_digest]
+    assert reviewed["evidence_sha256"] != original["evidence_sha256"]
+    record["config"]["pipeline"]["translation"] = "when_needed"
+    with pytest.raises(NewsStoreError, match="NEWS_RU_NO_TRANSLATION_PROFILE_REQUIRED"):
+        preview_news_item(events, record, 7, "synthetic-observation", recheck_title=True)
+
+
 def test_preview_accepts_russian_material_and_returns_source_provenance():
-    events, record, raw_digest = _preview_fixture("Наука: новое наблюдение", BODY_RU)
+    events, record, raw_digest = _preview_fixture("Петербург: наука — новое наблюдение", BODY_RU)
 
     item, evidence = preview_news_item(events, record, 7, "synthetic-observation")
 
     assert item.language == "ru"
-    assert item.title == "Наука: новое наблюдение"
+    assert item.title == "Петербург: наука — новое наблюдение"
     assert item.text == BODY_RU
     assert evidence["raw_sha256"] == [raw_digest]
     assert evidence["evidence_sha256"]
 
 
+def test_preview_rejects_legacy_any_token_mode_outside_ru_only_profile():
+    events, record, _raw_digest = _preview_fixture(
+        "Петербург: новая новость", BODY_RU, topics_include=["Санкт-Петербург"],
+    )
+    record["config"]["profile_options"]["topic_match_mode"] = "any_token"
+    record["config"]["topics"]["languages"] = ["ru", "en"]
+    record["config"]["pipeline"]["translation"] = "when_needed"
+
+    with pytest.raises(ValueError, match="TOPIC_MATCH_MODE_INVALID"):
+        preview_news_item(events, record, 7, "synthetic-observation")
+
+
 @pytest.mark.parametrize(("title", "body", "language_hint", "reason"), [
     ("Наука сегодня", "Короткий текст.", "auto", "NEWS_RU_MATERIAL_TOO_SHORT"),
-    ("Наука: новое наблюдение", BODY_RU + " English words mixed into this story." * 2,
+    ("Петербург: наука — новое наблюдение", BODY_RU + " English words mixed into this story." * 2,
      "auto", "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"),
     ("Science: new observation", "Scientists shared an important scientific discovery today.",
      "auto", "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED"),

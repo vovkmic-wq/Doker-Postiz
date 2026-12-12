@@ -52,6 +52,26 @@ x-host-mounts:
     target: /scan/class-9
 
 services:
+  storage-observation-volume-preflight:
+    extends:
+      file: compose.storage-observer.yaml
+      service: storage-observation-suspend
+    command: ["--inputs", "/run/admission", "--preflight-volumes"]
+    volumes:
+      - <<: *ro-bind
+        source: ${STORAGE_MEASUREMENT_INPUTS:?Set the per-instance measurement inputs}/collector.json
+        target: /run/preflight/collector.json
+      - <<: *ro-bind
+        source: ${STORAGE_PUBLISHER_KEYS:?Set the observer key directory}/policy.pub.pem
+        target: /run/keys/policy.pub.pem
+      - *udev-root
+      - *udev-project
+      - *udev-docker
+      - *udev-archive
+      - *volume-root
+      - *volume-project
+      - *volume-docker
+      - *volume-archive
   storage-observation-publish:
     volumes:
       - *udev-root
@@ -66,7 +86,7 @@ services:
       - *search
       - *c05
       - <<: *ro-bind
-        source: ${STORAGE_ISSUER_ARCHIVE:?Set the read-only archive path}
+        source: ${STORAGE_MEASURE_ARCHIVE:-${STORAGE_ISSUER_ARCHIVE:?Set the read-only archive path}}
         target: /scan/archive
   storage-observation-classes:
     volumes:

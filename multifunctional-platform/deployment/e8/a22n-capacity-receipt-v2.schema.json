@@ -52,7 +52,7 @@
       "properties": {
         "schema": {"const": "a22n-capacity-receipt-v2"},
         "observer_id": {"type": "string", "minLength": 1, "maxLength": 96},
-        "sequence": {"type": "integer", "minimum": 1},
+        "sequence": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
         "request_id": {"$ref": "#/$defs/uuid"},
         "challenge_sha256": {"$ref": "#/$defs/sha256"},
         "nonce": {"type": "string", "pattern": "^[a-f0-9]{64}$"},

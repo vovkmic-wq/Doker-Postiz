@@ -1,0 +1,311 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.invalid/schemas/a22n-vm113-create-authorization-v4.json",
+  "title": "A22-N VM113 signed one-time create authorization v4",
+  "description": "Owner authorization binds stable plan, policy, runtime and exact network IDs; the fresh nonce-bound capacity receipt is verified immediately before a separate consume/create transaction.",
+  "type": "object",
+  "maxProperties": 3,
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "payload",
+    "signature"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 4
+    },
+    "payload": {
+      "$ref": "#/$defs/payload"
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "key_id",
+        "value"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "Ed25519"
+        },
+        "key_id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9._-]{1,96}$"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{86}==$"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 9,
+      "required": [
+        "authorization_id",
+        "nonce",
+        "issued_at",
+        "expires_at",
+        "target",
+        "bindings",
+        "allowlist",
+        "create_command",
+        "vm113_runtime_binding_sha256"
+      ],
+      "properties": {
+        "authorization_id": {
+          "type": "string",
+          "format": "uuid",
+          "maxLength": 36
+        },
+        "nonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{32,128}$",
+          "maxLength": 128
+        },
+        "issued_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 32
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 32
+        },
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "maxProperties": 7,
+          "required": [
+            "vmid",
+            "host_id",
+            "daemon_id",
+            "instance_id",
+            "project",
+            "agent_version",
+            "volume_uuid"
+          ],
+          "properties": {
+            "vmid": {
+              "const": 113
+            },
+            "host_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "daemon_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "instance_id": {
+              "const": "news"
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            },
+            "agent_version": {
+              "const": "0.15.28"
+            },
+            "volume_uuid": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "bindings": {
+          "type": "object",
+          "additionalProperties": false,
+          "maxProperties": 11,
+          "required": [
+            "candidate_sha256",
+            "lock_sha256",
+            "manifest_sha256",
+            "merged_compose_sha256",
+            "policy_sha256",
+            "owner_lock_sha256",
+            "source_inputs",
+            "image_receipts",
+            "networks",
+            "volume_uuid",
+            "capacity_policy_sha256"
+          ],
+          "properties": {
+            "candidate_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "lock_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "manifest_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "merged_compose_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "policy_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "owner_lock_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "source_inputs": {
+              "$ref": "#/$defs/hashMap"
+            },
+            "image_receipts": {
+              "$ref": "#/$defs/hashMap"
+            },
+            "networks": {
+              "$ref": "#/$defs/networkMap"
+            },
+            "volume_uuid": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "capacity_policy_sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
+        "allowlist": {
+          "type": "object",
+          "additionalProperties": false,
+          "maxProperties": 2,
+          "required": [
+            "services",
+            "images"
+          ],
+          "properties": {
+            "services": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+                "maxLength": 63
+              }
+            },
+            "images": {
+              "$ref": "#/$defs/hashMap"
+            }
+          }
+        },
+        "create_command": {
+          "type": "object",
+          "additionalProperties": false,
+          "maxProperties": 10,
+          "required": [
+            "argv",
+            "cwd",
+            "merged_compose_path",
+            "env",
+            "docker_cli_path",
+            "docker_cli_version",
+            "docker_cli_sha256",
+            "compose_plugin_path",
+            "compose_plugin_version",
+            "compose_plugin_sha256"
+          ],
+          "properties": {
+            "argv": {
+              "type": "array",
+              "minItems": 10,
+              "maxItems": 32,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            },
+            "cwd": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "merged_compose_path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "env": {
+              "type": "object",
+              "maxProperties": 5,
+              "propertyNames": {
+                "pattern": "^[A-Z_][A-Z0-9_]{0,63}$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 512
+              }
+            },
+            "docker_cli_path": {
+              "const": "/usr/bin/docker"
+            },
+            "docker_cli_version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "docker_cli_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "compose_plugin_path": {
+              "type": "string",
+              "pattern": "^/usr/(libexec|lib)/docker/cli-plugins/docker-compose$",
+              "maxLength": 128
+            },
+            "compose_plugin_version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "compose_plugin_sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
+        "vm113_runtime_binding_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "hashMap": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 64,
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9._/-]{1,160}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/sha256"
+      }
+    },
+    "networkMap": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 32,
+      "propertyNames": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$",
+        "maxLength": 64
+      }
+    }
+  }
+}

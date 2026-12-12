@@ -12,6 +12,7 @@ from typing import Any
 
 
 KIND_MAP = {"rss": "rss", "html": "html", "api": "json_api"}
+NEWS_POLL_REQUESTED_USE = "summary"
 _MISSING_OPTIONAL_FIELD = "__editorial_optional_field_not_configured__"
 
 
@@ -159,6 +160,12 @@ def commit_legacy_poll_batch(
     neither fetches a source nor changes profile activation or publication state.
     """
     candidates = candidates_from_legacy_items(source_id, items)
+    if profile.get("profile") == "news":
+        # A collector item cannot choose its downstream use. NEWS polling
+        # explicitly requests a summary, which the rights gate must independently
+        # allow before the observation is accepted.
+        for candidate in candidates:
+            candidate["requested_use"] = NEWS_POLL_REQUESTED_USE
     if profile.get("pipeline", {}).get("translation") == "none":
         if (profile.get("profile") != "news" or profile.get("topics", {}).get("languages") != ["ru"]
                 or profile.get("pipeline") != {"translation": "none", "independent_review": "required"}):

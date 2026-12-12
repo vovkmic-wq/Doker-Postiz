@@ -5,7 +5,54 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from native_profile_acceptance import load_expected_schedule, verify_expected_schedule
+from native_profile_acceptance import (
+    load_expected_finance,
+    load_expected_schedule,
+    verify_expected_finance,
+    verify_expected_schedule,
+)
+
+
+def test_native_finance_checks_exact_events_historical_values_and_withdrawal(tmp_path):
+    events = [
+        {"event_id": f"event-{index}", "title": f"Release {index}",
+         "url": f"https://example.invalid/{index}", "source_id": "fixture",
+         "event_at": "2026-12-05T00:00:00+00:00"}
+        for index in (1, 2)
+    ]
+    facts = {"body": "2026-12-05: USD 77.1000", "evidence_sha256": "a" * 64,
+             "fact_count": 1, "conflict_count": 0}
+    expected = {"schema": "E6NativeFinanceExpectation/v1", "instance_id": "e56-finance",
+                "events": events, "facts_state": "historical_review", "facts": facts}
+    path = tmp_path / "finance.json"
+    path.write_text(json.dumps(expected), encoding="utf-8")
+    loaded = load_expected_finance(path, "e56-finance", False)
+    verify_expected_finance(loaded, {**expected, "events": events[::-1]})
+    for changed in (
+        {"events": [events[0], events[0]]},
+        {"events": [events[0], {**events[1], "source_id": "wrong-source"}]},
+        {"facts": {**facts, "body": "2026-12-06: USD 77.1000"}},
+        {"facts": {**facts, "evidence_sha256": "b" * 64}},
+    ):
+        with pytest.raises(ValueError, match="NATIVE_FINANCE_EXPECTATION_MISMATCH"):
+            verify_expected_finance(loaded, {**expected, **changed})
+    with pytest.raises(ValueError, match="NATIVE_FINANCE_EXPECTATION_INVALID"):
+        load_expected_finance(path, "e56-finance", True)
+
+    dynamic_facts = {key: value for key, value in facts.items() if key != "evidence_sha256"}
+    path.write_text(json.dumps({**expected, "facts": dynamic_facts}), encoding="utf-8")
+    loaded = load_expected_finance(path, "e56-finance", False)
+    verify_expected_finance(loaded, expected)
+    verify_expected_finance(loaded, {**expected, "facts": {**facts, "evidence_sha256": "b" * 64}})
+    with pytest.raises(ValueError, match="NATIVE_FINANCE_EXPECTATION_MISMATCH"):
+        verify_expected_finance(loaded, {**expected, "facts": dynamic_facts})
+
+    withdrawn = {**expected, "facts_state": "rights_review", "facts": None}
+    path.write_text(json.dumps(withdrawn), encoding="utf-8")
+    loaded = load_expected_finance(path, "e56-finance", True)
+    verify_expected_finance(loaded, withdrawn)
+    with pytest.raises(ValueError, match="NATIVE_FINANCE_EXPECTATION_MISMATCH"):
+        verify_expected_finance(loaded, {**withdrawn, "facts": facts})
 
 
 def expected_schedule():

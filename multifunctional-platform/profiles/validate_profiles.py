@@ -77,6 +77,10 @@ def validate_profile(profile: dict) -> None:
             _fail("HTML sources require a pinned extraction profile")
         if source["kind"] == "api" and not collector.get("api"):
             _fail("JSON API sources require an explicit field and pagination mapping")
+        if source["kind"] == "xml" and (
+            profile["profile"] != "finance" or source["url"] != "https://www.cbr.ru/scripts/XML_daily.asp"
+        ):
+            _fail("XML sources are limited to the dedicated Finance CBR importer")
         if source["kind"] != "api" and collector.get("api") is not None:
             _fail("API collector options are valid only for api sources")
         polling = collector.get("polling", {})
@@ -148,6 +152,15 @@ def validate_profile(profile: dict) -> None:
         _fail("unsafe publication schedule")
     if not isinstance(profile["profile_options"], dict):
         _fail("profile_options must be an object")
+    topic_match_mode = profile["profile_options"].get("topic_match_mode", "any")
+    if topic_match_mode not in {"any", "all", "any_token"}:
+        _fail("topic_match_mode is invalid")
+    if topic_match_mode == "any_token" and (
+        profile["profile"] != "news"
+        or topics["languages"] != ["ru"]
+        or profile["pipeline"].get("translation") != "none"
+    ):
+        _fail("any_token is only allowed for RU-only NEWS without translation")
     if profile["profile"] == "recipes" and "editorial_plan" in profile["profile_options"]:
         from recipe_editorial_plan import resolve_plan
 

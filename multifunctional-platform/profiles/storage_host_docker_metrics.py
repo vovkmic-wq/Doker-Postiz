@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 from datetime import datetime, timedelta, timezone
+import errno
 import hashlib
 import json
 import os
@@ -226,6 +228,58 @@ def _require_excludable_nested_mount(
     return mount
 
 
+class _StatxMount(ctypes.Structure):
+    # Linux statx UAPI is 256 bytes. Only the mask and mount ID are read.
+    _fields_ = [
+        ("mask", ctypes.c_uint32),
+        ("reserved_before_mount_id", ctypes.c_ubyte * 140),
+        ("mount_id", ctypes.c_uint64),
+        ("reserved_after_mount_id", ctypes.c_ubyte * 104),
+    ]
+
+
+def _scan_mount_id(root_fd: int):
+    """Use statx only after it agrees with fdinfo on the exact scan root."""
+    fdinfo = _mount._mount_id
+    if (sys.platform != "linux" or ctypes.sizeof(_StatxMount) != 256
+            or _StatxMount.mount_id.offset != 144):
+        return fdinfo
+    try:
+        statx = ctypes.CDLL(None, use_errno=True).statx
+    except (AttributeError, OSError):
+        return fdinfo
+    statx.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_uint,
+                      ctypes.POINTER(_StatxMount)]
+    statx.restype = ctypes.c_int
+    result = _StatxMount()
+    pointer = ctypes.byref(result)
+    at_empty_path = 0x1000
+    statx_mnt_id = 0x1000  # Regular mountinfo ID, not STATX_MNT_ID_UNIQUE.
+
+    def read(descriptor: int) -> bytes | None:
+        if statx(descriptor, b"", at_empty_path, statx_mnt_id, pointer) != 0:
+            if ctypes.get_errno() in {errno.ENOSYS, errno.EINVAL, errno.EOPNOTSUPP}:
+                return None
+            raise ValueError("STORAGE_HOST_MOUNT_ID_UNAVAILABLE")
+        if not result.mask & statx_mnt_id:
+            return None
+        if result.mount_id <= 0:
+            raise ValueError("STORAGE_HOST_MOUNT_ID_UNAVAILABLE")
+        return str(result.mount_id).encode("ascii")
+
+    root_id = read(root_fd)
+    if root_id is None:
+        return fdinfo
+    if root_id != fdinfo(root_fd):
+        raise ValueError("STORAGE_HOST_MOUNT_IDENTITY_MISMATCH")
+
+    def mount_id(descriptor: int) -> bytes:
+        value = read(descriptor)
+        return fdinfo(descriptor) if value is None else value
+
+    return mount_id
+
+
 def _scan(
     config: dict,
     *,
@@ -266,9 +320,6 @@ def _scan(
     allocated_bytes = entries = 0
     nested: dict[tuple[str, str], dict] = {}
 
-    def mount_id(fd: int) -> bytes:
-        return _mount._mount_id(fd)
-
     def account(fd: int, root_mount_id: bytes, display_path: str) -> tuple[os.stat_result, bool]:
         nonlocal entries, allocated_bytes
         entries += 1
@@ -277,8 +328,10 @@ def _scan(
             over_entry_limit = scan_budget["entries"] > config["max_entries"]
         else:
             over_entry_limit = entries > config["max_entries"]
-        if over_entry_limit or time.monotonic() >= deadline:
-            raise ValueError("STORAGE_HOST_SCAN_LIMIT")
+        if over_entry_limit:
+            raise ValueError("STORAGE_HOST_SCAN_ENTRY_LIMIT")
+        if time.monotonic() >= deadline:
+            raise ValueError("STORAGE_HOST_SCAN_DEADLINE")
         observed_mount_id = mount_id(fd)
         metadata = os.fstat(fd)
         if observed_mount_id != root_mount_id:
@@ -303,6 +356,7 @@ def _scan(
         return metadata, False
 
     with _mount._open_directory(path) as root_fd:
+        mount_id = _scan_mount_id(root_fd)
         root_stat = os.fstat(root_fd)
         root_mount_id = mount_id(root_fd)
         root_mount = rows.get(root_mount_id)
@@ -328,7 +382,7 @@ def _scan(
             directory_fd: int, directory_metadata: os.stat_result, display: str, depth: int
         ) -> None:
             if depth > 64:
-                raise ValueError("STORAGE_HOST_SCAN_LIMIT")
+                raise ValueError("STORAGE_HOST_SCAN_DEPTH_LIMIT")
             with os.scandir(directory_fd) as entries_iter:
                 for entry in entries_iter:
                     child_path = display.rstrip("/") + "/" + entry.name
@@ -363,7 +417,7 @@ def _scan(
                 raise ValueError("STORAGE_HOST_MOUNT_CHANGED")
     elapsed_ms = int((time.monotonic() - started) * 1000)
     if time.monotonic() >= deadline:
-        raise ValueError("STORAGE_HOST_SCAN_LIMIT")
+        raise ValueError("STORAGE_HOST_SCAN_DEADLINE")
     nested_records = sorted(
         nested.values(), key=lambda row: (row["mount_id"], row["target_path_sha256"])
     )
@@ -652,7 +706,7 @@ def collect_host_docker_metrics(
         raise ValueError("STORAGE_HOST_POLICY_INVALID") from exc
     if (
         not isinstance(policy, dict)
-        or policy.get("schema") != "storage-policy-v2"
+        or policy.get("schema") not in {"storage-policy-v2", "storage-policy-v3"}
         or policy.get("instance_id") != config["instance_id"]
         or policy.get("profile") != config["profile"]
         or not isinstance(policy.get("volumes"), list)

@@ -52,6 +52,12 @@ def _opencode_settings(settings, options):
         return settings
     app = dict(settings.app)
     isolated = dict(options)
+    timeout = os.environ.get("EDITORIAL_NEWS_OPENCODE_TASK_TIMEOUT_SECONDS", "")
+    if timeout:
+        # Leave time for the response inside the gateway's 600-second limit.
+        if not timeout.isascii() or not timeout.isdecimal() or len(timeout) > 3 or not 180 <= int(timeout) <= 570:
+            raise AgentError("NEWS_OPENCODE_TASK_TIMEOUT_INVALID")
+        isolated["task_timeout_seconds"] = int(timeout)
     isolated["local_access_path"] = "data/opencode-access/access.json"
     isolated["runtime_dir"] = "data/opencode-session"
     app["opencode"] = isolated

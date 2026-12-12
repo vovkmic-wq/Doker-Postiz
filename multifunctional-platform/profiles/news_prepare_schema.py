@@ -30,6 +30,19 @@ _RUNTIME_TABLE_PRIVILEGES = {
     "prepare_claims": frozenset({"SELECT"}),
     "prepare_claim_events": frozenset({"SELECT"}),
 }
+_RUNTIME_READ_TABLES = frozenset({
+    "events", "observations", "source_cursors", "source_observations",
+    "source_poll_state", "source_poll_events",
+})
+_RUNTIME_CLAIM_COLUMN_PRIVILEGES = {
+    "instance_id": {"INSERT"}, "observation_id": {"INSERT"}, "claim_id": {"INSERT"},
+    "profile_revision": {"INSERT"}, "evidence_sha256": {"INSERT"}, "state": {"INSERT", "UPDATE"},
+    "hub_job_id": {"UPDATE"}, "material_id": {"UPDATE"}, "story_id": {"UPDATE"},
+    "draft_id": {"UPDATE"}, "draft_revision": {"UPDATE"}, "draft_sha256": {"UPDATE"},
+    "result": {"UPDATE"}, "error_code": {"UPDATE"}, "updated_at": {"UPDATE"},
+}
+_RUNTIME_EVENT_INSERT_COLUMNS = frozenset({"instance_id", "observation_id", "claim_id", "event_type", "payload"})
+_RUNTIME_SEQUENCE_PRIVILEGES = {"prepare_claim_events_event_id_seq": frozenset({"USAGE", "SELECT"})}
 _METRICS_READ_TABLES = frozenset({"prepare_claims", "source_poll_state"})
 # information_schema.sequences omits sequences created by GENERATED AS IDENTITY.
 _NEWS_SEQUENCES_SQL = (
@@ -37,6 +50,16 @@ _NEWS_SEQUENCES_SQL = (
     "JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace "
     "WHERE n.nspname='editorial_news' AND c.relkind='S'"
 )
+
+
+def news_prepare_grant_contract() -> tuple[dict, dict, dict]:
+    """Return exact table, column, and sequence grants for the NEWS login."""
+    return (
+        {**{name: {"SELECT"} for name in _RUNTIME_READ_TABLES}, **_RUNTIME_TABLE_PRIVILEGES},
+        {"prepare_claims": _RUNTIME_CLAIM_COLUMN_PRIVILEGES,
+         "prepare_claim_events": {name: {"INSERT"} for name in _RUNTIME_EVENT_INSERT_COLUMNS}},
+        _RUNTIME_SEQUENCE_PRIVILEGES,
+    )
 
 
 def news_metrics_role_name(instance_id: str) -> str:
@@ -132,10 +155,8 @@ def _grant_runtime_access(migration_connection, runtime_dsn: str, *, connect_fac
                        "has_schema_privilege(%s,'editorial_news','CREATE')", (runtime_user, runtime_user))
         if cursor.fetchone() != (False, False):
             raise NewsStoreError("NEWS_SCHEMA_RUNTIME_ROLE_PRIVILEGE_INVALID")
-        read_tables = ("events", "observations", "source_cursors", "source_observations",
-                       "source_poll_state", "source_poll_events")
         privilege_names = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
-        for table_name in read_tables:
+        for table_name in sorted(_RUNTIME_READ_TABLES):
             for privilege in privilege_names:
                 cursor.execute("SELECT has_table_privilege(%s,%s,%s)",
                                (runtime_user, f"editorial_news.{table_name}", privilege))
@@ -162,7 +183,7 @@ def _grant_runtime_access(migration_connection, runtime_dsn: str, *, connect_fac
         if "prepare_claim_events_event_id_seq" not in sequences:
             raise NewsStoreError("NEWS_SCHEMA_RUNTIME_ROLE_PRIVILEGE_INVALID")
         for sequence_name, sequence_oid in sequences.items():
-            expected = {"USAGE", "SELECT"} if sequence_name == "prepare_claim_events_event_id_seq" else set()
+            expected = _RUNTIME_SEQUENCE_PRIVILEGES.get(sequence_name, set())
             for privilege in ("USAGE", "SELECT", "UPDATE"):
                 cursor.execute("SELECT has_sequence_privilege(%s,%s::oid,%s)",
                                (runtime_user, sequence_oid, privilege))
@@ -174,29 +195,21 @@ def _grant_runtime_access(migration_connection, runtime_dsn: str, *, connect_fac
                                (runtime_user, f"editorial_news.{table_name}", privilege))
                 if cursor.fetchone() != (privilege in allowed_privileges,):
                     raise NewsStoreError("NEWS_SCHEMA_RUNTIME_ROLE_PRIVILEGE_INVALID")
-        claim_column_permissions = {
-            "instance_id": {"INSERT"}, "observation_id": {"INSERT"}, "claim_id": {"INSERT"},
-            "profile_revision": {"INSERT"}, "legacy_profile_revision": set(), "evidence_sha256": {"INSERT"},
-            "state": {"INSERT", "UPDATE"},
-            "hub_job_id": {"UPDATE"}, "material_id": {"UPDATE"}, "story_id": {"UPDATE"},
-            "draft_id": {"UPDATE"}, "draft_revision": {"UPDATE"}, "draft_sha256": {"UPDATE"},
-            "result": {"UPDATE"}, "error_code": {"UPDATE"}, "created_at": set(),
-            "updated_at": {"UPDATE"},
-        }
+        claim_column_permissions = {**_RUNTIME_CLAIM_COLUMN_PRIVILEGES,
+                                    "legacy_profile_revision": set(), "created_at": set()}
         for column_name, allowed in claim_column_permissions.items():
             for privilege in ("INSERT", "UPDATE", "REFERENCES"):
                 cursor.execute("SELECT has_column_privilege(%s,%s,%s,%s)",
                                (runtime_user, "editorial_news.prepare_claims", column_name, privilege))
                 if cursor.fetchone() != (privilege in allowed,):
                     raise NewsStoreError("NEWS_SCHEMA_RUNTIME_ROLE_PRIVILEGE_INVALID")
-        event_columns = {"instance_id", "observation_id", "claim_id", "event_type", "payload"}
         cursor.execute("SELECT column_name FROM information_schema.columns "
                        "WHERE table_schema='editorial_news' AND table_name='prepare_claim_events'")
         for (column_name,) in cursor.fetchall():
             for privilege in ("INSERT", "UPDATE", "REFERENCES"):
                 cursor.execute("SELECT has_column_privilege(%s,%s,%s,%s)",
                                (runtime_user, "editorial_news.prepare_claim_events", column_name, privilege))
-                if cursor.fetchone() != (privilege == "INSERT" and column_name in event_columns,):
+                if cursor.fetchone() != (privilege == "INSERT" and column_name in _RUNTIME_EVENT_INSERT_COLUMNS,):
                     raise NewsStoreError("NEWS_SCHEMA_RUNTIME_ROLE_PRIVILEGE_INVALID")
 
 

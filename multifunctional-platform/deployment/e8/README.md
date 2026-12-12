@@ -1,5 +1,240 @@
 # E8 source bundle
 
+## Последний подтверждённый live статус NEWS RU VM113 — 11 декабря 2026
+
+Read-only worker/PostgreSQL read-back, успешный существующий RSS poll и
+ограничения storage admission записываются в
+[`VM113_NEWS_RU_PRODUCTION.md`](VM113_NEWS_RU_PRODUCTION.md). Он подтверждает
+11 source cursors и одну свежую принятую запись 47news для ранее установленного
+образа; он не доказывает прямой guest DNS к 47news, не включает локальную правку
+NEWS RU фильтра и не снимает блокировку `new_preparation=bootstrap`.
+Прямой guest DNS запрос к `47news.ru` завершался exit 6, тогда как HTTPS с
+Proxmox к закреплённому IP прошёл HTTP/TLS-проверку. Исторический read-only
+срез 9 декабря в runbook помечен superseded только для данных, которые
+перепроверены 11 декабря; остальные значения остаются датированными.
+Полная E8/A22-N и production acceptance не пройдены.
+
+### Sequential final-capacity observation coordinator — 10 December 2026
+
+`a22n_final_capacity_observation.py` is a synthetic, non-authorizing adapter
+seam. It creates two distinct challenges sequentially, calls the observer
+transport once per challenge, and durably consumes each receipt once before
+starting the next round. The v3 verifier/replay ledger rejects wrong challenge
+bindings, reused receipts/nonces and non-increasing sequence; the coordinator
+also checks increasing observation time. Errors are not retried. The injected
+consumer is not proof of trust: production must bind directly to the
+owner-pinned trust preflight and durable replay ledger. It returns
+`executable=false` and never invokes Docker. A failed monotonicity check after
+consume may leave the receipt spent. This does not close the gap from final
+measurement to create; observer provenance, replay anti-rollback/restore,
+writer fencing, atomic Compose/socket handoff, Linux runtime/read-back and the
+separate A22-N window remain outstanding.
+
+### Canonical validation of the sequential observation coordinator — 10 December 2026
+
+After the coordinator and its tests were added, `python scripts/check.py` ran
+on the exact checkout snapshot `20261210T074850Z-58e9c7d9` and passed all nine
+stages: installed wheel 4/4, pytest 8,526 passed / 230 skipped / 0 failed / 0
+errors, lint, formatting, both JS checks, browser and diff. The skips cover
+Linux/POSIX/cgroup and unavailable Windows symlink capabilities, plus
+PostgreSQL tests because `TEST_DATABASE_URL` was not configured. This is a
+Windows local check only; it is not PostgreSQL, Linux, VM113, Docker runtime,
+observer provenance, or A22-N acceptance.
+
+## Persistent SQLite anchor candidate — 10 December 2026
+
+`PersistentSQLiteAnchor` is a separate, uninstalled candidate backend that
+requires an owner-selected SQLite path whose filesystem device differs from
+the supplied local-database path; only explicit test mode bypasses this check.
+It stores a
+singleton head, one pending reservation, and an append-only finalized chain.
+Writes use `BEGIN IMMEDIATE`, `synchronous=EXTRA`, and DELETE journaling; reads
+validate SQLite integrity, schema, the full chain, pending reservation, and
+head consistency. Reservation and finalize replay are idempotent by request
+ID and compare both sequence and prior head. Tests use disposable temporary
+paths and reopen the database to simulate a process boundary.
+
+No production path, service account, mount, installer, or executor integration
+is defined. The local device check is not deployment acceptance and does not
+prove Linux permissions, filesystem flush semantics,
+OMV backup/restore, or power-loss behavior are correct. Those require a
+separate operational acceptance before any production use.
+
+## Synthetic anchor hash-chain hardening — 10 December 2026
+
+Each local receipt now hashes sequence, stable request ID, payload digest, and
+the previous chain head. The fake external anchor reserves and finalizes that
+chain hash, and reconciliation recomputes every link before comparing the
+external head. Sequence values reject booleans. Payload digests are not globally
+unique: distinct request IDs may carry identical payloads; request ID and chain
+uniqueness provide replay identity without treating equal content as a replay.
+This remains a synthetic-only protocol model, not production anti-rollback.
+
+## Synthetic external monotonic anchor protocol — 10 December 2026
+
+`external_monotonic_anchor.py` is an isolated protocol model for reservation,
+local durable receipt, then external head finalization. Its only anchor is an
+in-memory synthetic test double; the module is not imported by the create
+executor, authorization allowlist, or production entrypoints. Read-only
+reconciliation uses the stable request ID after a lost acknowledgement and
+never repairs or advances either side. Resuming the same request can finalize
+an already durable local receipt idempotently. A local snapshot below the
+external head, a gap, disagreement, unavailable/corrupt anchor, or local
+corruption fails closed. This is protocol regression evidence only: there is
+no real external service, anti-rollback deployment, signing, or production
+authorization acceptance.
+
+## Nonce-bound Docker network receipt v3 — 9 December 2026
+
+The append-only `a22n_capacity_receipt_v3.py` contract and
+`a22n-capacity-receipt-v3.schema.json` add an exact logical-network-name to
+Docker network ID mapping under the signed Docker daemon identity. Network IDs
+are lowercase 64-character Docker IDs; mappings are bounded to 32 entries and
+must match the independently supplied owner-pinned mapping exactly. The v2
+schema, signer, and verifier remain unchanged. The v3 helpers are pure: they do
+not collect Docker state, authenticate pins, persist replay state, or authorize
+or create containers. Focused synthetic tests cover round-trip verification,
+missing/extra/drifted IDs, signature coverage, freshness, replays, unknown
+fields, and input bounds. This does not close the observer transport or final
+capacity/create gate.
+
+## VM113 read-only refresh — 9 December 2026, 13:46 MSK
+
+The current Proxmox node `10.20.30.142` accepted root SSH and QGA read-only
+commands. The host reported `proxmox-ve: 9.2.0`; VM113 is running and VM112 is
+stopped. VM113's PVE config name is `max-postiz-cas-clone`, while the guest
+hostname is `max-postiz-editorial`; reconcile this identity before treating the
+guest as the final production target. Configured resources are 2 CPU cores and
+15 GiB RAM; QGA exec succeeded.
+
+The guest reported 15,345,532 kB total RAM, 11,484,696 kB available, and
+3,380,972 kB free swap of 4,194,300 kB. Memory PSI some/full `avg10/60/300`
+was 0.00/0.00/0.00. The cumulative `/proc/vmstat` counters were `pswpin=224875`,
+`pswpout=3519986`, and `oom_kill=3`; the cause and container identities for the
+three OOM kills remain unresolved.
+
+Read-only `df -B1` showed root `/` at 96% with 5,232,627,712 B available;
+`/srv/editorial-containers` at 75% with 40,261,603,328 B available;
+`/srv/max-postiz-e1` at 85% with 7,915,945,984 B available; and
+`/srv/news-ru-checkpoint-archive` at 1% with 7,901,827,072 B available. These
+are point-in-time filesystem readings, not a storage-admission receipt.
+Inode use was 18% on `/`, 11% on `/srv/editorial-containers`, 5% on
+`/srv/max-postiz-e1`, and 1% on `/srv/news-ru-checkpoint-archive`.
+
+The existing Postiz/profile API/database containers remained running. A
+read-only Docker-name filter found no `poll`, `prepare`, `opencode`, `llama`,
+`model`, or `gateway` container, so this check does not show a live RSS poller,
+NEWS preparation worker, or model gateway. No fresh RSS row was queried from
+PostgreSQL. The Docker stacks were not changed, no build/start was performed,
+and no external send occurred. A22-N is not accepted; the create executor still
+fails closed without its trusted capacity-observer exchange adapter. The root
+filesystem is nearly full, so any future staging/build must first establish
+its actual target mount and available capacity.
+
+## Pure nonce-bound receipt signer — 9 December 2026
+
+`a22n_capacity_receipt_signer.py` builds a canonical Ed25519 receipt from a
+bounded, immutable snapshot of an already-collected observation and a fresh
+VM113 challenge. It validates challenge freshness and policy/plan/runtime
+bindings, UTC observation time, VM/Docker/filesystem field shapes, per-field
+and aggregate byte limits, and the final 64 KiB receipt ceiling before signing.
+It accepts an explicit in-memory `Ed25519PrivateKey`; it does not load or
+discover keys, collect or authenticate the sample, persist sequence/nonce/digest
+replay state, provide transport, or authorize Docker.
+
+Security review found and the implementation fixed mutable nested-path and
+unbounded-list snapshot races before acceptance; regressions exercise list/map
+growth, post-snapshot mutation, byte/count caps, and consumer replay checks.
+Signer + challenge + replay tests passed 100 cases with one Windows-only skip;
+Ruff check/format and `git diff --check` passed. The larger E8-focused suite also
+passed 177 cases with four platform-specific skips. This helper is not wired to
+`a22n_create_executor.py`: `CAPACITY_OBSERVER_EXCHANGE` remains unset, the
+execution allowlist remains empty, and A22-N/create remain fail-closed. A trusted
+external observer, owner-enrolled key, durable replay store, transport, Linux
+durability and runtime acceptance are still required.
+
+## Paired NEWS/control-plane Compose contract — 9 December 2026
+
+`news_compose_topology.py` renders the current 0.15.28 profile-plan outputs
+through `profiles/instance_plan.render_control_plane_compose` and
+`render_instance_compose`, then validates the two project documents separately.
+The checked-in
+[`news-control-plane-compose-manifest.json`](news-control-plane-compose-manifest.json)
+binds the source/profile hashes and deterministic UTF-8 output hashes. Reproduce
+the files and manifest with:
+
+```powershell
+python multifunctional-platform/deployment/e8/news_compose_topology.py `
+  --output-dir data/check-runs/e8-news-compose-topology
+```
+
+The control project has exactly `platform-image-check`,
+`profile-control-postgres`, and `profile-control-init`; it owns one
+`internal: true` network. The paused NEWS base instance has exactly `postgres`,
+`editorial-db-init`, and `profile-api`; it references the same named control
+network as `external: true`, and only `profile-api` joins it. The validator
+checks full service/network membership, network privacy, no published ports or
+host networking, and no undeclared host paths. Its fixture image references are
+synthetic immutable digests. It does not invoke Docker/Compose or create
+resources.
+
+The validator also requires the rendered service-field values, exact per-service
+mount and secret inventories, exact tmpfs declarations, volume-driver options,
+and network attachment objects. Host-root/Docker-socket binds, `volumes_from`,
+host namespace modes, extra config/secret sources, build/runtime overrides,
+aliases, and static addresses are rejected. Rendering occurs in a fresh
+`sys.executable -I` subprocess from captured bytes copied into a private
+temporary source tree. Imported renderer/validator modules and the profile
+schema must resolve inside that tree. The parent verifies source/template
+hashes against the captured bytes and independently recomputes artifact and
+manifest hashes before returning a receipt. Python `-I`, the reduced child
+environment and temporary tree constrain imports and inputs; they do not form
+an OS or network sandbox. The child still runs with the caller's OS privileges,
+so this offline renderer is for reviewed, pinned project source only.
+
+All host binds in the generated pair use long syntax with
+`bind.create_host_path: false`, including profile configuration and instance
+data. The validator rejects mounts with `create_host_path: true` or omitted. Thus a
+missing expected bind source fails closed instead of being silently created on
+the host root filesystem. This offline assertion does not verify a live mount
+identity or prove that the configured path is on the intended volume.
+
+This is the generic paused profile/control-plane base topology produced by
+`instance_plan`; it does not include NEWS poll/prepare, model services, sender,
+external-owner identity, effective Docker endpoints, or production pins. It
+replaces the old combined-file `external=true/internal=true` diagnostic with a
+valid pair of separate documents; the old 18-service render remains a historical
+single-project fixture only. Runtime ownership, egress, storage admission,
+A22-N and production acceptance remain fail-closed and unverified.
+
+The current targeted E8 regression suite passed **102 tests, 0 failed, 0 skipped**
+in 13.16 s. Captured interval: 08:16:21.3340173–08:16:35.5935989 Europe/Moscow.
+See `data/check-runs/e8-bind-mount-coverage-20261209/receipt.json`, `junit.xml`,
+and `tests.log`. The tests cover all 11 generated host-bind slots, rejecting
+`create_host_path: true`, absent bind options, and short configuration bind
+syntax. Earlier summaries recorded 66 tests as both 10.61 s and 10.85 s; no
+common receipt was located to establish whether those were separate executions,
+so that historical discrepancy remains unresolved. The earlier full canonical
+result cited in historical sections below predates this hardening. The later
+full check of the hardened code is recorded in “Full canonical check of hardened
+E8 code” below. No Docker resources or VM settings changed.
+
+## Full canonical check of hardened E8 code — 9 December 2026
+
+`python scripts/check.py --pytest-basetemp-root C:/Codex/check-pytest-temp-20261209-e8-bind-hardening-full2 --test-timeout 21600`
+completed with exit code 0 on Python 3.12.0 and package 0.15.28. All nine
+canonical stages passed, including installed-wheel checks (4/4), lint,
+configured formatting, both JavaScript interfaces, isolated browser, pytest,
+and `git diff --check`. Pytest collected 8,756 tests: **8,526 passed, 0 failed,
+0 errors, 230 skipped**. Report: `data/check-runs/20261209T052102Z-c013b494/report.json`.
+
+The skipped tests require PostgreSQL (`TEST_DATABASE_URL` was not configured),
+Linux/POSIX behavior, or Windows symlink privileges unavailable to this test
+token. This is a Windows local-code check only: it does not establish Linux
+runtime, Docker/VM acceptance, live RSS collection/database read-back, external
+services, delivery, storage admission, or A22-N. No VM, Docker runtime, or live
+service was changed.
+
 ## Read-only Proxmox UI snapshot of VM113 — 9 December 2026, 01:34 Europe/Moscow
 
 The authenticated PVE UI at `10.20.30.142:8006` displayed PVE 9.2.32 and VM113
@@ -1640,6 +1875,14 @@ Intake и preview используют общий classifier/script helper; audi
 reason codes и наличие `source_language_quarantined` / `source_language_verified`
 отдельно от результатов модельного harness.
 
+Актуальное уточнение NEWS RU от 11 декабря 2026: body threshold в intake/preview
+снижен до одного русскоязычного маркера через явный marker profile `news_ru`,
+который также выбирает отдельные RU/BG словари. Общий helper для остальных вызовов
+сохраняет прежние словари и порог два. Исторический диагностический абзац выше отражает прежний порог. Новый
+порог — эвристика: один русский маркер при отсутствии известных foreign markers
+не доказывает язык. Неучтённый кириллический язык может пройти; intake gate не
+разрешает preparation или publication и не заменяет независимый language review.
+
 Для четырёх синтетических языковых примеров подготовлен
 [`NEWS_LANGUAGE_ACCEPTANCE.md`](NEWS_LANGUAGE_ACCEPTANCE.md). Harness использует
 оба production model alias, но не касается БД, черновиков или адресатов. Запускайте
@@ -2968,13 +3211,13 @@ verified. A fresh signed measurement and independent Linux review remain needed.
 - PostgreSQL gate не запускался, `TEST_DATABASE_URL` отсутствует. 230 skips включают Linux/POSIX/cgroup, symlink и PostgreSQL-only проверки. Docker daemon недоступен. Этот отчёт подтверждает локальный Windows checkout, не Linux/VM113 runtime, storage admission, A22-N, production или живую доставку.
 - Отчёт: `data/check-runs/20261206T110657Z-e7fc7ad0/report.json`.
 
-### Актуальная read-only инвентаризация VM113 — 6 декабря 2026
+### Историческая read-only инвентаризация VM113 — 6 декабря 2026
 
 Около 17:24 МСК через Proxmox UI (`10.20.30.142`, VE 9.2.32) наблюдалась `max-postiz-cas-clone` VM113 со статусом `running`. В аппаратной конфигурации UI указаны 2 vCPU, 15 GiB RAM, boot disk 120 GiB, второй диск 160 GiB, отдельный 50-GiB disk `MAXPOSTIZ-E0-113` и NIC `virtio=02:00:00:00:01:13` на `vmbr113`. Summary показывала 9.59/15 GiB RAM, 11.78% CPU и guest IP `198.19.64.2` и `198.18.26.33`.
 
 VM112 отображалась без маркера running, VM109 — с маркером running; состояния не менялись. Это read-only снимок Proxmox UI, а не SSH и не гостевой shell. Около 17:27 МСК через PVE node shell отдельно выполнен read-only `qm agent 113 ping && qm agent 113 get-osinfo`: QGA доступен, гостевая ОС Ubuntu 24.04.5 LTS (Noble, x86_64), kernel `6.8.0-147-generic`. Проверены только QGA ping/get-osinfo; guest exec и Docker не проверялись. `qm help guest` не использовали для мутаций. Эти сведения заменяют только прежнее утверждение об отсутствии сетевого интерфейса для текущего отображения конфигурации. Фактические guest routes/egress, Docker-контейнеры и образы, NEWS/Postiz готовность, источники, модели, каналы, guest NTP и статус 72-часового A22-N не проверены. Никаких изменений VM/сети и реальных отправок не было.
 
-### Актуальный read-only QGA runtime/storage срез VM113 — 6 декабря 2026, около 17:40 МСК
+### Исторический read-only QGA runtime/storage срез VM113 — 6 декабря 2026, около 17:40 МСК
 
 Из Proxmox node shell через QGA выполнены `free`, `docker ps` и `df` для корня и двух известных точек хранения. В видимой части списка контейнеров присутствовали NEWS RU Postiz, Elasticsearch, Temporal, Redis, PostgreSQL и профильные API-образы NEWS/recipes/finance/trend-media версии агента `0.15.28`; это не полный инвентарь с ID/health всех контейнеров и не проверка пользовательского интерфейса или маршрутов.
 
@@ -3284,3 +3527,391 @@ row was read from the NEWS database. The last documented storage-admission
 check (7 December, 07:06 MSK) lacked the signed production snapshot; this
 read-only refresh did not revalidate or issue that admission. A22-N was not
 started or accepted. No publication or other external send was made.
+
+## Canonical local check after E8 capacity handoff — 9 December 2026
+
+The current checkout passed `python scripts/check.py` on Python 3.12.0 and
+package 0.15.28. All nine stages passed: environment, dependencies,
+installed-wheel (4/4), lint, configured format, two JavaScript interfaces,
+isolated browser, pytest, and diff. Pytest reported 8,526 passed, 0 failed,
+0 errors, and 230 skipped. The exact JSON and logs are in
+`data/check-runs/20261209T071312Z-1156b457/`; pytest took 4,394.203 seconds.
+
+The skips include Linux/POSIX and symlink capabilities unavailable on this
+Windows test token, plus `TEST_DATABASE_URL` not configured. PostgreSQL gates
+were not run. This does not verify Linux durability, Docker/VM runtime, the
+observer transport, storage admission, RSS database read-back, live channels,
+or production acceptance. No VM or Docker resources were changed, and no
+external sends occurred. The execution allowlist remains empty.
+
+## Capacity replay and create authorization boundary — 9 December 2026
+
+Capacity receipt replay remains an independent, schema-versioned SQLite ledger
+(`a22n-capacity-replay-v1`). It is not part of, and must not extend or share a
+transaction with, the create-authorization consume journal. Authorization
+consume remains schema v1. The replay API returns only
+`nonce_bound_capacity_receipt_verified_not_authorized` and does not authorize or
+execute Docker work.
+
+The VM113 create executor is deliberately fail-closed with
+`A22N_EXECUTOR_FINAL_CAPACITY_GATE_UNAVAILABLE`. Supplied observations cannot
+replace a fresh measurement immediately before create, and competing writers
+are not yet bounded or isolated across that interval. No authorization is
+consumed and no Docker create occurs through this entry point. The public
+`consume_vm113_authorization()` API also refuses with
+`A22N_AUTH_FINAL_CAPACITY_GATE_UNAVAILABLE` before opening or writing its
+journal. This prevents a caller from consuming authorization through the old
+observation-only path. The executable allowlist remains empty. Separate
+replay-store Linux durability, restore and anti-rollback controls, live observer
+transport, and runtime acceptance remain open; no VM/Docker action or external
+send was performed.
+
+The current `execute_vm113_create_only(*, plan)` accepts no authorization or
+runtime evidence arguments and contains no descriptor handoff or effect path.
+It first applies the executable-plan gate, then returns the stable refusal.
+
+Focused local regression on 9 December 2026: capacity replay, create
+authorization, executor, and journal-copy suites — 123 passed, 4 skipped.
+Pytest temporary files were placed under
+`D:\Codex\check-runs\e8-contract-repair-20261209-final3`. Skips cover
+Windows-only open-file replacement/`/proc/self/fd` semantics and the
+intentionally disabled create path. Targeted Ruff and `git diff --check` passed;
+the full canonical check was not run after this correction.
+
+### Direct-consume closure follow-up — 9 December 2026
+
+After the public VM113 consume API was changed to refuse before journal access
+and the dormant descriptor/consume/Docker block was removed from the create
+entry point, the focused four-suite E8 run passed 123 tests with 3 platform
+skips. The run used pytest temp directory
+`D:\Codex\check-runs\e8-final-capacity-stub-20261209-final`; targeted Ruff and
+`git diff --check` passed. Skips are Windows file/`/proc/self/fd` limitations.
+The full canonical check and Linux/VM/Docker acceptance remain open.
+
+## Offline consume-journal copy candidate — 9 December 2026
+
+`a22n_consume_journal_migrate.py` is an unaccepted offline copy candidate and is
+not imported by executor or production startup. It opens the schema-v1 source read-only,
+requires the exact v1 header/schema, integrity check, complete valid rows, no
+SQLite sidecars, and an unchanged poison marker containing exactly `0`. It
+writes only the authorization rows into a separate schema-v1 path, verifies
+count and read-back, hashes the source/marker/output, and atomically publishes
+without replacement. It creates no capacity replay tables, changes no schema
+version, and is not approved to replace an operational journal. The machine receipt status is
+`migration_only_not_antirollback_proof`.
+
+The importer never overwrites a destination. If output is published but receipt
+creation or directory durability fails, it reports
+`A22N_MIGRATION_OUTPUT_PUBLISHED_INCOMPLETE` (or a more specific published
+outcome code), leaves the output in place, and the same destination cannot be
+retried. Reconcile the output hash and row count manually, then choose a new
+unique destination. Local Windows tests inject directory fsync because Windows
+rejects opening a directory for `fsync`; they do not prove Linux durability.
+This utility is not a schema upgrade, anti-rollback evidence, production
+replacement authorization, or restore-fencing proof. Independent capacity
+replay state remains in its own schema-v1 ledger.
+
+### Serialization and output-path hardening — 9 December 2026
+
+The importer now takes the same consume serialization `flock` on the checked source
+inode before reading and holds it, together with the SQLite read transaction,
+through the durable migration receipt. Source inode and poison marker are checked
+again before publication. On POSIX, the output directory must be owned by the
+current effective user and not writable by group/other; a pinned directory fd,
+`O_NOFOLLOW`/`O_EXCL`, dirfd-relative temp creation and no-replace links anchor
+output publication. The synthetic race test proves the injected serialization
+contract: a concurrent writer remains blocked through receipt creation.
+
+Windows tests use an injected lock seam and do not establish Linux `flock`,
+`openat`/dirfd, ownership, or filesystem durability behavior. Same-UID processes
+remain inside the trusted offline operator boundary. Linux acceptance and external
+anti-rollback/restore fencing are still required; no production gate changed.
+
+### Durable directory sync and exact source-inode reads — 9 December 2026
+
+On POSIX, the injected directory callback is now supplementary: each publication
+step always calls `fsync` on the already-pinned output directory fd first. SQLite
+opens the source through `/proc/self/fd/<locked-fd>` and verifies the device/inode,
+so changing the original parent pathname cannot redirect it to a different DB.
+A regression replaces the source pathname while keeping the original fd open and
+checks that SQLite reads the locked inode. That regression is POSIX-only and was
+skipped on Windows; Linux flock/dirfd/fsync acceptance remains open.
+
+### Test-only fsync seam and pinned poison marker — 9 December 2026
+
+The production importer entry point no longer accepts a directory-fsync callback;
+the callback is available only on the private synthetic test helper. On POSIX,
+real fsync of the pinned directory fd always runs before any observer/fault seam.
+The poison marker must share the source journal's private input directory. It is
+opened once with `O_NOFOLLOW` and retained by descriptor; owner, mode, link count,
+size, device/inode and path identity are checked before and after each read.
+
+Regression tests cover the callback-free public API, marker directory mismatch,
+and marker path replacement. Windows cannot replace an open marker and skips that
+race test; Linux flock/dirfd/fsync acceptance and anti-rollback remain open.
+
+## Final canonical local check — 9 December 2026
+
+The current checkout passed `python scripts/check.py` on Python 3.12.0 and
+package 0.15.28. All stages passed, including installed-wheel (4/4), lint,
+configured format, JavaScript, isolated browser, pytest and diff. Pytest reported
+8,526 passed, 0 failed, 0 errors, and 230 skipped. The report and logs are in
+`data/check-runs/20261209T091728Z-f473eb11/`.
+
+The skips include Linux/POSIX and symlink capabilities unavailable to this
+Windows test token, and the PostgreSQL gate because `TEST_DATABASE_URL` is not
+configured. Docker is unavailable on this host. This is not Linux, PostgreSQL,
+Docker or VM113 acceptance. The E8 offline migration has input ceilings of
+512 MiB and 1,000,000 rows, but materializes validated rows and read-back in
+memory; a reviewer estimated a possible 1.8–2.2 GiB peak at those maxima. That
+estimate is unmeasured, so do not run it on a constrained guest or under load
+without an available-memory check. No VM/Docker resources changed and no
+external sends occurred.
+
+## Current A22-N receipt/authorization contracts — 9 December 2026
+
+Capacity receipt v3 is a new schema/helper for nonce-bound signed observations
+including exact Docker network IDs. Replay DB schema v1 remains separate from
+the authorization DB and now recognizes v2/v3 receipts while returning only
+`verified_not_authorized`. V2 is historical and cannot satisfy a VM113 create
+gate.
+
+Authorization v4 binds stable owner-approved plan/policy/runtime hashes and
+exact network IDs, without prebinding the SHA of a future final receipt. Its
+verification is non-executable, uses a 300-second maximum lifetime, and treats
+`reported_networks` as an untrusted caller claim. It does not establish a live
+Docker network readback. The receipt signer likewise only signs supplied data;
+no authenticated observer transport is connected.
+
+Still blocking create/A22-N: source trust inputs from the owner-signed binding;
+require v3 (not v2) at the future VM113 create boundary; provision a durable
+anti-rollback replay anchor and tested restore; implement a no-retry observer
+challenge/response; prove the complete writer/lifecycle roster and hold its
+fence across the fresh final measurement and one create; review the exact
+create handoff on Linux; then verify stopped resources and run the separate
+72-hour synthetic workload. The authorization consumer and executor remain
+fail-closed. No live observer, VM, Docker runtime, or external send was used for
+these contract changes.
+
+The generic replay entry point intentionally retains v2 compatibility for
+historical evidence. The future VM113 create path must use
+`consume_vm113_capacity_receipt_v3`, which rejects v2 before replay-store access.
+That adapter remains non-authorizing and is not connected to the executor.
+
+The replay ledger stops at 100,000 receipts or 256 observer/key scopes and
+returns `A22N_CAPACITY_REPLAY_LEDGER_CAPACITY`; it never prunes replay history.
+Challenge and receipt expiry are exclusive, so equality with `expires` is
+expired. These are bounded local helper checks only, not runtime acceptance.
+Validation still scans the ledger and builds replay sets up to that cap. A
+local warm-cache benchmark at 100,000 rows measured 1.215 s validation,
+0.176 s replay snapshots, 26.7/29.4 MB peak Python allocations, and a 65.45 MB
+database. This excludes SQLite native allocation and process RSS; Linux and
+production storage/concurrency remain unmeasured.
+The v2 verifier now checks the exclusive challenge interval before the future
+timestamp condition, so `observed_at == expires` has a direct regression and is
+rejected as outside the window. Challenge suite: 52 passed; this is local
+synthetic evidence only.
+
+
+### Owner-trusted VM113 receipt preflight — 9 December 2026
+
+`a22n_capacity_trust_preflight.consume_vm113_capacity_receipt_with_owner_trust`
+validates owner-pinned auth-v4 plus exact raw runtime-binding-v3 bytes/runtime
+identity, obtains the observer key from the owner binding, checks the
+observer-signed policy and mount inventory, binds the challenge, then performs
+receipt-v3 ledger replay. Success remains `vm113_capacity_evidence_verified_not_authorized` (replay
+status `verified_not_authorized`); this is not authorization consumption and
+does not enable Docker or an executor.
+
+Provenance of `measured_network_ids` and `runtime_identity` remains the calling
+layer's responsibility. The helper does not prove live held-socket provenance
+and does not start observer transport. Windows tests use a test-only SQLite
+seam. Latest repeated local checks: 202 passed, 1 Windows-only skip; targeted
+Ruff and `git diff --check` passed. No live VM/Linux/Docker/production-ledger
+evidence is available.
+
+### VM113 guest receipt sampling helper — 9 December 2026
+
+### VM113 sampler public API boundary — 10 December 2026
+
+`collect_vm113_guest_receipt_sample` now accepts only `network_names` and
+`expected_filesystems`; it always uses the module's actual read-only capacity,
+held Docker socket, daemon/network readers, and filesystem measurement helpers.
+Filesystem measurement now runs before that same socket context closes, followed
+by a fresh network-ID and daemon-identity read. Any change during measurement
+fails closed instead of returning a sample assembled across runtime identities.
+Fake callbacks are available only through the underscore-prefixed
+`_collect_with_test_dependencies` used by synthetic unit tests. This narrows
+the public collector API but does not establish policy provenance or connect
+the sampler to the fixed QGA observer, owner-trust coordinator, signer, or
+anti-rollback receipt ledger. End-to-end sample provenance remains open.
+
+`a22n_vm113_guest_receipt_sample.py` is a read-only guest-side observation
+helper. It binds a bounded filesystem policy projection to the guest boot ID,
+the held Docker socket peer and daemon identity, a double read-back of named
+Docker network IDs, and measured filesystem UUID/device/available-space facts.
+It returns `runtime_authorized=false`; it does not authenticate the supplied
+policy, sign a receipt, consume replay state, authorize a create, or mutate
+Docker. The caller must establish the owner-signature provenance before passing
+policy values to this helper.
+
+Its 34 local tests use synthetic socket, mount and `findmnt` fixtures, including
+checks that the socket remains held through filesystem sampling and that daemon
+or network changes during measurement are rejected. The sampler limits input
+policies to 4 networks, 4 filesystem rows, 4 paths per row, 8 total paths, and
+8192 aggregate UTF-8 bytes for path and mountpoint strings. One 12-second
+monotonic deadline is passed to every Docker HTTP exchange; a watchdog shuts
+down a stalled or slow-dribble connection at that absolute deadline. The
+remaining time is also passed to each `findmnt` subprocess. Expiry fails
+closed. The capacity read and synchronous filesystem syscalls cannot be
+preempted, so this is not a hard end-to-end wall-clock guarantee if those
+operations block; the collector fails closed after they return. No Linux
+guest, VM113 Docker runtime, signed policy verification or signer round-trip
+was exercised. It is not wired to the external observer or the create executor.
+Connect timeouts, broken HTTP responses, oversized responses and deeply nested
+JSON produce stable fail-closed probe errors rather than an authorization result.
+Each individual Docker API call also rejects a timeout or future deadline above
+60 seconds before opening a socket.
+Socket creation or timeout-setup errors are normalized too, with socket cleanup
+verified when setup fails.
+
+Policy paths and mountpoints must be canonical UTF-8 before their aggregate
+byte budget is computed. Lone surrogate code points are rejected as invalid
+policy input before callbacks or host reads.
+
+### Legacy prestart bundle downgrade guard — 9 December 2026
+
+The existing prestart bundle manifest is version 1 and its fixture contains a
+version-2 authorization. The current VM113 signed-bundle verifier requires
+authorization v3 plus signed runtime-binding-v3 and two signed capacity
+observations. The loader now rejects the historical v2 authorization with
+`A22N_PRESTART_BUNDLE_AUTH_VERSION_UNSUPPORTED` before returning evidence. This
+is fail-closed behavior, not a successful prestart-bundle path. A versioned
+manifest that carries the required capacity evidence and its signer-to-observer
+trust binding remains to be implemented; E8 create acceptance stays closed.
+
+### Static prestart bundle file-count boundary — 9 December 2026
+
+The preceding legacy downgrade note records the earlier v1 loader/fixture
+state. The current candidate static loader uses schema v2 and can verify the
+signed authorization-v4, runtime-binding-v3, capacity policy, challenge,
+receipt-v3, and bounded artifact map. It verifies signatures and bytes only:
+runtime identity remains unmeasured, replay state is not consumed, and no
+execution is authorized.
+
+The v2 static bundle verifier caps the complete bundle at 256 files, including
+`bundle.json`; payload paths therefore may number at most 255. This is only an
+input-validation boundary. It does not produce runtime-matched evidence,
+authorize Docker effects, or enable execution.
+Windows tests validate 255 payload paths plus the manifest at schema-validation
+time and reject 256 payload paths before opening them. The Linux descriptor
+path and VM113 runtime remain unverified.
+
+### Receipt freshness and sequence bounds — 10 December 2026
+
+Receipt v3 uses the stricter of signed-policy `max_receipt_age_seconds` and the
+20-second verifier ceiling in both owner-trust preflight and static bundle
+validation; a policy-age failure occurs before replay state is written or the
+receipt is reported as verified. Receipt v2 and v3 sequences are bounded to
+signed 64-bit SQLite values.
+These are local verifier/replay rules only. They do not authenticate an observer
+transport, prove sample provenance, authorize Docker, or establish Linux/VM113
+acceptance.
+
+
+### Replay ledger candidate lookup update — 10 December 2026
+
+Candidate nonce and canonical receipt digest are queried by equality against their existing UNIQUE indexes; sequence is read by observer/key primary key. Latest sequence/request-ID consistency is compared in SQL per scope instead of building a Python dictionary from every receipt row. A synthetic SQLite `EXPLAIN QUERY PLAN` confirmed SEARCH via the nonce, digest and scope indexes on this host. Full SQLite integrity and row-count scans remain for fail-closed history/cap enforcement, so total validation and consume work is still O(n) up to configured caps. The focused replay suite passed 29 tests with one Windows SQLite rename skip; Ruff passed. This is not a current-hash Linux performance benchmark, does not remove anti-rollback/restore requirements, and does not authorize VM113 create.
+
+
+### Capacity replay result validation — 10 December 2026
+
+The owner-trust preflight accepts only the exact
+`nonce_bound_capacity_receipt_v3_verified_not_authorized` replay result. A
+synthetic test confirms an unexpected result string cannot pass by containing
+the success suffix and leaves the replay ledger untouched. This is code-level
+validation only; it does not establish live observer provenance or authorize
+VM113 creation.
+
+### VM113 read-only capacity snapshot — 10 December 2026
+
+The latest Proxmox UI/QGA read-only view recorded VM113 as running with 15 GiB
+configured RAM and 14.18 GiB used (94.5%). QGA filesystem inventory reported:
+root `/` 123,673,755,648 B total / 118,462,717,952 B used / 5,211,037,696 B
+free (95.8%); `/srv/max-postiz-e1` 52,504,788,992 B total /
+44,588,843,008 B used / 7,915,945,984 B free (84.9%); and
+`/srv/editorial-containers` 159,359,193,088 B total / 119,099,731,968 B used /
+40,259,461,120 B free (74.7%). The checkpoint archive mount was effectively
+empty at 2,199,552 B used of 7,904,026,624 B. Do not interpret mount usage as
+Docker reclaimable space.
+
+The guest summary displayed `198.19.64.2` and `198.18.26.33`, while the
+documented isolated-network inventory names only `198.19.64.2/28`; the Proxmox
+note also describes an older no-NIC VM112 clone. VM identity/routes therefore
+remain to be reconciled before relying on this snapshot for deployment.
+This observation did not include guest `MemAvailable`, PSI, swap/OOM, inode,
+container/image/volume/build-cache, temp-file or active-process inventories.
+No files, containers or VM settings were changed or removed. It is not an
+A22-N workload run, cleanup authorization, or production acceptance.
+
+### Persistent anchor candidate review limits — 10 December 2026
+
+Independent review found a path replacement/TOCTOU risk: the candidate validates
+the SQLite path and filesystem device at construction, then reopens the database
+by pathname without revalidating its identity or enforcing parent-directory
+ownership/ACLs. A process able to modify that directory could replace the file
+with an older database. The separate `st_dev` check also does not establish a
+separate trust domain or reliable SQLite locking/flush semantics. In addition,
+the candidate verifies the complete integrity state and rehashes the full chain
+on each operation, yielding O(n) per operation and O(n²) cumulative append work.
+
+The candidate is not installed or connected to an executor and must not be used
+as a production anti-rollback anchor. Production work needs a protected trust
+boundary, filesystem/process crash acceptance and an incremental verification
+design or an independently authenticated monotonic service. Current tests cover
+local files, reopen and threaded CAS only; they do not prove Linux ACLs, process
+replacement races, power-loss durability or OMV restore.
+
+### Independent security review: anchor and capacity preflight — 10 December 2026
+
+The uninstalled SQLite anchor cannot detect restoring a coherent older copy of
+both the anchor database and matching local ledger: it has no independent
+monotonic authority. It is not production anti-rollback protection. Its path is
+reopened by pathname after constructor-time checks, with no protected-parent
+owner/mode/ACL guarantee; replacement and hard-link cases remain untested.
+
+`consume_vm113_capacity_receipt_with_owner_trust` verifies signed values and
+compares the caller-supplied network-ID mapping, but cannot prove those values
+came from a fresh held-Docker-socket double-read. The evidence-only result stays
+`verified_not_authorized`; stale, forged, cross-daemon and changed-between-reads
+cases must be tested by the actual caller before any executable gate is allowed.
+No create authorization or executor wiring is enabled.
+
+### Bounded Docker inventory reads — 11 December 2026
+
+`a22n_compose_fd_probe.py` now applies an absolute monotonic deadline to each
+Docker JSON read, bounded by the smaller of the per-read timeout and any caller
+deadline. Project inventory shares a 300-second hard deadline across listing,
+per-container inspect and final inventory recheck; each default per-read cap is 8
+seconds. The cap bounds up to 256 sequential containers but has not been measured
+on representative Linux/Docker load. Slow-dribble responses are interrupted;
+deadline expiration returns `A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_EXCEEDED`.
+Watchdog cleanup is bounded. Focused tests cover explicit/default slow-dribble,
+shared-budget expiry, peer propagation and cleanup. Local Windows evidence does
+not establish Linux Docker behavior or runtime authorization; the create gate
+remains closed.
+
+### Refreshing the current A22 offline input manifest — 11 December 2026
+
+`a22n_candidate_manifest_refresh.py` reads the exact declared current input
+closure once per file into one temporary snapshot and emits a review-only
+candidate. Each input is checked for regular-file identity before and after its
+read; this is not a cross-file atomic transaction. It rejects path inventory
+drift, missing or symlink/reparse inputs, and files whose identity changes
+during capture. By default the candidate is written to stdout;
+`--candidate-out` creates a new file and refuses to overwrite an existing path
+or the checked-in manifest. It updates only current source-input hash records.
+Generated Compose hashes, effective-config hash, historical VM113 source-bundle
+alternate hashes, and the `incomplete`/not-established scope remain unchanged.
+Review the candidate with the existing full-merge offline test before applying
+it. This tool does not authorize or start runtime.

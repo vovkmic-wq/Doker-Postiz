@@ -22,6 +22,7 @@ from source_observation import RawCaptureHTTP
 from artifact_store import VolumeAssetStore
 from artifact_raw_adapter import C05RawAssetAdapter
 from rss_update_metadata import RSSMetadataError, attach_rss_updated_at
+from news_filter import evaluate_news_candidate
 
 
 ROOT = Path(__file__).parents[2]
@@ -112,6 +113,65 @@ def test_legacy_poll_adapter_commits_only_after_validating_complete_batch(monkey
     assert seen["candidates"] == [candidate_from_legacy_item("source-a", item)]
     assert seen["expected_cursor_revision"] == 4
     assert seen["expected_poll_revision"] == 2
+
+
+def test_news_poll_boundary_requests_summary_and_rights_gate_checks_exact_use(monkeypatch):
+    item = collectors.Item(
+        external_id="news-use-1",
+        title="New data on cosmos",
+        text="Researchers report an observation of cosmos.",
+        url="https://news.example.test/news-use-1",
+        published_at=900,
+        language="ru",
+    )
+    profile = {
+        "instance_id": "news-use-fixture",
+        "profile": "news",
+        "state": "paused",
+        "sources": [{
+            "source_id": "source-a",
+            "rights": {"status": "verified", "allowed_uses": ["summary"]},
+        }],
+        "topics": {"include": ["cosmos"], "exclude": [], "languages": ["ru"]},
+        "profile_options": {"topic_match_mode": "any"},
+        "pipeline": {"translation": "when_needed"},
+        "freshness": {"max_publish_age_seconds": 500},
+    }
+    evaluated = []
+
+    def commit(_connection, **kwargs):
+        candidate = kwargs["candidates"][0]
+        gate = evaluate_news_candidate(kwargs["profile"], candidate, now=1000)
+        evaluated.append((candidate, gate))
+        return {"committed": True, "gate": gate}
+
+    store = importlib.import_module("news_store")
+    monkeypatch.setattr(store, "commit_source_poll_batch", commit)
+    context = {
+        "source_observation": {"source_id": "source-a"},
+        "raw_receipt": {"asset_id": "rss-fixture"},
+        "next_cursor": None,
+        "expected_cursor_revision": 0,
+        "poll_id": "poll-news-use",
+        "poll_state": {"state": "success"},
+        "expected_poll_revision": 0,
+        "activation_revision": 1,
+        "profile_revision": "sha256:" + "c" * 64,
+    }
+
+    allowed = commit_legacy_poll_batch(
+        object(), source_id="source-a", items=[item], profile=profile, **context
+    )
+    assert allowed["gate"]["accepted"] is True, allowed["gate"]
+    assert evaluated[-1][0]["requested_use"] == "summary"
+
+    profile["sources"][0]["rights"]["allowed_uses"] = ["quote"]
+    denied = commit_legacy_poll_batch(
+        object(), source_id="source-a", items=[item], profile=profile, **context
+    )
+    assert denied["gate"]["accepted"] is False
+    assert denied["gate"]["requested_use"] == "summary"
+    assert "SOURCE_USE_NOT_PERMITTED" in denied["gate"]["reason_codes"]
 
 
 def test_legacy_poll_adapter_rejects_invalid_batch_before_store(monkeypatch):
@@ -296,6 +356,8 @@ def test_exact_01528_rss_parser_persists_raw_through_c05_and_synthetic_transport
         "E8-c05-reference-writer-barrier-01528-2026-12-01",
         "D11-news-poll-capacity-recovery-01528-2026-12-05",
         "E8-news-ru-source-url-language-guards-01528-2026-12-09",
+        "E8-a22n-policy-age-sequence-01528-2026-12-10",
+        "E8-news-source-use-boundary-01528-2026-12-11",
     ):
         entry = addenda[addendum_id]
         assert entry["package_version"] == "0.15.28"

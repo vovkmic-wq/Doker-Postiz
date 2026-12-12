@@ -6,7 +6,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 source=$(cd "$here/../.." && pwd)
 mountpoint -q /srv/max-postiz-e1
 case "${1-}" in
-  finance|finance-observe|finance-withdraw)
+  finance|finance-cbr|finance-observe|finance-withdraw)
     kind=finance; alias=digest-db; subnet=198.18.47.0/28
     image=sha256:1cf40158e618059e2c60e000616421b2cf92c7250135b805c9797161f5fb2bfe ;;
   recipes)
@@ -15,6 +15,10 @@ case "${1-}" in
   *) exit 2 ;;
 esac
 net=e56-$kind-seed
+if [[ $1 == finance-cbr ]]; then
+    net=e56-finance-cbr-seed
+    subnet=198.18.47.16/28
+fi
 db=$net-db
 database=e56_${kind}_test
 work=/srv/max-postiz-e1/$net
@@ -74,12 +78,14 @@ common=(--rm --pull never --network "$net" --user 10001:10001 --cap-drop ALL --r
   -v "$source/deployment/e5/recipe_schedule_http_smoke.py:/probe/recipe_schedule_http_smoke.py:ro"
   --entrypoint /opt/venv/bin/python)
 if [[ "$kind" == finance ]]; then
+    mode=--seed-e56
+    if [[ $1 == finance-cbr ]]; then mode=--seed-e56-cbr; fi
     docker run "${common[@]}" -e PYTHONPATH=/src/profiles:/probe \
         -v "$source/profiles:/src/profiles:ro" -v "$source/profiles/examples/finance.json:/probe/finance.json:ro" \
         -v "$here/provision_finance_reader.py:/probe/provision_finance_reader.py:ro" \
         -v "$source/deployment/e8/seed_news_storage_admission.py:/probe/seed_news_storage_admission.py:ro" \
         -v "$here/finance_digest_http_smoke.py:/probe/finance_digest_http_smoke.py:ro" \
-        "$image" /probe/finance_digest_http_smoke.py --seed-e56 /out/view
+        "$image" /probe/finance_digest_http_smoke.py "$mode" /out/view
     exit 0
 fi
 docker run "${common[@]}" --add-host state-store:127.0.0.1 -e EDITORIAL_CONTROL_TEST_DISPOSABLE=1 \

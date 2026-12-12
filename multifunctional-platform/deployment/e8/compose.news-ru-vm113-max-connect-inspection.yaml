@@ -1,0 +1,36 @@
+# Use only while connecting MAX in Postiz. The dispatcher must be stopped
+# because it owns the same static address and Chrome profile.
+services:
+  profile-api:
+    networks:
+      private: {}
+      control: {}
+      bff: {}
+      max_relay:
+        ipv4_address: 198.19.65.2
+    extra_hosts:
+      web.max.ru: 198.19.65.3
+      max.ru: 198.19.65.4
+      i.oneme.ru: 198.19.65.5
+      st.max.ru: 198.19.65.6
+      api.oneme.ru: 198.19.65.7
+    volumes:
+      - type: bind
+        source: ${NEWS_MAX_CONNECT_BROWSER_DIR:?Set the verified dedicated MAX profile directory}
+        target: /srv/editorial/data/max-browser
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${NEWS_MAX_CONNECT_BROWSER_DIR:?Set the verified dedicated MAX profile directory}.lock
+        target: /srv/editorial/data/max-browser.lock
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=256m
+    security_opt:
+      - seccomp=${NEWS_MAX_CHROMIUM_SECCOMP:?Set the verified absolute Chromium seccomp path on VM113}
+    shm_size: 1gb
+networks:
+  max_relay:
+    external: true
+    name: news-ru-vm113-max-relay-bench

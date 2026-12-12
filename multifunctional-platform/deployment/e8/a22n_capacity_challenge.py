@@ -124,7 +124,7 @@ def _parse_challenge(raw: bytes, *, now: datetime) -> dict[str, Any]:
     expires = _utc(challenge["expires_at"], "A22N_CHALLENGE_TIME_INVALID")
     if (not UUID_RE.fullmatch(challenge["request_id"])
             or expires <= created or (expires - created).total_seconds() > MAX_CHALLENGE_TTL_SECONDS
-            or created > now or now > expires):
+            or created > now or now >= expires):
         _fail("A22N_CHALLENGE_EXPIRED_OR_INVALID_WINDOW")
     return challenge
 
@@ -228,7 +228,7 @@ def verify_capacity_challenge_receipt(
     envelope = _validate_schema(raw_receipt, "a22n-capacity-receipt-v2.schema.json")
     payload = envelope["payload"]
     signature = envelope["signature"]
-    if (type(payload["sequence"]) is not int or payload["sequence"] <= 0
+    if (type(payload["sequence"]) is not int or not 1 <= payload["sequence"] <= (1 << 63) - 1
             or type(payload["vmid"]) is not int or payload["vmid"] != 113
             or type(payload["guest"]["vmid"]) is not int or payload["guest"]["vmid"] != 113
             or any(type(row["available_bytes"]) is not int or type(row["available_inodes"]) is not int
@@ -264,10 +264,10 @@ def verify_capacity_challenge_receipt(
     observed_at = _utc(payload["observed_at"], "A22N_CHALLENGE_RECEIPT_TIME_INVALID")
     created = _utc(challenge["created_at"], "A22N_CHALLENGE_TIME_INVALID")
     expires = _utc(challenge["expires_at"], "A22N_CHALLENGE_TIME_INVALID")
+    if observed_at < created or observed_at >= expires:
+        _fail("A22N_CHALLENGE_RECEIPT_OUTSIDE_WINDOW")
     if observed_at > instant:
         _fail("A22N_CHALLENGE_RECEIPT_FROM_FUTURE")
-    if observed_at < created or observed_at > expires:
-        _fail("A22N_CHALLENGE_RECEIPT_OUTSIDE_WINDOW")
     if (instant - observed_at).total_seconds() > MAX_RECEIPT_AGE_SECONDS:
         _fail("A22N_CHALLENGE_RECEIPT_STALE")
     if payload["sequence"] <= last_sequence:

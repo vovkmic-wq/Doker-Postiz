@@ -285,6 +285,20 @@ def test_news_rpc_mode_uses_only_service_dns_and_separate_access_session_mounts(
         rpc_editor.client.close()
 
 
+@pytest.mark.parametrize("value,expected", [("", 180), ("570", 570), ("600", None), ("1e2", None)])
+def test_rpc_task_timeout_is_bounded_and_keeps_canonical_settings(monkeypatch, value, expected):
+    monkeypatch.setenv("EDITORIAL_OPENCODE_TRANSPORT", "service_dns")
+    monkeypatch.setenv("EDITORIAL_NEWS_OPENCODE_TASK_TIMEOUT_SECONDS", value)
+    options = {"task_timeout_seconds": 180}
+    settings = SimpleNamespace(root="fixture", app={"opencode": options})
+    if expected is None:
+        with pytest.raises(AgentError, match="NEWS_OPENCODE_TASK_TIMEOUT_INVALID"):
+            module._opencode_settings(settings, options)
+    else:
+        assert module._opencode_settings(settings, options).app["opencode"]["task_timeout_seconds"] == expected
+    assert settings.app["opencode"]["task_timeout_seconds"] == 180
+
+
 def test_news_rpc_mode_rejects_arbitrary_endpoint_before_client_creation(model_clients, monkeypatch):
     editor, _requests = model_clients
     monkeypatch.setenv("EDITORIAL_OPENCODE_TRANSPORT", "service_dns")

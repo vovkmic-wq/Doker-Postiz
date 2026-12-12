@@ -5,34 +5,12 @@
   "timezone": "Europe/Moscow",
   "state": "paused",
   "approval": {"mode": "manual"},
-  "topics": {"include": ["тема-заполнить"], "exclude": [], "languages": ["ru"]},
-  "sources": [
-    {
-      "source_id": "example-feed-disabled",
-      "kind": "rss",
-      "url": "https://news.example.invalid/feed.xml",
-      "article_url_policy": {
-        "origin": "https://news.example.invalid",
-        "path_prefixes": ["/spb/news"]
-      },
-      "enabled": false,
-      "collector": {
-        "max_items_per_run": 20,
-        "language_hint": "ru",
-        "full_text": false
-      },
-      "rights": {
-        "status": "unknown",
-        "basis": "Example only; review the exact source before use",
-        "evidence_hashes": [],
-        "allowed_uses": []
-      }
-    }
-  ],
+  "topics": {"include": ["петербург", "петербурге", "петербурга", "петербургу", "петербургом", "петербурже", "петербуржец", "петербуржца", "петербуржцы", "петербуржцев", "питер", "питере", "питера", "питеру", "спб", "ленобласть", "ленобласти", "ленинградская", "ленинградской", "ленинградскую", "ленинградском", "ленинградского"], "exclude": [], "languages": ["ru"]},
+  "sources": [],
   "pipeline": {"translation": "none", "independent_review": "required"},
-  "freshness": {"poll_interval_seconds": 300, "max_publish_age_seconds": 7200},
+  "freshness": {"poll_interval_seconds": 300, "max_publish_age_seconds": 43200},
   "publication": {"min_delivery_interval_seconds": 3600, "missed_slot_policy": "skip", "route_mode": "independent", "targets": []},
   "media": {"mode": "none", "image_generation_enabled": false, "video_generation_enabled": false},
   "budgets": {"max_parallel_preparations": 1, "max_repair_attempts": 2},
-  "profile_options": {"event_clustering": true, "update_existing_event": true, "max_source_lag_seconds": 900}
+  "profile_options": {"event_clustering": true, "update_existing_event": true, "max_source_lag_seconds": 900, "topic_match_mode": "any_token"}
 }

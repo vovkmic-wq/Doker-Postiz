@@ -60,6 +60,20 @@ def test_poll_activation_binds_exact_profile_source_and_fetch_only_capability():
     assert profile["state"] == "paused" and profile["sources"][0]["enabled"] is False
 
 
+def test_finance_cbr_xml_rights_can_be_recorded_but_not_activated_for_generic_polling():
+    profile = json.loads((EXAMPLES / "finance.json").read_text(encoding="utf-8"))
+    source = profile_with_source()["sources"][0]
+    source.pop("article_url_policy")
+    source.update(kind="xml", url="https://www.cbr.ru/scripts/XML_daily.asp")
+    profile["sources"] = [source]
+    assert request(profile, state="paused", source_ids=[])["sources"] == []
+    with pytest.raises(ValueError, match="ACTIVATION_SOURCE_REQUIRES_DEDICATED_IMPORTER"):
+        request(profile)
+    source["url"] = "https://example.org/arbitrary.xml"
+    with pytest.raises(ValueError, match="dedicated Finance CBR importer"):
+        canonical_config(profile)
+
+
 def test_paused_plan_has_no_source_or_capability():
     profile = profile_with_source()
     plan = request(profile, state="paused", source_ids=[])

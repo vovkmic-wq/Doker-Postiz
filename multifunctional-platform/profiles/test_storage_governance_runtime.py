@@ -37,6 +37,7 @@ def public_key_pem(private_key):
 
 
 def signed(document, *, key_id, private_key):
+    document.pop("signature", None)
     canonical = json.dumps(document, ensure_ascii=False, sort_keys=True,
                            separators=(",", ":"), allow_nan=False).encode("utf-8")
     document["signature"] = {"algorithm": "Ed25519", "key_id": key_id,
@@ -160,6 +161,192 @@ def runtime_snapshot():
         "metrics": metrics,
     }
     return signed(result, key_id=SNAPSHOT_KEY_ID, private_key=SNAPSHOT_PRIVATE_KEY)
+
+
+def collection_continuity_policy():
+    policy = runtime_policy()
+    policy.update({
+        "schema": "storage-policy-v3",
+        "instance_id": "news-ru-production-vm113",
+        "continuity_mode": "collection_only_until_revoked",
+        "allowed_operations": ["new_collection"],
+    })
+    policy.pop("valid_from")
+    policy.pop("valid_until")
+    policy["approval"]["bootstrap"] = "vm113-news-ru-measure-on-start-v1"
+    policy["measurement_evidence"]["throughput_per_hour"] = None
+    return signed(policy, key_id=POLICY_KEY_ID, private_key=POLICY_PRIVATE_KEY)
+
+
+def test_v3_collection_continuity_bootstrap_still_requires_fresh_runtime_metrics():
+    policy = collection_continuity_policy()
+    schema = json.loads(Path(__file__).with_name("storage-policy-v3.schema.json").read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(schema)
+    assert jsonschema.Draft202012Validator(schema).is_valid(policy)
+
+    later = NOW + timedelta(days=14)
+    sample = runtime_snapshot()
+    sample["instance_id"] = sample["metrics"]["instance_id"] = policy["instance_id"]
+    fresh_stamp = later.strftime("%Y-%m-%dT%H:%M:%SZ")
+    sample["observed_at"] = sample["metrics"]["observed_at"] = fresh_stamp
+    sample["metrics"]["backup_restore"].update(
+        last_verified_backup_at=fresh_stamp, last_restore_test_at=fresh_stamp,
+    )
+    sample = signed(sample, key_id=SNAPSHOT_KEY_ID, private_key=SNAPSHOT_PRIVATE_KEY)
+    report = evaluate_runtime_storage(sample, policy, now=later)
+    assert report["gates"]["new_collection"] == "allowed"
+    assert all(report["gates"][operation] == "blocked" for operation in (
+        "new_preparation", "new_generation", "new_send",
+    ))
+
+    stale_capacity = deepcopy(sample)
+    old_stamp = (later - timedelta(seconds=policy["metric_max_age_seconds"] + 1)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ",
+    )
+    stale_capacity["observed_at"] = stale_capacity["metrics"]["observed_at"] = old_stamp
+    stale_capacity["metrics"]["backup_restore"].update(
+        last_verified_backup_at=old_stamp, last_restore_test_at=old_stamp,
+    )
+    stale_capacity = signed(stale_capacity, key_id=SNAPSHOT_KEY_ID, private_key=SNAPSHOT_PRIVATE_KEY)
+    stale_report = evaluate_runtime_storage(stale_capacity, policy, now=later)
+    assert stale_report["gates"]["new_collection"] == "blocked"
+
+    stale = deepcopy(sample)
+    stale["metrics"]["volumes"][0]["free_bytes"] = 1
+    stale = signed(stale, key_id=SNAPSHOT_KEY_ID, private_key=SNAPSHOT_PRIVATE_KEY)
+    blocked = evaluate_runtime_storage(stale, policy, now=later)
+    assert blocked["gates"]["new_collection"] == "blocked"
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("instance_id", "news-other"),
+    ("profile", "finance"),
+    ("allowed_operations", ["new_collection", "new_send"]),
+    ("unknown_field", True),
+])
+def test_v3_collection_continuity_rejects_broader_or_unknown_scope(field, value):
+    policy = collection_continuity_policy()
+    if field == "unknown_field":
+        policy[field] = value
+    else:
+        policy[field] = value
+    policy.pop("signature")
+    policy = signed(policy, key_id=POLICY_KEY_ID, private_key=POLICY_PRIVATE_KEY)
+    with pytest.raises(ValueError):
+        validate_runtime_policy(policy, now=NOW)
+
+
+@pytest.mark.parametrize("permit_send", [False, True])
+def test_v3_bounded_news_gates_only_allow_selected_operations(permit_send):
+    policy = runtime_policy()
+    operations = ["new_collection", "new_preparation"]
+    if permit_send:
+        operations.append("new_send")
+    policy.update({
+        "schema": "storage-policy-v3",
+        "continuity_mode": "bounded",
+        "allowed_operations": operations,
+    })
+    policy = signed(policy, key_id=POLICY_KEY_ID, private_key=POLICY_PRIVATE_KEY)
+
+    report = evaluate_runtime_storage(runtime_snapshot(), policy, now=NOW)
+
+    assert report["gates"]["new_collection"] == "allowed"
+    assert report["gates"]["new_preparation"] == "allowed"
+    assert report["gates"]["new_generation"] == "blocked"
+    assert report["gates"]["new_send"] == ("allowed" if permit_send else "blocked")
+
+
+def short_control_policy():
+    policy = runtime_policy()
+    policy.update(
+        schema="storage-policy-v3", instance_id="news-ru-production-vm113",
+        continuity_mode="bounded", allowed_operations=["new_collection", "new_preparation", "new_send"],
+        valid_from="2026-11-28T12:00:00Z", valid_until="2026-11-29T12:00:00Z",
+    )
+    journal_sha = "3" * 64
+    policy["approval"].update(
+        window_exception="vm113-news-ru-short-control-window-v1", window_journal_sha256=journal_sha,
+    )
+    policy["measurement_evidence"].update(
+        window_id="vm113-news-ru-control-" + journal_sha, window_started_at="2026-11-28T11:58:00Z",
+        sample_count=3, sample_interval_seconds=60,
+    )
+    return signed(policy, key_id=POLICY_KEY_ID, private_key=POLICY_PRIVATE_KEY)
+
+
+def test_vm113_short_control_opens_only_news_cycle_and_keeps_capacity_gate():
+    policy = short_control_policy()
+    schema = json.loads(Path(__file__).with_name("storage-policy-v3.schema.json").read_text(encoding="utf-8"))
+    assert jsonschema.Draft202012Validator(schema).is_valid(policy)
+    sample = runtime_snapshot()
+    sample["instance_id"] = sample["metrics"]["instance_id"] = policy["instance_id"]
+    sample = signed(sample, key_id=SNAPSHOT_KEY_ID, private_key=SNAPSHOT_PRIVATE_KEY)
+    assert evaluate_runtime_storage(sample, policy, now=NOW)["gates"] == {
+        "new_collection": "allowed", "new_preparation": "allowed", "new_generation": "blocked", "new_send": "allowed",
+        "retention_apply": "requires_concrete_archive_package",
+    }
+    sample["metrics"]["volumes"][0]["free_bytes"] = 1
+    sample = signed(sample, key_id=SNAPSHOT_KEY_ID, private_key=SNAPSHOT_PRIVATE_KEY)
+    gates = evaluate_runtime_storage(sample, policy, now=NOW)["gates"]
+    assert all(gates[operation] == "blocked" for operation in (
+        "new_collection", "new_preparation", "new_generation", "new_send",
+    ))
+
+
+def test_vm113_short_control_measured_zero_keeps_fixed_reserve_buffer():
+    policy = short_control_policy()
+    volume = policy["volumes"][0]
+    volume.update(measured_peak_bytes=0, measured_peak_inodes=0, hard_free_bytes=700, hard_free_inodes=250)
+    policy["measurement_evidence"]["volume_peaks"][0].update(measured_peak_bytes=0, measured_peak_inodes=0)
+    schema = json.loads(Path(__file__).with_name("storage-policy-v3.schema.json").read_text(encoding="utf-8"))
+    assert jsonschema.Draft202012Validator(schema).is_valid(policy)
+    assert validate_runtime_policy(policy, now=NOW) == policy
+
+    volume["hard_free_bytes"] = 600
+    with pytest.raises(ValueError, match="SHORT_CONTROL_RESERVE_INVALID"):
+        validate_runtime_policy(policy, now=NOW)
+
+    for field in ("window_exception", "window_journal_sha256"):
+        del policy["approval"][field]
+    assert not jsonschema.Draft202012Validator(schema).is_valid(policy)
+    with pytest.raises(ValueError, match="RESERVE_UNMEASURED"):
+        validate_runtime_policy(policy, now=NOW)
+
+
+@pytest.mark.parametrize(("section", "field", "value", "code"), [
+    (None, "instance_id", "news-other", "WINDOW_EXCEPTION_INVALID"),
+    (None, "allowed_operations", ["new_collection", "new_preparation", "new_generation"], "WINDOW_EXCEPTION_INVALID"),
+    (None, "valid_until", "2026-11-29T12:00:01Z", "WINDOW_EXCEPTION_INVALID"),
+    ("approval", "window_journal_sha256", "4" * 64, "WINDOW_EXCEPTION_INVALID"),
+    ("approval", "bootstrap", "vm113-news-ru-measure-on-start-v1", "BOOTSTRAP_INVALID"),
+    ("measurement_evidence", "sample_count", 2, "WINDOW_INVALID"),
+    ("measurement_evidence", "window_started_at", "2026-11-28T11:58:01Z", "WINDOW_INVALID"),
+    ("measurement_evidence", "throughput_per_hour", 0, "WINDOW_INVALID"),
+    ("measurement_evidence", "volume_peaks", None, "PEAK_EVIDENCE_INVALID"),
+])
+def test_vm113_short_control_rejects_different_scope_or_missing_measurements(section, field, value, code):
+    policy = short_control_policy()
+    target = policy[section] if section else policy
+    target[field] = value
+    with pytest.raises(ValueError, match=code):
+        validate_runtime_policy(policy, now=NOW)
+
+
+def test_v3_other_profiles_require_bounded_validity():
+    policy = runtime_policy()
+    policy.update({
+        "schema": "storage-policy-v3", "instance_id": "finance-a", "profile": "finance",
+        "continuity_mode": "bounded", "allowed_operations": ["new_collection"],
+        "valid_from": "2026-11-28T11:00:00Z", "valid_until": "2026-11-29T11:00:00Z",
+    })
+    policy.pop("signature")
+    policy = signed(policy, key_id=POLICY_KEY_ID, private_key=POLICY_PRIVATE_KEY)
+    assert validate_runtime_policy(policy, now=NOW) == policy
+    policy.pop("valid_until")
+    policy = signed(policy, key_id=POLICY_KEY_ID, private_key=POLICY_PRIVATE_KEY)
+    with pytest.raises(ValueError, match="STORAGE_RUNTIME_POLICY_SHAPE_INVALID"):
+        validate_runtime_policy(policy, now=NOW)
 
 
 def test_synthetic_fixture_runtime_contract_evaluates_and_binds_identity():

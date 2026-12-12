@@ -9,6 +9,9 @@ from news_filter import evaluate_news_candidate
 
 
 PROFILE = json.loads((Path(__file__).parent / "examples" / "news.json").read_text(encoding="utf-8"))
+NEWS_RU_PROFILE = json.loads(
+    (Path(__file__).parent / "examples" / "news-ru-no-translation.json").read_text(encoding="utf-8")
+)
 
 
 def candidate(**updates):
@@ -50,14 +53,19 @@ def test_news_candidate_matches_topic_and_is_fresh_with_explainable_evidence():
     }
 
 
-def test_ru_language_rejection_is_retained_as_an_explainable_gate_reason():
+@pytest.mark.parametrize("reason", [
+    "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN",
+    "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN",
+    "NEWS_RU_TITLE_NOT_RUSSIAN",
+])
+def test_ru_language_rejection_is_retained_as_an_explainable_gate_reason(reason):
     result = evaluate_news_candidate(
         profile_copy(), candidate(language="unknown",
-                                 language_gate_reason="NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"), now=1000,
+                                 language_gate_reason=reason), now=1000,
     )
     assert result["accepted"] is False
     assert "LANGUAGE_NOT_ALLOWED_OR_UNKNOWN" in result["reason_codes"]
-    assert "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN" in result["reason_codes"]
+    assert reason in result["reason_codes"]
 
 
 def test_ru_unconfirmed_cyrillic_rejection_is_retained():
@@ -118,6 +126,90 @@ def test_all_topic_mode_requires_every_include_phrase():
     result = evaluate_news_candidate(profile, candidate(), now=1000)
     assert result["reason_codes"] == ["INCLUDE_TOPICS_NOT_MATCHED"]
     assert result["matched_include_terms"] == ["космос"]
+
+
+def test_any_token_topic_mode_accepts_one_whole_word_but_preserves_other_gates():
+    profile = profile_copy()
+    profile["topics"]["languages"] = ["ru"]
+    profile["pipeline"]["translation"] = "none"
+    profile["topics"]["include"] = ["санкт петербург"]
+    profile["profile_options"]["topic_match_mode"] = "any_token"
+    item = candidate(title="Петербург", text="В городе опубликовано новое сообщение.")
+    assert evaluate_news_candidate(profile, item, now=1000)["accepted"] is True
+
+    profile["sources"][0]["rights"]["status"] = "unknown"
+    rejected = evaluate_news_candidate(profile, item, now=1000)
+    assert rejected["accepted"] is False
+    assert "SOURCE_RIGHTS_NOT_VERIFIED" in rejected["reason_codes"]
+
+    profile["sources"][0]["rights"]["status"] = "verified"
+    profile["profile_options"].pop("topic_match_mode")
+    rejected = evaluate_news_candidate(profile, item, now=1000)
+    assert rejected["accepted"] is False
+    assert "INCLUDE_TOPICS_NOT_MATCHED" in rejected["reason_codes"]
+
+
+@pytest.mark.parametrize("title,matched", [
+    ("Новости в Санкт-Петербурге", "петербурге"),
+    ("Петербуржцы увидят изменения", "петербуржцы"),
+    ("В Ленобласти открыли участок", "ленобласти"),
+    ("Ленинградской области выделили средства", "ленинградской"),
+])
+def test_news_ru_example_accepts_explicit_geographic_word_forms(title, matched):
+    profile = profile_copy()
+    profile["topics"]["languages"] = ["ru"]
+    profile["pipeline"]["translation"] = "none"
+    profile["topics"]["include"] = NEWS_RU_PROFILE["topics"]["include"]
+    profile["profile_options"]["topic_match_mode"] = "any_token"
+
+    result = evaluate_news_candidate(
+        profile, candidate(title=title, text="Опубликовано официальное сообщение."), now=1000,
+    )
+
+    assert result["accepted"] is True
+    assert matched in result["matched_include_terms"]
+
+
+def test_news_ru_example_still_rejects_unrelated_geography():
+    profile = profile_copy()
+    profile["topics"]["languages"] = ["ru"]
+    profile["pipeline"]["translation"] = "none"
+    profile["topics"]["include"] = NEWS_RU_PROFILE["topics"]["include"]
+    profile["profile_options"]["topic_match_mode"] = "any_token"
+
+    result = evaluate_news_candidate(
+        profile, candidate(title="Новости из Пскова", text="Открыли новый объект."), now=1000,
+    )
+
+    assert result["accepted"] is False
+    assert "INCLUDE_TOPICS_NOT_MATCHED" in result["reason_codes"]
+
+
+def test_news_ru_example_accepts_items_up_to_twelve_hours_but_rejects_older_items():
+    profile = json.loads(json.dumps(NEWS_RU_PROFILE, ensure_ascii=False))
+    profile["sources"] = [{
+        "source_id": "source-a",
+        "enabled": False,
+        "rights": {"status": "verified", "basis": "test fixture",
+                   "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},
+    }]
+    now = 100_000
+    fresh = evaluate_news_candidate(
+        profile,
+        candidate(title="Новости в Петербурге", published_at=now - 43_200),
+        now=now,
+    )
+    stale = evaluate_news_candidate(
+        profile,
+        candidate(title="Новости в Петербурге", published_at=now - 43_201),
+        now=now,
+    )
+
+    assert profile["freshness"]["max_publish_age_seconds"] == 43_200
+    assert fresh["accepted"] is True
+    assert fresh["age_seconds"] == 43_200
+    assert stale["accepted"] is False
+    assert "CANDIDATE_STALE" in stale["reason_codes"]
 
 
 def test_rejects_wrong_profile_or_invalid_match_mode():

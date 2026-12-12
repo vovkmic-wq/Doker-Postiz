@@ -20,14 +20,22 @@ if [[ "$profile" = recipes && -n ${E56_EXPECTED_SCHEDULE_FILE:-} ]]; then
     expected=(-v "$expected_file:/opt/e56/data/native-schedule-expected.json:ro")
     args+=(--expected-schedule /opt/e56/data/native-schedule-expected.json)
 fi
+if [[ "$profile" = finance && -n ${E56_EXPECTED_FINANCE_FILE:-} ]]; then
+    expected_file=$(realpath -e "$E56_EXPECTED_FINANCE_FILE")
+    [[ -f "$expected_file" ]]
+    expected=(-v "$expected_file:/opt/e56/data/native-finance-expected.json:ro")
+    args+=(--expected-finance /opt/e56/data/native-finance-expected.json)
+fi
 if [[ -n ${E56_LOOPBACK_CERTIFICATE:-} ]]; then
-    [[ "$profile" = recipes && "$project" = e56-ui-recipes-current ]]
+    [[ ( "$profile" = recipes && "$project" = e56-ui-recipes-current ) ||
+        ( "$profile" = finance && "$project" = e56-ui-finance-cbr && -n ${E56_EXPECTED_FINANCE_FILE:-} ) ]]
     certificate=$(realpath -e "$E56_LOOPBACK_CERTIFICATE")
     [[ -f "$certificate" ]]
     tls=(-v "$certificate:/opt/e56/data/fixture.crt:ro" -e NODE_EXTRA_CA_CERTS=/opt/e56/data/fixture.crt)
     args+=(--loopback-certificate /opt/e56/data/fixture.crt)
 else
-    [[ "$project" = "e56-ui-$profile" ]]
+    [[ "$project" = "e56-ui-$profile" ||
+        ( "$profile" = finance && "$project" = e56-ui-finance-cbr && -n ${E56_EXPECTED_FINANCE_FILE:-} ) ]]
 fi
 test "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' "$ui")" = postiz
 login=$(realpath -e "${E56_SYNTHETIC_LOGIN_FILE:?Set the ignored synthetic owner login file}")

@@ -921,6 +921,77 @@ def test_send_can_only_begin_after_durable_sending_journal(illustrated, image_pa
     assert image_page.get_by_role("listitem").count() == 0
 
 
+@pytest.mark.parametrize("cutoff", ["suspended", "stopped", "open"])
+def test_guarded_max_click_keeps_admission_held_through_click(
+        illustrated, image_page, monkeypatch, cutoff):
+    from max_postiz_agent import news_max_stop, news_send_admission
+
+    @contextmanager
+    def opened(*_args):
+        yield image_page
+
+    active = False
+    checks = []
+
+    @contextmanager
+    def signed_admission():
+        nonlocal active
+        if cutoff == "suspended":
+            raise AgentError("STORAGE_ADMISSION_PUBLICATION_UNAVAILABLE")
+        active = True
+        try:
+            yield {"allowed": True}
+        finally:
+            active = False
+
+    def running():
+        assert active
+        checks.append("stop")
+        if cutoff == "stopped" and len(checks) == 2:
+            raise AgentError("NEWS_DISPATCH_STOP_REQUESTED")
+
+    def recheck(*_args, **_kwargs):
+        assert active
+
+    original_reload = image_page.reload
+
+    def reload(*args, **kwargs):
+        assert not active
+        return original_reload(*args, **kwargs)
+
+    role = image_page.get_by_role
+
+    def get_by_role(role_name, **kwargs):
+        locator = role(role_name, **kwargs)
+        if kwargs.get("name") == "Отправить сообщение":
+            original_click = locator.click
+
+            def click(*args, **kwargs):
+                assert active
+                checks.append("click")
+                return original_click(*args, **kwargs)
+
+            monkeypatch.setattr(locator, "click", click)
+        return locator
+
+    monkeypatch.setattr(browser_worker, "session", opened)
+    monkeypatch.setattr(browser_worker, "authorize", recheck)
+    monkeypatch.setattr(news_send_admission, "locked_new_send_admission", signed_admission)
+    monkeypatch.setattr(news_max_stop, "require_max_dispatch_running", running)
+    monkeypatch.setattr(image_page, "get_by_role", get_by_role)
+    monkeypatch.setattr(image_page, "reload", reload)
+    result = browser_worker.publish(
+        illustrated.settings, illustrated.payload,
+        guarded_click=lambda: browser_worker._guard_news_send_click(
+            illustrated.settings, illustrated.payload, object(),
+        ),
+    )
+    assert not active
+    assert result["state"] == {"suspended": "preclick_failed", "stopped": "unknown", "open": "confirmed"}[cutoff]
+    assert checks == {"suspended": [], "stopped": ["stop", "stop"], "open": ["stop", "stop", "click"]}[cutoff]
+    assert ("send" in image_page.evaluate("events")) == (cutoff == "open")
+
+
 @pytest.mark.parametrize("change", ["pause", "body", "format"])
 def test_final_authorization_follows_all_waits_and_changed_authority_or_dom_stops_send(
         illustrated, image_page, monkeypatch, change):

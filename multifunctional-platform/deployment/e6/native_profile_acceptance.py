@@ -117,10 +117,85 @@ def verify_expected_schedule(expected, slots, reserves):
         raise ValueError("NATIVE_SCHEDULE_EXPECTATION_MISMATCH")
 
 
-def check(profile, instance, withdrawn=False, *, loopback_certificate=None, expected_schedule=None):
+def _is_sha256(value):
+    return (isinstance(value, str) and len(value) == 64
+            and all(char in "0123456789abcdef" for char in value))
+
+
+def load_expected_finance(path, instance, withdrawn):
+    """Load exact historical facts and event projections for this fixture phase."""
+    file_path = Path(path)
+    if not stat.S_ISREG(file_path.lstat().st_mode):
+        raise ValueError("NATIVE_FINANCE_EXPECTATION_INVALID")
+    with file_path.open("rb") as stream:
+        raw = stream.read(65_537)
+    if len(raw) > 65_536:
+        raise ValueError("NATIVE_FINANCE_EXPECTATION_INVALID")
+
+    def unique_object(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("NATIVE_FINANCE_EXPECTATION_INVALID")
+        return result
+
+    try:
+        value = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("NATIVE_FINANCE_EXPECTATION_INVALID") from exc
+    fields = {"schema", "instance_id", "events", "facts_state", "facts"}
+    if (not isinstance(value, dict) or set(value) != fields
+            or value["schema"] != "E6NativeFinanceExpectation/v1"
+            or value["instance_id"] != instance):
+        raise ValueError("NATIVE_FINANCE_EXPECTATION_INVALID")
+    events = value["events"]
+    event_fields = {"event_id", "title", "url", "source_id", "event_at"}
+    if (not isinstance(events, list)
+            or any(not isinstance(event, dict) or set(event) != event_fields
+                   or any(not isinstance(field, str) or not field for field in event.values())
+                   for event in events)
+            or len({event["event_id"] for event in events}) != len(events)):
+        raise ValueError("NATIVE_FINANCE_EXPECTATION_INVALID")
+    facts = value["facts"]
+    if withdrawn:
+        if value["facts_state"] != "rights_review" or facts is not None:
+            raise ValueError("NATIVE_FINANCE_EXPECTATION_INVALID")
+    elif (value["facts_state"] != "historical_review" or not isinstance(facts, dict)
+            or set(facts) - {"evidence_sha256"} != {"body", "fact_count", "conflict_count"}
+            or not isinstance(facts["body"], str) or not facts["body"]
+            or ("evidence_sha256" in facts and not _is_sha256(facts["evidence_sha256"]))
+            or type(facts["fact_count"]) is not int or facts["fact_count"] < 1
+            or type(facts["conflict_count"]) is not int or facts["conflict_count"] < 0):
+        raise ValueError("NATIVE_FINANCE_EXPECTATION_INVALID")
+    return value
+
+
+def verify_expected_finance(expected, data):
+    """Check all event identities and the persisted historical preview projection."""
+    actual_events = data["events"]
+    actual_facts = data["facts"]
+    expected_facts = expected["facts"]
+    if expected_facts is not None:
+        if not isinstance(actual_facts, dict) or not _is_sha256(actual_facts.get("evidence_sha256")):
+            raise ValueError("NATIVE_FINANCE_EXPECTATION_MISMATCH")
+        if "evidence_sha256" not in expected_facts:
+            actual_facts = {key: value for key, value in actual_facts.items() if key != "evidence_sha256"}
+    if (len(actual_events) != len(expected["events"])
+            or {event["event_id"]: event for event in actual_events}
+            != {event["event_id"]: event for event in expected["events"]}
+            or data["facts_state"] != expected["facts_state"]
+            or actual_facts != expected_facts):
+        raise ValueError("NATIVE_FINANCE_EXPECTATION_MISMATCH")
+
+
+def check(profile, instance, withdrawn=False, *, loopback_certificate=None, expected_schedule=None,
+          expected_finance=None):
     if instance != "e56-" + profile or profile not in {"recipes", "finance"}:
         raise ValueError("DEDICATED_E56_INSTANCE_REQUIRED")
     expected = load_expected_schedule(expected_schedule, instance) if profile == "recipes" else None
+    if expected_finance is not None:
+        if profile != "finance":
+            raise ValueError("NATIVE_FINANCE_EXPECTATION_INVALID")
+        expected = load_expected_finance(expected_finance, instance, withdrawn)
     credentials = _read_login()
     origin = BASE_URL
     chrome_args = ["--no-sandbox"]
@@ -235,20 +310,29 @@ def check(profile, instance, withdrawn=False, *, loopback_certificate=None, expe
                     and data["instance_id"] == instance
                     and data["publishable"] is False
                 )
-                assert (
-                    len(data["events"]) == (0 if withdrawn else 1)
-                    and data["facts"]["conflict_count"] == 1
-                )
-                assert (
-                    data["facts"]["fact_count"] == 2 and data["facts_state"] == "historical_review"
-                )
+                if expected is None:
+                    assert (
+                        len(data["events"]) == (0 if withdrawn else 1)
+                        and data["facts"]["conflict_count"] == 1
+                    )
+                    assert (
+                        data["facts"]["fact_count"] == 2 and data["facts_state"] == "historical_review"
+                    )
+                else:
+                    verify_expected_finance(expected, data)
                 region.get_by_role("button", name="Показать сводку").click()
-                region.locator("pre").wait_for()
-                assert region.locator("pre").inner_text() == data["facts"]["body"]
+                if data["facts"] is None:
+                    region.get_by_text("Проверьте права на источники показателей.", exact=True).wait_for()
+                    assert region.locator("pre").count() == 0
+                else:
+                    region.locator("pre").wait_for()
+                    assert region.locator("pre").inner_text() == data["facts"]["body"]
                 for event in data["events"]:
                     assert (
-                        region.get_by_role("link", name=event["title"]).get_attribute("href")
-                        == event["url"]
+                        event["url"] in [
+                            link.get_attribute("href")
+                            for link in region.get_by_role("link", name=event["title"], exact=True).all()
+                        ]
                     )
                 assert region.get_by_role("link").count() == len(data["events"])
             foreign = "e56-" + ("finance" if profile == "recipes" else "recipes")
@@ -274,7 +358,9 @@ if __name__ == "__main__":
     parser.add_argument("--withdrawn", action="store_true")
     parser.add_argument("--loopback-certificate", type=Path)
     parser.add_argument("--expected-schedule", type=Path)
+    parser.add_argument("--expected-finance", type=Path)
     args = parser.parse_args()
     print(json.dumps(check(args.profile, "e56-" + args.profile, args.withdrawn,
                            loopback_certificate=args.loopback_certificate,
-                           expected_schedule=args.expected_schedule)))
+                           expected_schedule=args.expected_schedule,
+                           expected_finance=args.expected_finance)))

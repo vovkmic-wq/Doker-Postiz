@@ -9,11 +9,26 @@ import tomllib
 from max_postiz_agent.config import Settings, read_topic
 from soak_feed import PROFILES, RU_NEWS_TOPIC, SOURCES, SOURCE_ORIGIN, TERMS_SHA256, TOPIC_KEYWORDS
 
-TITLES = {"news": "Новости", "finance": "Финансы", "recipes": "Рецепты", "trend-media": "Медиатренды"}
+TITLES = {"news": "Новости Санкт-Петербурга", "finance": "Финансы", "recipes": "Рецепты", "trend-media": "Медиатренды"}
 
 
 def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _pin_fixture_article_url_policy_schema(root):
+    schema_path = root / "schemas/sources.schema.json"
+    schema = json.loads(schema_path.read_bytes())
+    schema["$defs"]["source"]["properties"]["article_url_policy"] = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["origin", "path_prefixes"],
+        "properties": {
+            "origin": {"const": SOURCE_ORIGIN},
+            "path_prefixes": {"const": ["/materials/"]},
+        },
+    }
+    write_json(schema_path, schema)
 
 
 def _validated_news_topics(value):
@@ -65,6 +80,7 @@ def create_tree(source, destination, profile, app_path, *, pinned_news_models=Fa
     destination.mkdir(mode=0o700, parents=False, exist_ok=False)
     for folder in ("schemas","prompts","migrations"):
         shutil.copytree(source/folder, destination/folder, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    _pin_fixture_article_url_policy_schema(destination)
     if pinned_news_russian:
         prompt = destination / "prompts/EDITOR_AGENT_PROMPT.md"
         evidence_rules = Path(__file__).resolve().parents[2] / "prompts/NEWS_MODEL_EVIDENCE.md"
@@ -110,6 +126,7 @@ def create_tree(source, destination, profile, app_path, *, pinned_news_models=Fa
         endpoint = f"{SOURCE_ORIGIN}/{profile}/replay/{n:02}"
         row = {**prototype, "id":f"feed-{n:02}", "enabled": True, "channel_ids":["main"],
                "name":f"E8 {profile} {n:02}", "endpoint":endpoint, "language_hint":language,
+               "article_url_policy":{"origin":SOURCE_ORIGIN,"path_prefixes":["/materials/"]},
                "trust":"primary", "interval_seconds":60, "max_items_per_run":10,
                "rights":{**prototype["rights"], "verified":True, "basis":"permission",
                          "evidence_ref":"sha256:"+TERMS_SHA256, "allow_storage":True,

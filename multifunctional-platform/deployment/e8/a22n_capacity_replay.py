@@ -20,11 +20,17 @@ from a22n_capacity_challenge import (
     _validate_schema,
     verify_capacity_challenge_receipt,
 )
-from a22n_create_authorization import canonical_bytes
+from a22n_capacity_receipt_v3 import (
+    RECEIPT_SCHEMA_V3,
+    verify_capacity_challenge_receipt_v3,
+)
+from a22n_create_authorization import canonical_bytes, parse_authorization_json
 
 
 REPLAY_SCHEMA_VERSION = 1
 REPLAY_APPLICATION_ID = 0x41324352  # A2CR
+MAX_REPLAY_RECEIPTS = 100_000
+MAX_REPLAY_SCOPES = 256
 REPLAY_PRIVATE_DIRECTORY = Path("/srv/max-postiz-e1/a22n-capacity-replay-v1")
 REPLAY_DATABASE_PATH = REPLAY_PRIVATE_DIRECTORY / "replay.sqlite3"
 REPLAY_COLUMNS = (
@@ -105,19 +111,27 @@ def _validate_database(connection: sqlite3.Connection) -> None:
         )}
         if indexes != REPLAY_INDEX_NAMES or sequence_indexes != REPLAY_SEQUENCE_INDEX_NAMES:
             _fail("A22N_CAPACITY_REPLAY_CORRUPT")
-        history = connection.execute(
-            "SELECT observer_id,key_id,sequence,request_id FROM consumed_capacity_receipts "
-            "ORDER BY observer_id,key_id,sequence",
+        receipt_count = connection.execute(
+            "SELECT count(*) FROM consumed_capacity_receipts",
+        ).fetchone()[0]
+        scope_count = connection.execute(
+            "SELECT count(*) FROM observer_key_sequences",
+        ).fetchone()[0]
+        if receipt_count > MAX_REPLAY_RECEIPTS or scope_count > MAX_REPLAY_SCOPES:
+            _fail("A22N_CAPACITY_REPLAY_LEDGER_CAPACITY")
+        latest = connection.execute(
+            "SELECT receipt.observer_id,receipt.key_id,receipt.sequence,receipt.request_id "
+            "FROM consumed_capacity_receipts AS receipt "
+            "JOIN (SELECT observer_id,key_id,MAX(sequence) AS sequence "
+            "FROM consumed_capacity_receipts GROUP BY observer_id,key_id) AS latest "
+            "ON receipt.observer_id=latest.observer_id AND receipt.key_id=latest.key_id "
+            "AND receipt.sequence=latest.sequence "
+            "ORDER BY receipt.observer_id,receipt.key_id",
         ).fetchall()
-        latest = {}
-        for observer_id, key_id, sequence, request_id in history:
-            latest[(observer_id, key_id)] = (sequence, request_id)
-        stored_latest = {
-            (observer_id, key_id): (sequence, request_id)
-            for observer_id, key_id, sequence, request_id in connection.execute(
-                "SELECT observer_id,key_id,last_sequence,request_id FROM observer_key_sequences",
-            )
-        }
+        stored_latest = connection.execute(
+            "SELECT observer_id,key_id,last_sequence,request_id "
+            "FROM observer_key_sequences ORDER BY observer_id,key_id",
+        ).fetchall()
         if latest != stored_latest:
             _fail("A22N_CAPACITY_REPLAY_CORRUPT")
     except CapacityReplayUnavailable:
@@ -192,19 +206,30 @@ def _require_path_identity(path: Path, expected: tuple[int, int, int, int]) -> N
         raise CapacityReplayUnavailable("A22N_CAPACITY_REPLAY_PATH_REPLACED") from exc
 
 
-def _replay_snapshots(connection: sqlite3.Connection, observer_id: str, key_id: str
+def _replay_snapshots(connection: sqlite3.Connection, observer_id: str, key_id: str,
+                      nonce: str, envelope_sha256: str
                       ) -> tuple[int, frozenset[str], frozenset[str]]:
+    """Return sequence and membership snapshots for this one candidate only.
+
+    The verifier checks only the supplied challenge nonce and canonical receipt
+    digest. Query their existing UNIQUE indexes directly instead of loading the
+    full replay ledger into Python sets on every consume.
+    """
     row = connection.execute(
         "SELECT last_sequence FROM observer_key_sequences WHERE observer_id=? AND key_id=?",
         (observer_id, key_id),
     ).fetchone()
     sequence = row[0] if row else 0
-    nonces = frozenset(row[0] for row in connection.execute(
-        "SELECT nonce FROM consumed_capacity_receipts",
-    ))
-    envelope_hashes = frozenset(row[0] for row in connection.execute(
-        "SELECT canonical_envelope_sha256 FROM consumed_capacity_receipts",
-    ))
+    nonce_used = connection.execute(
+        "SELECT 1 FROM consumed_capacity_receipts WHERE nonce=?",
+        (nonce,),
+    ).fetchone() is not None
+    envelope_hash_used = connection.execute(
+        "SELECT 1 FROM consumed_capacity_receipts WHERE canonical_envelope_sha256=?",
+        (envelope_sha256,),
+    ).fetchone() is not None
+    nonces = frozenset({nonce}) if nonce_used else frozenset()
+    envelope_hashes = frozenset({envelope_sha256}) if envelope_hash_used else frozenset()
     return sequence, nonces, envelope_hashes
 
 
@@ -257,25 +282,42 @@ def _consume(raw_challenge: bytes, raw_receipt: bytes, *, replay_path: Path,
     try:
         _validate_database(connection)
         connection.execute("BEGIN IMMEDIATE")
-        envelope = _validate_schema(raw_receipt, "a22n-capacity-receipt-v2.schema.json")
+        try:
+            parsed_envelope = parse_authorization_json(raw_receipt, max_bytes=256 * 1024)
+        except ValueError as exc:
+            raise CapacityReplayUnavailable("A22N_CAPACITY_REPLAY_RECEIPT_INVALID") from exc
+        parsed_payload = parsed_envelope.get("payload") if isinstance(parsed_envelope, dict) else None
+        receipt_schema = parsed_payload.get("schema") if isinstance(parsed_payload, dict) else None
+        if receipt_schema == RECEIPT_SCHEMA_V3:
+            envelope = _validate_schema(raw_receipt, "a22n-capacity-receipt-v3.schema.json")
+            verifier = verify_capacity_challenge_receipt_v3
+        elif receipt_schema == "a22n-capacity-receipt-v2":
+            envelope = _validate_schema(raw_receipt, "a22n-capacity-receipt-v2.schema.json")
+            verifier = verify_capacity_challenge_receipt
+        else:
+            _fail("A22N_CAPACITY_REPLAY_RECEIPT_INVALID")
         payload = envelope["payload"]
         observer_id = verifier_args.get("expected_observer_id")
         key_id = verifier_args.get("expected_observer_key_id")
         if payload.get("observer_id") != observer_id or envelope["signature"].get("key_id") != key_id:
             _fail("A22N_CAPACITY_REPLAY_SCOPE_MISMATCH")
+        candidate_challenge = _validate_schema(
+            raw_challenge, "a22n-capacity-challenge-v1.schema.json", max_bytes=16 * 1024,
+        )
+        candidate_nonce = candidate_challenge["nonce"]
+        canonical_envelope_digest = hashlib.sha256(canonical_bytes(envelope)).hexdigest()
         last_sequence, used_nonces, used_envelope_hashes = _replay_snapshots(
-            connection, observer_id, key_id,
+            connection, observer_id, key_id, candidate_nonce, canonical_envelope_digest,
         )
         trusted_verifier_args = {key: value for key, value in verifier_args.items()
                                  if key not in {"last_sequence", "used_nonces", "used_receipt_sha256"}}
-        result = verify_capacity_challenge_receipt(
+        result = verifier(
             raw_challenge, raw_receipt, **trusted_verifier_args,
             last_sequence=last_sequence, used_nonces=used_nonces,
             used_receipt_sha256=used_envelope_hashes,
         )
         nonce = payload["nonce"]
         semantic_digest = hashlib.sha256(canonical_bytes(payload)).hexdigest()
-        canonical_envelope_digest = hashlib.sha256(canonical_bytes(envelope)).hexdigest()
         raw_envelope_digest = hashlib.sha256(raw_receipt).hexdigest()
         request_id = payload["request_id"]
         sequence = payload["sequence"]
@@ -286,6 +328,15 @@ def _consume(raw_challenge: bytes, raw_receipt: bytes, *, replay_path: Path,
         current_sequence = current[0] if current else 0
         if sequence <= current_sequence:
             _fail("A22N_CAPACITY_REPLAY_SEQUENCE_CAS")
+        receipt_count = connection.execute(
+            "SELECT count(*) FROM consumed_capacity_receipts",
+        ).fetchone()[0]
+        scope_count = connection.execute(
+            "SELECT count(*) FROM observer_key_sequences",
+        ).fetchone()[0]
+        if (receipt_count >= MAX_REPLAY_RECEIPTS
+                or (current is None and scope_count >= MAX_REPLAY_SCOPES)):
+            _fail("A22N_CAPACITY_REPLAY_LEDGER_CAPACITY")
         consumed_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         connection.execute(
             "INSERT INTO consumed_capacity_receipts "
@@ -361,6 +412,31 @@ def consume_capacity_receipt(raw_challenge: bytes, raw_receipt: bytes, **verifie
         _fail("A22N_CAPACITY_REPLAY_PATH_INVALID")
     return _consume(raw_challenge, raw_receipt, replay_path=REPLAY_DATABASE_PATH,
                     verifier_args=verifier_args)
+
+
+def consume_vm113_capacity_receipt_v3(
+    raw_challenge: bytes, raw_receipt: bytes, **verifier_args: Any,
+) -> dict[str, Any]:
+    """VM113 create-path adapter that rejects historical receipts without network IDs.
+
+    The general ledger API retains v2 verification for historical evidence.
+    Any VM113 create coordinator must call this v3-only adapter and must still
+    bind its verifier arguments to a trusted owner authorization; this function
+    itself returns no authority to execute Docker.
+    """
+    if not isinstance(raw_receipt, bytes):
+        _fail("A22N_CAPACITY_REPLAY_BYTES_REQUIRED")
+    try:
+        envelope = parse_authorization_json(raw_receipt, max_bytes=256 * 1024)
+    except ValueError as exc:
+        raise CapacityReplayUnavailable("A22N_CAPACITY_REPLAY_RECEIPT_INVALID") from exc
+    if (
+        not isinstance(envelope, dict)
+        or not isinstance(envelope.get("payload"), dict)
+        or envelope["payload"].get("schema") != RECEIPT_SCHEMA_V3
+    ):
+        _fail("A22N_CAPACITY_REPLAY_VM113_V3_REQUIRED")
+    return consume_capacity_receipt(raw_challenge, raw_receipt, **verifier_args)
 
 
 def _initialize_test_ledger(path: Path) -> None:

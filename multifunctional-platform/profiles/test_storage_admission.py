@@ -1,6 +1,6 @@
 """Fail-closed D11 admission adapter contracts (no runtime services)."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import hashlib
 from threading import Event, Lock, Thread
@@ -138,10 +138,17 @@ def test_required_runtime_v2_requires_exact_deployment_policy_pin(tmp_path, monk
                                    env=env, now=NOW)
     assert allowed["allowed"] and allowed["state"] == "allowed"
     assert send["allowed"] and send["state"] == "allowed"
+
     assert send["operation"] == "new_send"
     assert allowed["policy_sha256"] == env["EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256"]
     assert allowed["snapshot_sha256"] == hashlib.sha256(
         (tmp_path / "snapshot.json").read_bytes()).hexdigest()
+    # A failed observer refresh can retain the exact ready bytes, but cannot
+    # lengthen the TTL for any of the NEWS mutation roles.
+    expired = NOW + timedelta(seconds=policy["metric_max_age_seconds"] + 1)
+    for operation in ("new_collection", "new_preparation", "new_send"):
+        stale = check_storage_admission(operation, instance_id="news-a", profile="news", env=env, now=expired)
+        assert stale["reason_code"] == "STORAGE_ADMISSION_SAMPLE_STALE" and not stale["allowed"]
     readiness.unlink()
     suspended = check_storage_admission("new_send", instance_id="news-a", profile="news", env=env, now=NOW)
     assert suspended["reason_code"] == "STORAGE_ADMISSION_PUBLICATION_UNAVAILABLE" and not suspended["allowed"]
@@ -159,6 +166,138 @@ def test_required_runtime_v2_requires_exact_deployment_policy_pin(tmp_path, monk
                                            env=env, now=NOW)
     assert inside_input["reason_code"] == "STORAGE_ADMISSION_SNAPSHOT_SIGNATURE_INVALID"
     assert not inside_input["allowed"]
+
+
+def test_required_runtime_v3_collection_continuity_keeps_signatures_pin_and_ready_hash(
+        tmp_path, monkeypatch):
+    _install_required_file_read_test_seam(monkeypatch)
+    from test_storage_governance_runtime import (
+        POLICY_KEY_ID, POLICY_PRIVATE_KEY, SNAPSHOT_KEY_ID, SNAPSHOT_PRIVATE_KEY,
+        collection_continuity_policy, public_key_pem, runtime_snapshot,
+    )
+
+    policy = collection_continuity_policy()
+    snapshot = runtime_snapshot()
+    snapshot["instance_id"] = snapshot["metrics"]["instance_id"] = policy["instance_id"]
+    from test_storage_governance_runtime import signed
+    snapshot = signed(snapshot, key_id=SNAPSHOT_KEY_ID, private_key=SNAPSHOT_PRIVATE_KEY)
+    policy_path = tmp_path / "policy.json"
+    snapshot_path = tmp_path / "snapshot.json"
+    policy_path.write_text(json.dumps(policy), encoding="utf-8")
+    snapshot_path.write_text(json.dumps(snapshot), encoding="utf-8")
+    trusted_dir = tmp_path.parent / (tmp_path.name + "-trusted")
+    trusted_dir.mkdir()
+    policy_key = trusted_dir / "policy-public.pem"
+    snapshot_key = trusted_dir / "snapshot-public.pem"
+    policy_key.write_bytes(public_key_pem(POLICY_PRIVATE_KEY))
+    snapshot_key.write_bytes(public_key_pem(SNAPSHOT_PRIVATE_KEY))
+    env = {"EDITORIAL_STORAGE_ADMISSION_MODE": "required",
+           "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": str(tmp_path),
+           "STORAGE_ADMISSION_DEVICE": "8:1", "STORAGE_ADMISSION_MOUNT_ROOT": "/",
+           "STORAGE_ADMISSION_DIRECTORY_INODE": "1",
+           "EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID": POLICY_KEY_ID,
+           "EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE": str(policy_key),
+           "EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID": SNAPSHOT_KEY_ID,
+           "EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE": str(snapshot_key),
+           "EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256": hashlib.sha256(policy_path.read_bytes()).hexdigest()}
+    readiness = tmp_path / SNAPSHOT_READY_FILE
+    readiness.write_text(json.dumps({
+        "schema": SNAPSHOT_READY_SCHEMA,
+        "snapshot_sha256": hashlib.sha256(snapshot_path.read_bytes()).hexdigest(),
+    }), encoding="utf-8")
+
+    allowed = check_storage_admission(
+        "new_collection", instance_id=policy["instance_id"], profile="news", env=env, now=NOW,
+    )
+    forbidden = check_storage_admission(
+        "new_send", instance_id=policy["instance_id"], profile="news", env=env, now=NOW,
+    )
+    assert allowed["allowed"] is True, allowed
+    assert forbidden["allowed"] is False
+
+    readiness.unlink()
+    missing_ready = check_storage_admission(
+        "new_collection", instance_id=policy["instance_id"], profile="news", env=env, now=NOW,
+    )
+    assert missing_ready["allowed"] is False
+    readiness.write_text(json.dumps({"schema": SNAPSHOT_READY_SCHEMA, "snapshot_sha256": "0" * 64}),
+                         encoding="utf-8")
+    bad_ready_hash = check_storage_admission(
+        "new_collection", instance_id=policy["instance_id"], profile="news", env=env, now=NOW,
+    )
+    assert bad_ready_hash["allowed"] is False
+
+    policy["allowed_operations"] = ["new_collection", "new_send"]
+    policy_path.write_text(json.dumps(policy), encoding="utf-8")
+    env["EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256"] = hashlib.sha256(policy_path.read_bytes()).hexdigest()
+    invalid_signature = check_storage_admission(
+        "new_collection", instance_id=policy["instance_id"], profile="news", env=env, now=NOW,
+    )
+    assert invalid_signature["allowed"] is False
+    assert invalid_signature["reason_code"] == "STORAGE_ADMISSION_POLICY_SIGNATURE_INVALID"
+
+    policy = collection_continuity_policy()
+    policy_path.write_text(json.dumps(policy), encoding="utf-8")
+    env["EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256"] = hashlib.sha256(policy_path.read_bytes()).hexdigest()
+    snapshot["metrics"]["volumes"][0]["free_bytes"] += 1
+    snapshot_path.write_text(json.dumps(snapshot), encoding="utf-8")
+    env["EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256"] = hashlib.sha256(policy_path.read_bytes()).hexdigest()
+    (tmp_path / SNAPSHOT_READY_FILE).write_text(json.dumps({
+        "schema": SNAPSHOT_READY_SCHEMA,
+        "snapshot_sha256": hashlib.sha256(snapshot_path.read_bytes()).hexdigest(),
+    }), encoding="utf-8")
+    invalid_snapshot_signature = check_storage_admission(
+        "new_collection", instance_id=policy["instance_id"], profile="news", env=env, now=NOW,
+    )
+    assert invalid_snapshot_signature["allowed"] is False
+    assert invalid_snapshot_signature["reason_code"] == "STORAGE_ADMISSION_SNAPSHOT_SIGNATURE_INVALID"
+
+
+@pytest.mark.parametrize(("error", "expected"), [
+    (ValueError("STORAGE_RUNTIME_POLICY_EXPIRED"), "STORAGE_ADMISSION_POLICY_EXPIRED"),
+    (ValueError("private diagnostic detail"), "STORAGE_ADMISSION_EVALUATION_INVALID"),
+])
+def test_required_runtime_policy_evaluation_reports_only_expiry_reason_code(
+        tmp_path, monkeypatch, error, expected):
+    _install_required_file_read_test_seam(monkeypatch)
+    from test_storage_governance_runtime import (
+        POLICY_KEY_ID, POLICY_PRIVATE_KEY, SNAPSHOT_KEY_ID, SNAPSHOT_PRIVATE_KEY,
+        public_key_pem, runtime_policy, runtime_snapshot,
+    )
+    import storage_governance_runtime
+
+    policy = runtime_policy()
+    snapshot = runtime_snapshot()
+    (tmp_path / "policy.json").write_text(json.dumps(policy), encoding="utf-8")
+    (tmp_path / "snapshot.json").write_text(json.dumps(snapshot), encoding="utf-8")
+    trusted_dir = tmp_path.parent / (tmp_path.name + "-trusted")
+    trusted_dir.mkdir()
+    (trusted_dir / "policy-public.pem").write_bytes(public_key_pem(POLICY_PRIVATE_KEY))
+    (trusted_dir / "snapshot-public.pem").write_bytes(public_key_pem(SNAPSHOT_PRIVATE_KEY))
+    env = {"EDITORIAL_STORAGE_ADMISSION_MODE": "required",
+           "EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": str(tmp_path),
+           "STORAGE_ADMISSION_DEVICE": "8:1", "STORAGE_ADMISSION_MOUNT_ROOT": "/",
+           "STORAGE_ADMISSION_DIRECTORY_INODE": "1",
+           "EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID": POLICY_KEY_ID,
+           "EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE": str(trusted_dir / "policy-public.pem"),
+           "EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID": SNAPSHOT_KEY_ID,
+           "EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE": str(trusted_dir / "snapshot-public.pem"),
+           "EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256": hashlib.sha256(
+               (tmp_path / "policy.json").read_bytes()).hexdigest()}
+    def raise_error(*_args, **_kwargs):
+        raise error
+
+    monkeypatch.setattr(storage_governance_runtime, "evaluate_runtime_storage", raise_error)
+
+    result = check_storage_admission(
+        "new_collection", instance_id="news-a", profile="news", env=env, now=NOW,
+    )
+
+    assert result["allowed"] is False
+    assert result["state"] == "blocked"
+    assert result["reason_code"] == expected
+    assert "private diagnostic detail" not in repr(result)
+    assert "STORAGE_RUNTIME_POLICY_EXPIRED" not in repr(result)
 
 
 def test_synthetic_test_requires_explicit_e8_marker_and_exact_scope(tmp_path, monkeypatch):

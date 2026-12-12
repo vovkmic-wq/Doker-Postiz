@@ -1,3 +1,77 @@
+## E8 Docker sampler absolute API deadline — 10 December 2026
+
+The 12-second monotonic deadline now reaches both daemon identity reads inside
+the held Docker socket context and every sampler Docker API request. A watchdog
+shuts down the HTTP connection at the absolute deadline, so periodic short
+reads cannot extend the operation indefinitely. A regression streams a
+response in small pieces and checks fail-closed completion near the deadline.
+The collector also passes remaining time to each `findmnt` subprocess.
+Synchronous capacity and filesystem syscalls are not preemptible, so the
+deadline does not guarantee a hard end-to-end process wall time; if those
+syscalls block, their result is rejected once they return past the deadline.
+Sampler tests: 34 passed; combined sampler and Docker FD probe tests: 69 passed,
+one platform-specific skip. No Linux runtime, VM113, Docker daemon, signer,
+or provenance integration was checked.
+
+## E8 sampler UTF-8 policy validation — 10 December 2026
+
+Filesystem path and mountpoint policy rejects Unicode surrogate code points
+before computing the UTF-8 byte budget. Invalid input receives the stable
+policy error before any observation callback. The machine addendum pins source,
+regression test and applicable runbooks.
+
+## E8 exact capacity replay status — 10 December 2026
+
+The owner-trust preflight now accepts only the exact v3 replay success status;
+an unexpected status containing the expected suffix is rejected before the
+result is returned. A synthetic regression asserts rejection and verifies the
+replay ledger remains empty. This narrows result validation only; the preflight
+still reports non-authorizing evidence and does not establish live provenance.
+File hashes are recorded in the machine `implementation_addenda`.
+
+## E8 VM113 sampler public API and resource bounds — 10 December 2026
+
+The public sample collector accepts only `network_names` and
+`expected_filesystems`, selecting concrete read-only sources internally.
+Synthetic callbacks remain behind the private test seam. Filesystem sampling
+runs while the Docker socket is held; network IDs and daemon identity are read
+again before releasing it, and runtime drift fails closed.
+
+Input is bounded to 4 networks, 4 filesystem rows, 4 paths per row, 8 total
+paths, and 8192 aggregate UTF-8 bytes for path and mountpoint strings. One
+12-second monotonic sample deadline, below the 20-second receipt-age cap, is
+propagated as remaining time to Docker HTTP reads and each `findmnt` subprocess.
+Targeted tests cover rejection before callbacks, shrinking child timeouts and
+expiry. This is a code-level bound, not measured Linux performance. These
+changes do not establish QGA caller/coordinator/signer/anti-rollback provenance
+or production authorization.
+
+## E8 persistent SQLite anchor candidate — 10 December 2026
+
+An isolated candidate backend requires its SQLite path to report a different
+filesystem device from the supplied local-database path (except explicit test
+mode). It stores head, pending reservation and append-only chain, with full integrity/chain validation,
+`BEGIN IMMEDIATE`, `synchronous=EXTRA`, and read-only status. Tests reopen a
+temporary database to model a process boundary. It is not installed or wired
+to the executor. Separate external filesystem placement, Linux ACLs, fsync
+semantics, and OMV restore behavior remain unaccepted.
+
+## E8 synthetic anchor hash-chain hardening — 10 December 2026
+
+Every receipt event is bound to sequence, stable request ID, payload digest,
+and prior chain head; the external synthetic anchor commits the resulting chain
+head. Reconciliation recomputes the complete local chain and rejects changed
+intermediate rows even when the final row is retained. Payload equality alone
+is not treated as a duplicate across different request IDs.
+
+## E8 synthetic monotonic anchor protocol — 10 December 2026
+
+New project-authored test helper models reservation, a locally durable receipt,
+and monotonic external head finalization. Its only anchor implementation is an
+in-memory fake used by focused tests. It has no production/executor wiring and
+does not establish an external service or production anti-rollback guarantee.
+See `deployment/e8/external_monotonic_anchor.py` and its synthetic tests.
+
 ## E8 NEWS RU intake source guards and profile adapter — 9 December 2026
 
 NEWS RU intake now applies exact HTTPS origin/path policy before material or model
@@ -623,6 +697,15 @@ adapter does not prove a live workflow/model, PostgreSQL job durability, source
 license, quality or publication; a model-hash attestation and real image/video
 runtime remain required for E7 acceptance. File hashes and test mapping are in
 [`reuse-manifest.json`](reuse-manifest.json).
+
+### E8 full canonical local verification — 9 December 2026
+
+After the capacity-handoff changes, the full `python scripts/check.py` passed:
+8,526 passed / 0 failed / 0 errors / 230 skipped; wheel 4/4 and all nine
+reported stages passed. Exact report: `data/check-runs/20261209T071312Z-1156b457/report.json`.
+PostgreSQL was not requested because `TEST_DATABASE_URL` was absent; Linux/POSIX
+and symlink-only paths were skipped on Windows. This is local verification only;
+the blockers above remain. No VM/Docker runtime was touched.
 
 ## E7. PostgreSQL media-generation journal — 27 ноября 2026
 
@@ -2440,6 +2523,20 @@ pin, ссылки на права или новой ревизии. При уд�
 родительскую ревизию незавершённой загрузки. Точные исходники и тесты
 закреплены в дополнении `E8-c05-reference-writer-barrier-01528-2026-12-01`.
 
+### E8 hardened-code full canonical Windows check — 9 December 2026
+
+The exact 0.15.28 checkout passed all nine stages of `python scripts/check.py`
+on Python 3.12.0: installed wheel 4/4, lint, configured format, both JavaScript
+interfaces, isolated browser, pytest, and diff check. Pytest collected 8,756
+cases: 8,526 passed, 0 failed, 0 errors, and 230 skipped. Report:
+`data/check-runs/20261209T052102Z-c013b494/report.json`.
+
+This Windows run skipped PostgreSQL tests because `TEST_DATABASE_URL` was not
+configured, Linux/POSIX tests because the host is Windows, and symlink tests
+because the Windows test token lacks that privilege. The run did not exercise
+Docker/VM runtime, RSS database read-back, live integrations, storage admission,
+or A22-N; no VM or live service was changed.
+
 ### E8 VM113 current runtime observation — 9 December 2026
 
 Read-only Proxmox/QGA evidence now records current guest memory and PSI,
@@ -2471,3 +2568,321 @@ revalidation. The `pin-approval` fingerprint hashes raw public-key bytes while
 preflight hashes the PEM encoding of that same key; this encoding difference
 does not establish an independent trust anchor. See the dated production
 runbook read-back for evidence scope and limits.
+
+### E8 separate NEWS/control-plane Compose pair — 9 December 2026
+
+Added the offline `news_compose_topology.py` validator and deterministic
+`news-control-plane-compose-manifest.json`. They reuse the current 0.15.28
+`instance_plan` renderers and bind exact service inventories, network membership,
+privacy and UTF-8 output hashes for two separate project documents. Control owns
+the single internal shared network; the NEWS base project references it by the
+same exact name as external and only `profile-api` joins it. The paired output
+does not include poll/prepare/model overlays or prove external owner identity or
+runtime state. No Docker resources are created; runtime and A22-N stay
+fail-closed. Current file hashes are in the dated implementation addendum of
+[`reuse-manifest.json`](reuse-manifest.json).
+
+### E8 topology validator hardening — 9 December 2026
+
+The follow-up review pinned exact service-field values, mount/volume/tmpfs,
+secret and network options, and requires exact platform/PostgreSQL image refs.
+Rendering executes in an isolated `python -I` subprocess from a private copy of
+the captured dependency closure and profile bytes. The parent checks imported
+paths, validates the returned service documents again, and recomputes artifact
+and canonical manifest hashes before returning. Negative tests cover host
+mounts/namespaces, environment/command drift, source-module shadowing, captured
+byte hash binding, and forged child receipts. This remains an offline validator;
+it creates no Docker resources and grants no runtime authorization. Hashes and
+the exact test report are recorded in the hardening addendum in
+[`reuse-manifest.json`](reuse-manifest.json).
+The `python -I` subprocess, reduced environment and copied tree are not an OS or
+network sandbox and retain the caller's privileges; use only with reviewed,
+hash-pinned source, never as a boundary for untrusted code.
+
+The follow-up bind-path regression changes every generated instance host bind to
+long syntax with `bind.create_host_path: false`, including the read-only config
+tree; the topology validator rejects autocreate-enabled and incomplete mounts.
+The A22 offline source and generated artifact pins were refreshed by rendering
+the captured source tree with the pinned Compose 5.5.1 binary and recording its
+normalized effective config hash. The current targeted E8 run passed **69/69**
+with no skips at 08:02:29–08:02:42 Europe/Moscow. Its receipt, JUnit and log are
+under `data/check-runs/e8-bind-mount-final2-20261209/`. Earlier summaries differ
+between 10.61 s and 10.85 s and no common receipt was located; the new run is the
+current verified result. Runtime mount identity and the final full check remain
+unverified.
+
+### E8 bind-path negative test coverage — 9 December 2026
+
+Added regression cases for each of the 11 generated host binds: PostgreSQL data,
+profile configuration, and state/media/logs/hourly-article mounts across the
+`editorial-db-init` and `profile-api` services. The tests reject
+`create_host_path: true`, a missing `bind` object, and a missing
+`create_host_path` value. Both configuration mounts also reject short syntax.
+The focused suite passed 102/102 with no skips at 08:16:21.334–08:16:35.594
+Europe/Moscow; exact receipt/JUnit/log are in
+`data/check-runs/e8-bind-mount-coverage-20261209/`. This remains offline
+contract-test evidence only; no Docker or VM runtime was started.
+
+### E8 VM113 atomic capacity handoff v2 — 9 December 2026
+
+The VM113 create authorization journal schema v2 stores authorization consumption,
+nonce-bound observer receipts, and observer sequence in one SQLite transaction.
+A fresh challenge is created after the one-shot intent and the observer receipt is
+verified against owner-pinned trust, plan/policy/runtime binding, guest boot,
+Docker daemon/data-root, mount identity and reserve floors immediately before
+commit. Capacity replay lookups use indexed membership; retained ledger size is
+bounded at 100,000 receipts and 256 observer/key scopes. The legacy production
+split-ledger consume API refuses, and the production observer exchange adapter
+is absent, so create fails closed before reserving intent.
+
+Focused challenge/replay/receipt, authorization and executor tests passed
+231 cases with 2 platform skips on Windows; Ruff and `git diff --check` passed.
+No VM or Docker action occurred. Anti-rollback/restore fencing, schema-v1 journal
+migration and Linux durability remain unresolved production blockers; the
+executable plan allowlist remains empty. The full canonical run predates this
+code change. Exact file hashes are in the next append-only entry of
+[`reuse-manifest.json`](reuse-manifest.json).
+
+### E8 offline consume journal v1→v2 migration — 9 December 2026
+
+Added the explicit, non-production `a22n_consume_journal_migrate.py` importer.
+It opens only the exact v1 schema read-only, checks the header/integrity/all rows,
+sidecars and poison marker, and copies history into a new schema-v2 SQLite file.
+It verifies every row and source/output SHA-256, then creates a no-replace machine
+receipt with count and `migration_only_not_antirollback_proof` status. If the DB
+was published but the receipt cannot be made durable, the importer leaves it in
+place, fails with an incomplete/unknown outcome, and forbids retrying the same
+path; manual hash/count reconciliation and a new unique destination are required.
+
+Synthetic importer tests: 11 passed. Ruff and `git diff --check` passed. Windows
+tests inject directory-fsync because this environment rejects opening directories
+for fsync; no Linux durability claim follows. Migration does not provide external
+anti-rollback/restore fencing. No executor/production startup integration, VM, or
+Docker action occurred. File hashes are in the next append-only JSON addendum.
+
+### E8 importer hash refresh — 9 December 2026
+
+The append-only refresh addendum records final hashes after subsequent documentation
+updates and the combined focused test result (242 passed, two platform skips).
+The earlier importer addendum remains unchanged as historical evidence.
+
+### E8 importer serialization and dirfd hardening — 9 December 2026
+
+A new machine addendum pins the source-lock implementation, pinned output-directory
+handling, synthetic writer-race regression, current documentation, and targeted
+243-pass/2-skip result. The prior hash addenda remain unchanged.
+
+### E8 mandatory dirfd fsync and source-inode binding — 9 December 2026
+
+The newest append-only implementation addendum pins the POSIX mandatory-fsync
+behavior and SQLite exact-inode open regression. Windows skips that require
+`/proc/self/fd`; Linux runtime acceptance remains open.
+
+### E8 callback boundary and poison-marker pin — 9 December 2026
+
+A new append-only addendum pins the callback-free public API, private synthetic
+fsync seam, and same-directory poison-marker descriptor checks. Windows skips the
+open-file replacement and `/proc/self/fd` tests; Linux acceptance remains open.
+
+### E8 final canonical check — 9 December 2026
+
+The current 0.15.28 checkout passed the canonical Windows check: 8,526 passed,
+230 skipped, no failures or errors. Targeted E8 handoff tests passed 246 with
+four platform skips. The run did not exercise PostgreSQL, Linux durability,
+Docker/VM runtime, or A22-N. The migration's estimated 1.8–2.2 GiB worst-case
+memory use at configured maximum caps is unmeasured and recorded in the E8 README.
+
+### E8 pure nonce-bound receipt signer — 9 December 2026
+
+Added `a22n_capacity_receipt_signer.py` as a pure Ed25519 receipt builder for a
+fresh VM113 challenge and a normalized observation. Bounded immutable snapshots
+and pre-sign envelope sizing protect against caller mutation and oversized input.
+The helper does not gather facts, load keys, persist replay state, contact an
+observer, or authorize Docker; production executor wiring remains disabled.
+Signer/challenge/replay tests passed 100 with one Windows-only skip, and the
+independent security and code reviews found no unresolved signer issue. Exact
+hashes and the local-only scope are recorded in the next JSON addendum.
+
+### E8 capacity replay contract repair — 9 December 2026
+
+This append-only record supersedes the temporary combined-journal candidate
+described in the preceding historical addendum. The current implementation
+keeps `a22n-capacity-replay-v1` separate from authorization consume schema v1.
+The VM113 authorization consumer and create entry point fail closed until a
+fresh capacity measurement is obtained immediately before create and competing
+writers are bounded or isolated. The offline authorization-journal copy helper
+is only an unaccepted candidate; it is not a schema migration or operational
+replacement. Exact file hashes and focused verification are pinned in the
+corresponding JSON addendum.
+
+### E8 nonce-bound capacity receipt v3 network identity — 9 December 2026
+
+Added a separate schema and pure signer/verifier for receipt v3. It signs exact
+Docker network IDs together with the daemon ID and requires an exact match to
+the independently supplied expected mapping. V2 files and APIs remain intact.
+The contract does not collect observations, establish trust, consume durable
+replay state, or authorize Docker. Focused combined v2/v3 tests passed 96 cases;
+hashes are recorded in the corresponding append-only JSON addendum.
+
+### E8 handoff contract correction — 9 December 2026
+
+The earlier “VM113 atomic capacity handoff v2” entry records a candidate design;
+it is not implemented or accepted. The current code retains two separate
+schema-v1 SQLite ledgers: authorization consume and capacity replay. Capacity
+receipt v3 replay is evidence-only and does not authorize creation. VM113 owner
+authorization v4 binds stable plan, policy, runtime and exact network IDs but
+not a future receipt hash. Its network map input is a caller claim and its
+helper returns a non-executable status. A v2 capacity receipt must not pass a
+future VM113 create gate. Anti-rollback, observer transport, final-measurement
+fencing and Docker execution remain unimplemented; create stays fail-closed.
+The earlier entry and machine hash addenda remain unchanged historical records.
+
+### E8 VM113 receipt downgrade guard — 9 December 2026
+
+The generic replay API remains v2/v3-compatible for evidence-only historical
+verification. New VM113 create integration must use the dedicated
+`consume_vm113_capacity_receipt_v3` adapter, which rejects v2 before database
+access. It remains non-authorizing and its caller-provided verifier arguments
+must be derived from validated owner-signed bindings before any create use.
+Anti-rollback, observer transport, exact final measurement and writer fencing
+remain open. Exact source/doc hashes and focused checks are in the next
+append-only JSON entry.
+
+### E8 replay bounds and expiry — 9 December 2026
+
+The v1 evidence replay ledger refuses new entries at 100,000 receipts or 256
+observer/key scopes. It never removes replay history automatically. Challenge
+and receipt expiry are exclusive. A warm-cache synthetic 100,000-row SQLite
+benchmark measured 1.215 s validation and 0.176 s snapshot creation. Python
+allocation was measured, but SQLite native memory, process RSS, Linux and
+production storage/concurrency were not. This does not solve the separate
+anti-rollback or restore problem.
+### E8 v2 exact expiry regression — 9 December 2026
+
+The v2 verifier checks the exclusive challenge interval before future-time
+classification; equality at expiry is explicitly tested. Focused challenge
+suite passed 52 tests. The appended JSON reuse entry contains exact file hashes.
+
+### E8 replay implementation performance boundary — 10 December 2026
+
+The 0.15.28 replay path now checks only the candidate challenge nonce and
+canonical receipt digest through their existing SQLite UNIQUE indexes. Its
+latest-sequence/request consistency check returns one latest row per observer/key
+from a SQL aggregate join rather than materializing the full receipt history in
+Python. Full `PRAGMA integrity_check` and row counts remain intentional for
+fail-closed integrity and hard-cap enforcement, so total validation/consumption
+work remains O(n) up to the configured cap. The earlier 100,000-row warm-cache
+measurements are historical synthetic results, not an A/B benchmark of the
+current code hash. No current-hash Linux RSS, production-I/O or concurrency
+benchmark was run. Preserve replay bounds and evidence; any further indexing
+change needs separate correctness and performance checks.
+
+### E8 reuse-hash coverage rule — 10 December 2026
+
+Implementation addenda hash source, test and applicable contract/documentation
+files. They do not hash either append-only `CHANGELOG.md`: adding the required
+verification record would invalidate a hash of the changelog itself. Historical
+addenda retain their original file sets; later verification records use a new
+addendum and regression-test that current snapshot instead.
+
+### E8 indexed replay candidate checks — 10 December 2026
+
+### E8 replay optimization canonical check — 10 December 2026
+
+After the indexed candidate lookup change, `python scripts/check.py` passed on Windows Python 3.12.0 with package 0.15.28: all nine stages passed and pytest reported 8,526 passed, 230 skipped, 0 failed/errors, plus one Starlette/httpx deprecation warning. Report: `data/check-runs/20261209T233431Z-38a704bd/report.json`. This local run did not request PostgreSQL and does not establish Linux, VM113, Docker runtime, external observer, or A22-N acceptance.
+
+The 0.15.28 replay verifier now queries the current challenge nonce and canonical envelope digest through existing SQLite UNIQUE indexes. Latest sequence/request-ID agreement is computed with a grouped SQL join and compared to the bounded per-scope sequence table; full receipt history is no longer materialized in Python. The 100,000-row cap, 256-scope cap, `PRAGMA integrity_check`, row counts, transaction, replay history and fail-closed statuses are unchanged. SQLite `EXPLAIN QUERY PLAN` showed indexed SEARCH for the three exact lookups on this host. Targeted replay suite: 29 passed / 1 Windows-only skip. Total work remains O(n) because full integrity and exact cap counts remain. No current-hash Linux RSS/storage/concurrency benchmark, anti-rollback/restore test, live observer transport or VM113 acceptance was performed.
+
+### VM113 read-only capacity snapshot — 10 December 2026
+
+The latest Proxmox UI/QGA view records 15 GiB configured guest RAM with 14.18 GiB
+reported used, root filesystem at 95.8%, the 50-GiB application mount at 84.9%,
+and the 150-GiB container mount at 74.7%. A second displayed guest IP and an
+older VM note conflict with the expected isolated-network identity. Docker
+objects, inode usage, guest PSI/swap/OOM and current active processes were not
+inventoried. No cleanup or VM change was performed. See the E8 runbook for byte
+counts and the explicit limits of this point-in-time read.
+
+### Persistent SQLite anchor review limits — 10 December 2026
+
+Independent review identified path-replacement/TOCTOU and cumulative O(n²)
+append-cost risks in the uninstalled SQLite candidate. A different filesystem
+device is not a separate trust domain, and path validation at construction does
+not protect subsequent pathname reopen. The candidate is not production-ready;
+Linux ACL/process-crash/power-loss and restore checks remain open. Details and
+the bounded test claims are recorded in the E8 runbook.
+
+### E8 independent security review — 10 December 2026
+
+The candidate SQLite anchor has no trust source outside its rollbackable files,
+so restoring matching old snapshots can evade its chain check. Constructor-time
+path checks do not prove later pathname-open identity or parent ACLs. The
+owner-trust preflight compares caller-supplied network IDs but does not itself
+prove fresh held-socket provenance. It remains evidence-only and non-authorizing;
+production acceptance requires an external high-water trust source and a live
+caller proven against stale, forged, cross-daemon and mutation-between-read cases.
+
+### E8 Docker timeout input ceiling — 10 December 2026
+
+The Docker HTTP helper rejects non-finite, overflow-sized, expired and more
+than 60-second timeout/deadline values before creating a socket or timer. The
+latest JSON addendum captures the code, tests and runbook without changing
+prior evidence hashes.
+
+### E8 Docker socket setup error normalization — 10 December 2026
+
+Socket creation and timeout-setup failures now map to a stable non-authorizing
+probe error. The socket setup regression confirms resource cleanup when
+`settimeout` fails; the latest JSON addendum pins the implementation, tests and
+runbook while retaining earlier snapshots unchanged.
+
+### E8 Docker sampler timeout error normalization — 10 December 2026
+
+Docker API connect timeouts and malformed, oversized or excessively nested JSON
+map to stable fail-closed probe errors. Non-finite timeout/deadline values are
+rejected before opening a socket. The watchdog cleanup is followed by a final
+deadline check. The new JSON reuse addendum records hashes for the source,
+regression tests and E8 runbook; the historical evidence entries above remain
+unchanged.
+### E8 sequential final capacity observations — 10 December 2026
+
+Adds a two-round, non-authorizing coordinator that creates a distinct fresh
+challenge for each observation, performs exactly one observer exchange and one
+durable verified consume per round, and requires strictly increasing sequence
+and observation time. Synthetic tests reject challenge/receipt/sequence replay
+and confirm that exchange errors are not retried. The transport is still an
+injected seam, so this does not prove live observer provenance or authorize
+Docker create.
+
+### E8 sequential final capacity observations — canonical run — 10 December 2026
+
+The exact 0.15.28 checkout passed all nine stages of `python scripts/check.py`
+in run `20261210T074850Z-58e9c7d9`: 8,526 passed, 230 skipped, zero failures
+or errors; installed wheel 4/4. The JSON addendum pins the helper, focused
+tests, canonical reuse-hash regression and documentation. Skips are Linux/
+POSIX/cgroup and Windows symlink limits plus absent PostgreSQL DSN. No VM,
+Docker daemon, live observer, network, or external send was used.
+
+### E8 current README evidence — 11 December 2026
+
+The Dec 10 implementation addenda remain immutable historical snapshots,
+including their original README and other documentation hashes. Tests continue
+to verify unchanged implementation and auxiliary-test files; the regression
+files that exercise these records retain and assert their original recorded
+hashes. Markdown hashes are treated as historical. The first Dec 11 current-
+README addendum is retained as its own snapshot; the newest README-only addendum
+in the machine manifest pins the current bytes. This documentation hash does
+not assert runtime, deployment or A22-N acceptance.
+
+### E8 candidate provenance refresh utility — 11 December 2026
+
+The current A22 input refresh utility captures the declared current input paths
+once each into a temporary snapshot, rejects missing/extra records, symlink or
+reparse inputs, and per-file identity changes. This is not a cross-file atomic
+filesystem transaction. It emits a candidate without modifying the checked-in
+manifest by default. The candidate-path full-merge test validates all refreshed
+input hashes against the exact render snapshot and confirms generated Compose
+and effective-config hashes remain unchanged. VM113 alternate source-bundle
+hashes and the incomplete/not-established status are preserved. The machine
+reuse manifest records the utility and tests, plus a separate newest README-only
+hash entry.

@@ -30,7 +30,7 @@ def policy(instance="e3-news"):
 def fake_upstream(calls):
     def handler(request):
         calls.append(request)
-        if request.url.path == "/models":
+        if request.url.path == "/v1/models":
             return httpx.Response(200, json={"data": [{"id": "qwen35-9b"},
                                                         {"id": "qwen25-coder-7b"}]})
         return httpx.Response(200, json={"id": "synthetic-response", "choices": []})
@@ -41,6 +41,27 @@ def fake_upstream(calls):
 def completion(model="qwen35-9b"):
     return {"model": model, "messages": [{"role": "user", "content": "synthetic input"}],
             "max_tokens": 32, "stream": False}
+
+
+def test_readiness_uses_the_backend_openai_model_list():
+    calls = []
+    with TestClient(create_app(policy(), TOKEN_A, client=fake_upstream(calls))) as client:
+        response = client.get("/health/ready")
+    assert response.status_code == 200
+    assert [request.url.path for request in calls] == ["/v1/models"]
+
+
+def test_gateway_rejects_an_arbitrary_or_regular_file_upstream_socket(tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="MODEL_GATEWAY_UPSTREAM_SOCKET_INVALID"):
+        create_app(policy(), TOKEN_A, upstream_socket=str(tmp_path / "other.sock"))
+
+    import model_gateway_service
+
+    regular_file = tmp_path / "fake.sock"
+    regular_file.touch()
+    monkeypatch.setattr(model_gateway_service, "UPSTREAM_SOCKET", regular_file)
+    with pytest.raises(ValueError, match="MODEL_GATEWAY_UPSTREAM_SOCKET_INVALID"):
+        create_app(policy(), TOKEN_A, upstream_socket=str(regular_file))
 
 
 def test_owner_token_can_list_models_and_proxy_only_an_allowed_alias():

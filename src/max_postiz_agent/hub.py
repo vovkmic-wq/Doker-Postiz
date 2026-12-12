@@ -1,7 +1,9 @@
 """Reuse MAX editorial core; publish exclusively through per-target durable dispatches."""
+from contextlib import ExitStack
 import hashlib
 import json
 import math
+import os
 import re
 
 from sqlalchemy import or_, select, update
@@ -761,6 +763,8 @@ class HubService(Service):
                 attachment = (self.publisher.upload_video(path) if m["mime"] == "video/mp4"
                               else self.publisher.upload_image(path))
             if t.route == "max_browser":
+                if stop_requested is not None and stop_requested():
+                    raise AgentError("NEWS_DISPATCH_STOP_REQUESTED", 409)
                 browser_authority = None
                 browser_options = self.settings.app.get("max", {}).get("browser", {})
                 authority_required = browser_options.get("worker_lock_proof_required", False)
@@ -780,8 +784,13 @@ class HubService(Service):
                     )
                 if browser_authority is None:
                     return self.publisher.publish(t.destination, snap["body"], attachment, request_id=d.id)
+                browser_kwargs = {}
+                if browser_options.get("news_send_admission_required") is True:
+                    browser_kwargs["_stop_fd"] = getattr(self, "news_max_stop_fd", None)
+                    if type(browser_kwargs["_stop_fd"]) is not int:
+                        raise AgentError("NEWS_MAX_STOP_FENCE_UNAVAILABLE", 409)
                 return self.publisher.publish(t.destination, snap["body"], attachment,
-                    request_id=d.id, _worker_authority=browser_authority)
+                    request_id=d.id, _worker_authority=browser_authority, **browser_kwargs)
             return self.publisher.publish(t.destination, snap["body"], attachment)
         if t.route == "postiz":
             # Public Postiz editors can bypass external approval without an ACL/guard.
@@ -830,8 +839,8 @@ class HubService(Service):
                 query = query.join(Target, Variant.target_id == Target.id).where(
                     Target.id == target_scope["target_id"],
                     Target.profile_id == target_scope["profile_id"],
-                    Target.platform == "telegram",
-                    Target.route == "telegram_api",
+                    Target.platform == target_scope["platform"],
+                    Target.route == target_scope["route"],
                     Target.destination == target_scope["destination"],
                     Target.binding_hash == target_scope["binding_hash"],
                 )
@@ -847,13 +856,33 @@ class HubService(Service):
     def _dispatch_target_scope_ids(self, target_scope):
         required = {"target_id", "profile_id", "platform", "route", "destination",
                     "binding_hash", "database_identity_sha256"}
-        if not isinstance(target_scope, dict) or set(target_scope) != required:
+        if not isinstance(target_scope, dict):
+            raise AgentError("NEWS_DISPATCH_SCOPE_INVALID", 409)
+        max_browser = target_scope.get("route") == "max_browser"
+        exact = max_browser or "dispatch_id" in target_scope or os.environ.get(
+            "EDITORIAL_STORAGE_ADMISSION_MODE") == "required"
+        if exact:
+            required.add("dispatch_id")
+        if set(target_scope) != required:
             raise AgentError("NEWS_DISPATCH_SCOPE_INVALID", 409)
         if (any(not isinstance(target_scope[key], str) or not target_scope[key]
                 for key in required)
-                or target_scope["platform"] != "telegram"
-                or target_scope["route"] != "telegram_api"):
+                or (target_scope["platform"], target_scope["route"])
+                not in {("telegram", "telegram_api"), ("max", "max_browser")}):
             raise AgentError("NEWS_DISPATCH_SCOPE_INVALID", 409)
+        if exact:
+            from .news_dispatch_worker import valid_dispatch_id
+
+            if not valid_dispatch_id(target_scope["dispatch_id"]):
+                raise AgentError("NEWS_DISPATCH_SCOPE_INVALID", 409)
+        if max_browser:
+            settings = self.settings.app.get("max", {})
+            if (settings.get("adapter_mode") != "browser"
+                    or settings.get("browser", {}).get("worker_lock_proof_required") is not True
+                    or settings["browser"].get("news_send_admission_required") is not True
+                    or getattr(self, "editorial_leader_proof", None) is None
+                    or not callable(getattr(self, "editorial_leader_check", None))):
+                raise AgentError("MAX_BROWSER_AUTHORITY_REQUIRED", 409)
         if not re.fullmatch(r"[a-f0-9]{64}", target_scope["database_identity_sha256"]):
             raise AgentError("NEWS_DISPATCH_SCOPE_INVALID", 409)
         if target_scope["database_identity_sha256"] != self.dispatch_database_identity_sha256():
@@ -874,19 +903,21 @@ class HubService(Service):
             "platform": entry.get("platform"), "route": entry.get("route"),
             "destination": entry.get("destination"), "binding_hash": expected_binding,
             "database_identity_sha256": target_scope["database_identity_sha256"],
+            **({"dispatch_id": target_scope["dispatch_id"]} if exact else {}),
         }
         if (target_scope != expected or entry.get("enabled") is not True
                 or profile.get("enabled") is not True
                 or profile.get("publication", {}).get("mode") == "dry_run"):
             raise AgentError("NEWS_DISPATCH_SCOPE_STALE", 409)
-        return (select(Dispatch.id).join(Variant).join(Target).where(
+        scope = select(Dispatch.id).join(Variant).join(Target).where(
             Target.id == expected["target_id"],
             Target.profile_id == expected["profile_id"],
-            Target.platform == "telegram",
-            Target.route == "telegram_api",
+            Target.platform == expected["platform"],
+            Target.route == expected["route"],
             Target.destination == expected["destination"],
             Target.binding_hash == expected["binding_hash"],
-        ))
+        )
+        return scope.where(Dispatch.id == expected["dispatch_id"]) if exact else scope
 
     def dispatch_database_identity_sha256(self):
         """Hash the live database identity without including DSN credentials."""
@@ -927,10 +958,14 @@ class HubService(Service):
             raise AgentError("EDITORIAL_NOT_INITIALIZED", 409)
         completed = 0
         scope = None
+        max_browser = False
+        exact = False
         if target_scope is not None:
             if human_hourly_only or hourly_only or platform_routes_only:
                 raise AgentError("DISPATCH_SCOPE_INVALID")
             scope = self._dispatch_target_scope_ids(target_scope)
+            max_browser = target_scope["route"] == "max_browser"
+            exact = "dispatch_id" in target_scope
             if stop_requested is not None and not callable(stop_requested):
                 raise AgentError("DISPATCH_SCOPE_INVALID")
             # Check configured bytes and route credentials before even the scoped
@@ -967,12 +1002,12 @@ class HubService(Service):
             return 0
         if target_scope is None:
             self._expire_send_leases(scope=scope)
-        else:
+        elif not exact:
             self._expire_send_leases(scope=scope, target_scope=target_scope)
         for _ in range(1 if target_scope is not None else 50):
             if target_scope is not None and stop_requested is not None and stop_requested():
                 break
-            with self.db.session.begin() as s:
+            with ExitStack() as storage_locks, self.db.session.begin() as s:
                 try:
                     control = require_running(self, s, lock=True)
                 except AgentError as exc:
@@ -992,11 +1027,19 @@ class HubService(Service):
                     query = query.where(Dispatch.id.in_(scope))
                 if target_scope is not None:
                     query = query.where(Target.enabled.is_(True))
+                if exact:
+                    query = query.where(Dispatch.state == "pending", Dispatch.attempts == 0)
                 # Lock content and dispatch together; editors take Variant first.
                 # SKIP LOCKED avoids waiting on a concurrently edited variant.
                 d = s.scalar(query.with_for_update(skip_locked=True, of=(Variant, Dispatch, Target)))
                 if not d:
                     break
+                if exact and s.scalar(select(Dispatch.id).join(Variant).where(
+                    Variant.target_id == target_scope["target_id"],
+                    Dispatch.state.in_({"sending", "unknown"}),
+                ).limit(1)) is not None:
+                    raise AgentError("NEWS_MAX_OUTSTANDING_DELIVERY" if max_browser
+                                     else "NEWS_TELEGRAM_OUTSTANDING_DELIVERY", 409)
                 from .platform_routes import DIRECT_ROUTES
                 selected_target = self._target(s, self._variant(s, d.variant_id).target_id)
                 if selected_target.route in DIRECT_ROUTES:
@@ -1012,13 +1055,31 @@ class HubService(Service):
                         break
                     d.state, d.error = "cancelled", exc.code
                     continue
+                if exact:
+                    from . import news_send_admission
+
+                    admission = storage_locks.enter_context(news_send_admission.locked_new_send_admission())
                 d.state, d.owner, d.lease_until = "sending", self.worker_id, now() + 600
                 d.attempts += 1
+                if exact:
+                    action = news_send_admission.ACTION if max_browser else news_send_admission.TELEGRAM_ACTION
+                    self.db.audit(s, news_send_admission.ACTOR, action, d.id,
+                                  attempt_binding=news_send_admission.attempt_binding(d, t),
+                                  storage_admission=admission)
                 ident = d.id
             error = None
             preflight_unavailable = False
             try:
-                if target_scope is None or stop_requested is None:
+                if exact and not max_browser:
+                    # The attempt is committed. Fence Telegram's journal and HTTP
+                    # against replacement of the signed policy during delivery.
+                    with news_send_admission.locked_new_send_admission() as current:
+                        with self.db.session() as verification:
+                            news_send_admission.require_current_attempt(
+                                verification, d, t, current, action=news_send_admission.TELEGRAM_ACTION,
+                            )
+                        delivery = self._send(d, t, stop_requested=stop_requested)
+                elif target_scope is None or stop_requested is None:
                     delivery = self._send(d, t)
                 else:
                     delivery = self._send(d, t, stop_requested=stop_requested)

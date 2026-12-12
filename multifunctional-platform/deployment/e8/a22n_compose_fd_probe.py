@@ -6,6 +6,7 @@ import hashlib
 import http.client
 from ipaddress import ip_network
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -15,12 +16,16 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from urllib.parse import urlencode
 
 from strict_json import loads as strict_json_loads
 
 
 EXPECTED_IMAGE = "a22n-fd-probe:synthetic"
+MAX_DOCKER_TIMEOUT_SECONDS = 60.0
+MAX_DOCKER_INVENTORY_SECONDS = 300.0
 COMPOSE_SHA256 = "db1889184726840f75c4f9c001048430d4f25b3be3cb084d3ddd762bc0aed576"
 SYNTHETIC_COMPOSE = (
     f"services:\n  probe:\n    image: {EXPECTED_IMAGE}\n    pull_policy: never\n".encode()
@@ -50,50 +55,156 @@ def _validate_config(raw):
     return value
 
 
-def _read_docker_json(socket_fd: int, endpoint: str, *, expected_peer: dict | None = None):
-    """Issue a bounded read through the held Unix socket."""
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
-        connection.settimeout(8)
-        connection.connect(f"/proc/self/fd/{socket_fd}")
-        peer_format = "3i"
-        peer = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize(peer_format))
-        pid, uid, gid = struct.unpack(peer_format, peer)
-        identity = {"socket_peer_pid": pid, "socket_peer_uid": uid, "socket_peer_gid": gid}
+def _read_docker_json(socket_fd: int, endpoint: str, *, expected_peer: dict | None = None,
+                      timeout: float = 8, deadline: float | None = None):
+    """Issue a bounded Docker read, interrupting slow responses at deadline."""
+    if type(timeout) not in (int, float):
+        raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_READ_TIMEOUT_INVALID")
+    try:
+        timeout_value = float(timeout)
+    except OverflowError as exc:
+        raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_READ_TIMEOUT_INVALID") from exc
+    if not math.isfinite(timeout_value) or not 0 < timeout_value <= MAX_DOCKER_TIMEOUT_SECONDS:
+        raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_READ_TIMEOUT_INVALID")
+    now = time.monotonic()
+    deadline_value = now + timeout_value if deadline is None else None
+    if deadline is not None:
+        if type(deadline) not in (int, float):
+            raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_INVALID")
+        try:
+            deadline_value = float(deadline)
+        except OverflowError as exc:
+            raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_INVALID") from exc
+        if not math.isfinite(deadline_value):
+            raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_INVALID")
+        remaining = deadline_value - now
+        if remaining <= 0:
+            raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_EXCEEDED")
+        if remaining > MAX_DOCKER_INVENTORY_SECONDS:
+            raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_INVALID")
+        deadline_value = min(deadline_value, now + timeout_value)
+    try:
+        connection_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    except OSError as exc:
+        raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_READ_INVALID") from exc
+    with connection_socket as connection:
+        try:
+            operation_timeout = timeout_value if deadline_value is None else min(
+                timeout_value, deadline_value - time.monotonic(),
+            )
+            if operation_timeout <= 0:
+                raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_EXCEEDED")
+            connection.settimeout(operation_timeout)
+            connection.connect(f"/proc/self/fd/{socket_fd}")
+            peer_format = "3i"
+            peer = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize(peer_format))
+            pid, uid, gid = struct.unpack(peer_format, peer)
+            identity = {"socket_peer_pid": pid, "socket_peer_uid": uid, "socket_peer_gid": gid}
+        except OSError as exc:
+            if deadline_value is not None and time.monotonic() >= deadline_value:
+                raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_EXCEEDED") from exc
+            code = (
+                "A22N_COMPOSE_FD_DAEMON_READ_TIMEOUT"
+                if isinstance(exc, TimeoutError)
+                else "A22N_COMPOSE_FD_DAEMON_READ_INVALID"
+            )
+            raise ComposeFDProbeError(code) from exc
         if expected_peer is not None and identity != expected_peer:
             raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_PEER_CHANGED")
-        connection.sendall(f"GET {endpoint} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".encode("ascii"))
+        expired = threading.Event()
+        timer = None
+        if deadline_value is not None:
+            def interrupt_read():
+                expired.set()
+                try:
+                    connection.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+            timer = threading.Timer(max(0.0, deadline_value - time.monotonic()), interrupt_read)
+            timer.daemon = True
+            timer.start()
         try:
+            connection.sendall(f"GET {endpoint} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".encode("ascii"))
             response = http.client.HTTPResponse(connection)
             response.begin()
             raw = response.read(2 * 1024 * 1024 + 1)
             if response.status != 200 or len(raw) > 2 * 1024 * 1024:
                 raise ValueError
             result = strict_json_loads(raw)
-        except (http.client.HTTPException, ValueError) as exc:
+            if expired.is_set() or (deadline_value is not None and time.monotonic() >= deadline_value):
+                raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_EXCEEDED")
+        except ComposeFDProbeError:
+            raise
+        except (http.client.HTTPException, OSError, RecursionError, ValueError) as exc:
+            if expired.is_set() or (deadline_value is not None and time.monotonic() >= deadline_value):
+                raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_EXCEEDED") from exc
             raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_READ_INVALID") from exc
+        finally:
+            if timer is not None:
+                timer.cancel()
+                timer.join(timeout=min(0.1, max(0.0, deadline_value - time.monotonic())))
+                if timer.is_alive() or expired.is_set() or time.monotonic() >= deadline_value:
+                    raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_EXCEEDED")
     return result, identity
 
 
-def _read_docker_observation(socket_fd, endpoint, expected_peer):
-    if expected_peer is None:
-        return _read_docker_json(socket_fd, endpoint)
-    return _read_docker_json(socket_fd, endpoint, expected_peer=expected_peer)
+def _read_docker_observation(socket_fd, endpoint, expected_peer, timeout=8, deadline=None):
+    kwargs = {"timeout": timeout}
+    if deadline is not None:
+        kwargs["deadline"] = deadline
+    if expected_peer is not None:
+        kwargs["expected_peer"] = expected_peer
+    return _read_docker_json(socket_fd, endpoint, **kwargs)
 
 
-def _daemon_identity(socket_fd, *, expected_peer: dict | None = None):
+def _daemon_identity(socket_fd, *, expected_peer: dict | None = None, timeout: float = 8,
+                     deadline: float | None = None):
     """Read daemon identity through the same held socket inode Compose receives."""
-    data, peer = _read_docker_observation(socket_fd, "/info", expected_peer)
+    data, peer = _read_docker_observation(
+        socket_fd, "/info", expected_peer, timeout=timeout, deadline=deadline,
+    )
     daemon_id = data.get("ID") if isinstance(data, dict) else None
     if not isinstance(daemon_id, str) or not daemon_id or len(daemon_id) > 128:
         raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_IDENTITY_INVALID")
     return {"daemon_id": daemon_id, **peer}
 
 
-def read_project_container_ids(socket_fd: int, project: str, *, expected_peer: dict | None = None) -> list[str]:
+def _socket_peer_identity(identity: dict) -> dict:
+    """Extract the peer tuple required to bind later reads to the held socket."""
+    keys = ("socket_peer_pid", "socket_peer_uid", "socket_peer_gid")
+    try:
+        peer = {key: identity[key] for key in keys}
+    except (KeyError, TypeError) as exc:
+        raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_PEER_INVALID") from exc
+    if any(type(value) is not int or value < 0 for value in peer.values()) or peer["socket_peer_pid"] == 0:
+        raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_PEER_INVALID")
+    return peer
+
+
+def _read_project_container_ids_for_identity(socket_fd: int, project: str, identity: dict) -> list[str]:
+    """Keep the final project read bound to the peer observed on the held socket."""
+    return read_project_container_ids(
+        socket_fd, project, expected_peer=_socket_peer_identity(identity),
+    )
+
+
+def read_project_container_ids(
+    socket_fd: int,
+    project: str,
+    *,
+    expected_peer: dict | None = None,
+    timeout: float = 8,
+    deadline: float | None = None,
+) -> list[str]:
     """Read all container IDs in the exact Compose project, including stopped ones."""
+    if deadline is None:
+        deadline = time.monotonic() + timeout
     key = "com.docker.compose.project"
     query = urlencode({"all": "1", "filters": json.dumps({"label": [f"{key}={project}"]})})
-    rows, _peer = _read_docker_observation(socket_fd, f"/containers/json?{query}", expected_peer)
+    rows, _peer = _read_docker_observation(
+        socket_fd, f"/containers/json?{query}", expected_peer, timeout=timeout, deadline=deadline,
+    )
     if not isinstance(rows, list) or len(rows) > 256:
         raise ComposeFDProbeError("A22N_COMPOSE_FD_PROJECT_INVENTORY_INVALID")
     ids = set()
@@ -107,13 +218,28 @@ def read_project_container_ids(socket_fd: int, project: str, *, expected_peer: d
     return sorted(ids)
 
 
-def read_project_container_states(socket_fd: int, project: str, *, include_security: bool = False) -> list[dict]:
+def read_project_container_states(
+    socket_fd: int,
+    project: str,
+    *,
+    include_security: bool = False,
+    expected_peer: dict | None = None,
+    timeout: float = 8,
+    deadline: float | None = None,
+) -> list[dict]:
     """Project only non-secret container state and image facts from Docker inspect."""
-    ids = read_project_container_ids(socket_fd, project)
+    if deadline is None:
+        deadline = time.monotonic() + MAX_DOCKER_INVENTORY_SECONDS
+    ids = read_project_container_ids(
+        socket_fd, project, expected_peer=expected_peer, timeout=timeout, deadline=deadline,
+    )
     services = set()
     containers = []
     for container_id in ids:
-        detail, _peer = _read_docker_json(socket_fd, f"/containers/{container_id}/json")
+        detail, _peer = _read_docker_json(
+            socket_fd, f"/containers/{container_id}/json", expected_peer=expected_peer,
+            timeout=timeout, deadline=deadline,
+        )
         try:
             labels = detail["Config"]["Labels"]
             state = detail["State"]
@@ -137,7 +263,9 @@ def read_project_container_states(socket_fd: int, project: str, *, include_secur
         if include_security:
             observation["security"] = _container_security(detail)
         containers.append(observation)
-    if read_project_container_ids(socket_fd, project) != ids:
+    if read_project_container_ids(
+        socket_fd, project, expected_peer=expected_peer, timeout=timeout, deadline=deadline,
+    ) != ids:
         raise ComposeFDProbeError("A22N_COMPOSE_FD_PROJECT_INVENTORY_CHANGED")
     return containers
 
@@ -179,11 +307,14 @@ def _container_security(detail: dict) -> dict:
 
 
 def read_docker_network(socket_fd: int, key: str, name: str, *, expected_peer: dict | None = None,
-                        include_membership: bool = False) -> dict:
+                        include_membership: bool = False, timeout: float = 8,
+                        deadline: float | None = None) -> dict:
     """Read the exact network identified by its canonical Docker name."""
     if not isinstance(name, str) or re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", name) is None:
         raise ComposeFDProbeError("A22N_COMPOSE_FD_NETWORK_INVALID")
-    network, _peer = _read_docker_observation(socket_fd, f"/networks/{name}", expected_peer)
+    network, _peer = _read_docker_observation(
+        socket_fd, f"/networks/{name}", expected_peer, timeout=timeout, deadline=deadline,
+    )
     try:
         network_id = network["Id"]
         rows = network["IPAM"]["Config"] or []
@@ -302,21 +433,22 @@ def _candidate_services(raw: bytes, project: str) -> int:
 
 
 @contextmanager
-def held_docker_socket(socket_path: Path):
+def held_docker_socket(socket_path: Path, *, deadline: float | None = None):
     """Keep the observed Docker socket inode open for the entire handoff."""
     descriptor = os.open(socket_path, os.O_PATH | os.O_NOFOLLOW)
     try:
         identity = os.fstat(descriptor)
         if not stat.S_ISSOCK(identity.st_mode):
             raise ComposeFDProbeError("A22N_COMPOSE_FD_NOT_A_SOCKET")
-        daemon = _daemon_identity(descriptor)
+        daemon = _daemon_identity(descriptor) if deadline is None else _daemon_identity(descriptor, deadline=deadline)
         yield descriptor, {
             "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip(),
             "socket_device": identity.st_dev,
             "socket_inode": identity.st_ino,
             **daemon,
         }
-        if _daemon_identity(descriptor) != daemon:
+        final_daemon = _daemon_identity(descriptor) if deadline is None else _daemon_identity(descriptor, deadline=deadline)
+        if final_daemon != daemon:
             raise ComposeFDProbeError("A22N_COMPOSE_FD_DAEMON_IDENTITY_CHANGED")
     finally:
         os.close(descriptor)
@@ -456,7 +588,8 @@ def probe(binary: Path, *, socket_path: Path | None = None,
                 if socket_fd is not None:
                     # The synthetic project must be empty. Compose emits either no
                     # output or an empty array, depending on the CLI version.
-                    if result.stdout.strip() not in (b"", b"[]") or read_project_container_ids(socket_fd, project):
+                    if (result.stdout.strip() not in (b"", b"[]")
+                            or _read_project_container_ids_for_identity(socket_fd, project, identity)):
                         raise ComposeFDProbeError("A22N_COMPOSE_FD_SYNTHETIC_PROJECT_NOT_EMPTY")
                     return {
                         "status": "pass",

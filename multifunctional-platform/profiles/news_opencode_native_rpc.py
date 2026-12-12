@@ -13,7 +13,7 @@ def main() -> int:
     try:
         if os.environ.get("EDITORIAL_OPENCODE_TRANSPORT") != "service_dns":
             raise ValueError("NEWS_OPENCODE_TRANSPORT_INVALID")
-        runtime = prepare_runtime_from_environment()
+        runtime = prepare_runtime_from_environment(rpc=True)
         if Path("/opt/opencode/serve_news_opencode.py").is_symlink():
             raise ValueError("NEWS_OPENCODE_RPC_WRAPPER_INVALID")
         os.execv("/opt/venv/bin/python", [  # noqa: S606 - exact fixed argv, no shell

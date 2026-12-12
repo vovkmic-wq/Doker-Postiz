@@ -12,8 +12,6 @@ from .config import AgentError
 from .monitor_config import private_path
 
 MAX_BYTES = 1024 * 1024
-_NAME = 'data/postiz-http.jsonl'
-_LOCK = 'data/postiz-http.lock'
 _THREAD_LOCK = threading.Lock()
 
 
@@ -21,6 +19,9 @@ class PostizHttpJournal:
     def __init__(self, root):
         self.root = root
         self.warned = False
+        prefix = "data/logs/" if os.environ.get("EDITORIAL_POSTIZ_HTTP_JOURNAL_IN_LOGS") == "1" else "data/"
+        self.name = prefix + "postiz-http.jsonl"
+        self.lock = prefix + "postiz-http.lock"
 
     def append(self, event):
         try:
@@ -30,7 +31,7 @@ class PostizHttpJournal:
             with _THREAD_LOCK:
                 for attempt in range(3):
                     try:
-                        with profile_lock(private_path(self.root, _LOCK)):
+                        with profile_lock(private_path(self.root, self.lock)):
                             self._write(line)
                         return
                     except AgentError as exc:
@@ -47,9 +48,9 @@ class PostizHttpJournal:
         digest = hashlib.sha256(post_id.encode()).hexdigest()
         try:
             events = []
-            with _THREAD_LOCK, profile_lock(private_path(self.root, _LOCK)):
+            with _THREAD_LOCK, profile_lock(private_path(self.root, self.lock)):
                 for suffix in ('.2', '.1', ''):
-                    path = private_path(self.root, _NAME + suffix)
+                    path = private_path(self.root, self.name + suffix)
                     if not path.exists():
                         continue
                     if not path.is_file():
@@ -69,10 +70,10 @@ class PostizHttpJournal:
             raise AgentError('PREAPPROVAL_POSTIZ_JOURNAL_INVALID', 409) from exc
 
     def _write(self, line):
-        current = private_path(self.root, _NAME)
+        current = private_path(self.root, self.name)
         if current.exists() and current.stat().st_size + len(line) > MAX_BYTES:
-            first = private_path(self.root, _NAME + '.1')
-            second = private_path(self.root, _NAME + '.2')
+            first = private_path(self.root, self.name + '.1')
+            second = private_path(self.root, self.name + '.2')
             if first.exists():
                 os.replace(first, second)
             os.replace(current, first)

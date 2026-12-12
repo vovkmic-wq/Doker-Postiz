@@ -74,11 +74,26 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
     matched_include = [term for term in include if _matches(text, term)]
     matched_exclude = [term for term in exclude if _matches(text, term)]
     mode = profile.get("profile_options", {}).get("topic_match_mode", "any")
-    if mode not in {"any", "all"}:
+    if mode == "any_token":
+        if (
+            profile.get("profile") != "news"
+            or profile.get("topics", {}).get("languages") != ["ru"]
+            or profile.get("pipeline", {}).get("translation") != "none"
+        ):
+            raise ValueError("TOPIC_MATCH_MODE_INVALID")
+        # NEWS RU may collect a candidate when one configured topic word matches.
+        # Rights, language, freshness and exclusion checks below remain unchanged.
+        matched_include = [
+            term for term in include
+            if any(_matches(text, token) for token in term.split())
+        ]
+    elif mode not in {"any", "all"}:
         raise ValueError("TOPIC_MATCH_MODE_INVALID")
     if not include:
         reasons.append("NO_INCLUDE_TOPICS_CONFIGURED")
-    elif (not matched_include if mode == "any" else len(matched_include) != len(include)):
+    elif mode in {"any", "any_token"} and not matched_include:
+        reasons.append("INCLUDE_TOPICS_NOT_MATCHED")
+    elif mode == "all" and len(matched_include) != len(include):
         reasons.append("INCLUDE_TOPICS_NOT_MATCHED")
     if matched_exclude:
         reasons.append("EXCLUDED_TOPIC_MATCHED")
@@ -111,7 +126,8 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
     language_reason = candidate.get("language_gate_reason")
     if language_reason in {"NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED", "NEWS_RU_MATERIAL_TOO_SHORT",
                            "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN", "NEWS_RU_LANGUAGE_TEXT_INVALID",
-                           "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED"}:
+                           "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED",
+                           "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN", "NEWS_RU_TITLE_NOT_RUSSIAN"}:
         reasons.append(language_reason)
 
     published_at = candidate.get("published_at")

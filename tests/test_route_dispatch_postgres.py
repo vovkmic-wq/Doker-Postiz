@@ -115,7 +115,8 @@ def test_two_workers_can_publish_one_approved_route_only_once(postgres_routes):
         other.postiz.close()
 
 
-def test_news_target_claim_and_expiry_use_the_same_postgres_scope(postgres_routes):
+@pytest.mark.parametrize("exact", [False, True])
+def test_news_target_claim_and_expiry_use_the_same_postgres_scope(postgres_routes, monkeypatch, exact):
     core = postgres_routes
     state = ServerState(core)
     state.initialize()
@@ -131,7 +132,21 @@ def test_news_target_claim_and_expiry_use_the_same_postgres_scope(postgres_route
     config = next(target for target in core.publishing["targets"] if target["id"] == "telegram")
     binding_hash = fingerprint({"target": config, "editorial_config": core.settings.hash})
     identity = core.dispatch_database_identity_sha256()
-    scope = target_scope(core, "telegram", binding_hash, identity)
+    if exact:
+        from contextlib import contextmanager
+        from max_postiz_agent import news_send_admission
+
+        monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "multifunctional-platform" / "profiles"))
+
+        @contextmanager
+        def admission():
+            yield {"operation": "new_send", "profile": "news", "instance_id": "news-fixture", "allowed": True,
+                   "state": "allowed", "reason_code": "STORAGE_ADMISSION_ALLOWED", "policy_id": "policy",
+                   "policy_revision": 1, "policy_sha256": "c" * 64, "snapshot_sha256": "d" * 64,
+                   "ready_sha256": "e" * 64}
+
+        monkeypatch.setattr(news_send_admission, "locked_new_send_admission", admission)
+    scope = target_scope(core, "telegram", binding_hash, identity, dispatch_id=telegram_id if exact else None)
     with state.worker_lock() as acquired:
         assert acquired
         with pytest.raises(AgentError, match="NEWS_DISPATCH_.*DATABASE"):

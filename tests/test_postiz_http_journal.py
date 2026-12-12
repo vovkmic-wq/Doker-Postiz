@@ -7,10 +7,19 @@ import pytest
 
 from max_postiz_agent.config import AgentError
 from max_postiz_agent.postiz import PostizClient
+from max_postiz_agent.postiz_http_journal import PostizHttpJournal
 
 
 def events(root):
     return [json.loads(line) for line in (root / 'data/postiz-http.jsonl').read_text().splitlines()]
+
+
+def test_postiz_journal_uses_mounted_logs_when_requested(tmp_path, monkeypatch):
+    monkeypatch.setenv("EDITORIAL_POSTIZ_HTTP_JOURNAL_IN_LOGS", "1")
+    journal = PostizHttpJournal(tmp_path)
+    journal.append({"result": "ok"})
+    assert json.loads((tmp_path / "data/logs/postiz-http.jsonl").read_text()) == {"result": "ok"}
+    assert not (tmp_path / "data/postiz-http.jsonl").exists()
 
 
 @pytest.fixture

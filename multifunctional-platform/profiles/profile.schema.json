@@ -93,7 +93,7 @@
         "required": ["source_id", "kind", "url", "enabled", "collector", "rights"],
         "properties": {
           "source_id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$"},
-          "kind": {"enum": ["rss", "api", "html"]},
+          "kind": {"enum": ["rss", "api", "html", "xml"]},
           "url": {"type": "string", "format": "uri", "maxLength": 2048},
           "article_url_policy": {
             "type": "object", "additionalProperties": false,

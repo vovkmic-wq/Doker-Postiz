@@ -1,6 +1,8 @@
 ARG NEWS_POLL_BASE=max-postiz-news-poll-worker:0.15.28
 FROM ${NEWS_POLL_BASE}
 
+RUN /opt/venv/bin/python -B -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
+
 WORKDIR /opt/news-poll-worker
 COPY multifunctional-platform/profiles/news_prepare_schema.py multifunctional-platform/profiles/storage_snapshot_producer.py ./
 COPY multifunctional-platform/deployment/e8/application_metrics_observer.py multifunctional-platform/deployment/e8/application_metrics.schema.json multifunctional-platform/deployment/e8/probe_news_application_metrics.py ./

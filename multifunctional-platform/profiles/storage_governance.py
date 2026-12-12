@@ -232,6 +232,14 @@ def _volume_growth(history: list[dict[str, Any]], volume_id: str,
             "hours_to_hard_floor": hours, "period_seconds": elapsed}
 
 
+def _volume_hard_floors(volume: dict[str, Any]) -> tuple[int, int]:
+    calculated_bytes = (math.ceil(volume["measured_peak_bytes"] * 0.25)
+                        + sum(volume[key] for key in _RESERVE_FIELDS[:-1]))
+    calculated_inodes = (math.ceil(volume["measured_peak_inodes"] * 0.25)
+                         + sum(volume[key] for key in _INODE_RESERVE_FIELDS[:-1]))
+    return max(volume["hard_free_bytes"], calculated_bytes), max(volume["hard_free_inodes"], calculated_inodes)
+
+
 def evaluate_storage(snapshot: Any, policy: Any, *, history: list[dict[str, Any]] | None = None,
                      now: datetime | None = None) -> dict[str, Any]:
     """Report budgets and admission gates from one bounded, read-only observation."""
@@ -285,15 +293,8 @@ def evaluate_storage(snapshot: Any, policy: Any, *, history: list[dict[str, Any]
                 or any(not isinstance(value, str) for value in row["consumers"])
                 or set(row["consumers"]) != set(configured["consumers"])):
             issues.append({"code": "VOLUME_CONSUMERS_MISMATCH", "scope": configured["volume_id"]})
-        calculated_reserve = (math.ceil(configured["measured_peak_bytes"] * 0.25)
-                              + sum(configured[key] for key in _RESERVE_FIELDS[:-1]))
-        hard_floor = max(configured["hard_free_bytes"], calculated_reserve)
+        hard_floor, hard_inode_floor = _volume_hard_floors(configured)
         soft_floor = max(configured["soft_free_bytes"], hard_floor)
-        hard_inode_floor = max(
-            configured["hard_free_inodes"],
-            math.ceil(configured["measured_peak_inodes"] * 0.25)
-            + sum(configured[key] for key in _INODE_RESERVE_FIELDS[:-1]),
-        )
         soft_inode_floor = max(configured["soft_free_inodes"], hard_inode_floor)
         hard = row["free_bytes"] <= hard_floor or row["free_inodes"] <= hard_inode_floor
         soft = row["free_bytes"] <= soft_floor or row["free_inodes"] <= soft_inode_floor

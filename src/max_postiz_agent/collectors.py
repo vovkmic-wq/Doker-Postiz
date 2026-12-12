@@ -54,6 +54,16 @@ _RU_MARKERS = frozenset(
         "также", "тысяч", "течение", "уточнили", "чтобы", "является",
     }
 )
+_NEWS_RU_MARKERS = _RU_MARKERS | frozenset(
+    {
+        "двух", "депутата", "депутатов", "избранному", "избранный", "меньше",
+        "прощает", "разошлись", "старого", "следственный", "спору", "взглядах",
+        "подключился", "которого", "несколько", "появилась", "появились",
+        "неужели", "воскресенье", "объявил",
+        "петербургские", "петербургских", "петербургского", "петербургскому",
+        "петербургскими", "петербургскую", "петербургская", "петербургское",
+    }
+)
 _NON_RU_CYRILLIC = {
     "uk": frozenset("іїєґ"),
     "be": frozenset("ўі"),
@@ -65,6 +75,14 @@ _NON_RU_CYRILLIC = {
 NON_RUSSIAN_CYRILLIC_CHARS = frozenset().union(*_NON_RU_CYRILLIC.values())
 _BG_MARKERS = frozenset(
     {"това", "важна", "хората", "съобщиха", "съобщена", "беше", "институциите", "очакват"}
+)
+_NEWS_RU_BG_MARKERS = frozenset(
+    {
+        "това", "хората", "съобщиха", "беше", "институциите", "очакват",
+        "общинският", "обсъди", "заседанието", "комисията", "жителите",
+        "днес", "представиха", "планът", "строителни", "дейности", "подробен",
+        "преглед", "местните",
+    }
 )
 
 
@@ -80,17 +98,31 @@ def normalize_language_tag(value):
 
 
 def detect_language_evidence(
-    text, parser_language="auto", *, min_text_chars=30, min_russian_markers=2
+    text,
+    parser_language="auto",
+    *,
+    min_text_chars=30,
+    min_russian_markers=2,
+    min_bulgarian_markers=2,
+    marker_profile="default",
 ):
-    """Return conservative language evidence; script majority alone is inconclusive."""
+    """Return language evidence; require Russian vocabulary, not script alone."""
     text = re.sub(r"https?://\S+", "", text if isinstance(text, str) else "")
     letters = [char for char in text if char.isalpha()]
     cyrillic = sum("\u0400" <= char <= "\u04ff" for char in letters)
     latin = sum("a" <= char.lower() <= "z" for char in letters)
     other_letters = len(letters) - cyrillic - latin
     words = set(re.findall(r"[а-яё]+", text.casefold()))
-    markers = sorted(words & _RU_MARKERS)
-    bg_markers = sorted(words & _BG_MARKERS)
+    if marker_profile == "default":
+        russian_markers = _RU_MARKERS
+        bulgarian_markers = _BG_MARKERS
+    elif marker_profile == "news_ru":
+        russian_markers = _NEWS_RU_MARKERS
+        bulgarian_markers = _NEWS_RU_BG_MARKERS
+    else:
+        raise ValueError("unsupported language marker profile")
+    markers = sorted(words & russian_markers)
+    bg_markers = sorted(words & bulgarian_markers)
     text_chars = set(text.casefold())
     distinctive = sorted(
         {
@@ -106,7 +138,7 @@ def detect_language_evidence(
     # distinguish Russian from Ukrainian, Bulgarian, Serbian or other scripts.
     if distinctive:
         heuristic = "non_ru_cyrillic"
-    elif total >= 30 and len(bg_markers) >= 2:
+    elif total >= 30 and len(bg_markers) >= min_bulgarian_markers:
         heuristic = "bg"
     elif total >= min_text_chars and share >= 0.8 and len(markers) >= min_russian_markers:
         heuristic = "ru"

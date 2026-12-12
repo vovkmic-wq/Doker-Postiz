@@ -77,6 +77,14 @@ def hub_prepare_role_name(instance_id: str) -> str:
     return "news_prep_" + instance_id.replace("-", "_")
 
 
+def hub_prepare_grant_contract() -> tuple[dict, dict, dict]:
+    """Return exact table, column, and sequence grants for the Hub login."""
+    tables = {name: ({"SELECT"} if name in _READ else set()) | ({"INSERT"} if name in _INSERT else set())
+              for name in set(_READ) | set(_INSERT)}
+    columns = {name: {column: {"UPDATE"} for column in names} for name, names in _UPDATE.items()}
+    return tables, columns, {}
+
+
 def provision_hub_prepare_role(connection, *, instance_id: str, password: str) -> str:
     """Create one dedicated login and its grants atomically, on a migrated Hub DB."""
     role_name = hub_prepare_role_name(instance_id)

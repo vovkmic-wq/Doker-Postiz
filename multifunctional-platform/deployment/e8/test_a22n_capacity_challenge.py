@@ -232,6 +232,7 @@ def test_challenge_must_match_each_exact_hash(field):
 
 @pytest.mark.parametrize(("created", "expires", "now", "error"), [
     ("2026-12-07T11:59:00Z", "2026-12-07T11:59:30Z", NOW, "A22N_CHALLENGE_EXPIRED_OR_INVALID_WINDOW"),
+    ("2026-12-07T11:59:40Z", "2026-12-07T12:00:00Z", NOW, "A22N_CHALLENGE_EXPIRED_OR_INVALID_WINDOW"),
     ("2026-12-07T12:00:01Z", "2026-12-07T12:00:20Z", NOW, "A22N_CHALLENGE_EXPIRED_OR_INVALID_WINDOW"),
     ("2026-12-07T11:59:40Z", "2026-12-07T12:00:11Z", NOW, "A22N_CHALLENGE_EXPIRED_OR_INVALID_WINDOW"),
 ])
@@ -278,10 +279,18 @@ def test_receipt_future_or_outside_challenge_window_is_rejected(observed_at, err
 
 
 def test_receipt_stale_at_verification_is_rejected_inside_live_challenge_window():
-    request = _challenge(created_at="2026-12-07T11:59:30Z", expires_at="2026-12-07T12:00:00Z")
-    receipt = _sign(_receipt_payload(request, observed_at="2026-12-07T11:59:35Z"))
+    request = _challenge(created_at="2026-12-07T11:59:20Z", expires_at="2026-12-07T11:59:50Z")
+    receipt = _sign(_receipt_payload(request, observed_at="2026-12-07T11:59:28Z"))
     with pytest.raises(challenge_module.CapacityChallengeError, match="A22N_CHALLENGE_RECEIPT_STALE"):
-        _verify(request, receipt)
+        _verify(request, receipt, now=datetime(2026, 12, 7, 11, 59, 49, tzinfo=timezone.utc))
+
+
+def test_v2_receipt_at_exact_challenge_expiry_is_outside_window():
+    request = _challenge(created_at="2026-12-07T11:59:30Z", expires_at="2026-12-07T12:00:00Z")
+    receipt = _sign(_receipt_payload(request, observed_at="2026-12-07T12:00:00Z"))
+    with pytest.raises(challenge_module.CapacityChallengeError,
+                       match="A22N_CHALLENGE_RECEIPT_OUTSIDE_WINDOW"):
+        _verify(request, receipt, now=datetime(2026, 12, 7, 11, 59, 59, tzinfo=timezone.utc))
 
 
 def test_replay_nonce_hash_and_non_increasing_sequence_are_rejected():

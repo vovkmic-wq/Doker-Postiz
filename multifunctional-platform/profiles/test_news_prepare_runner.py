@@ -1,6 +1,7 @@
 """Unit checks for the isolated 0.15.28 NEWS preparation role."""
 
 from importlib.metadata import version
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +11,7 @@ from max_postiz_agent.config import AgentError, fingerprint
 from news_prepare_runner import (
     _NoExternalEffects,
     _require_exact_base,
+    _require_prepare_database_layout,
     _safe_result,
     _healthcheck,
     _status_is_fresh,
@@ -22,6 +24,121 @@ from news_prepare_runner import (
 
 
 EVENT_CONNECTION = SimpleNamespace(autocommit=True, info=SimpleNamespace(transaction_status=TransactionStatus.IDLE))
+
+
+def _layout_fixture(monkeypatch, *, hub_endpoint="172.28.1.2", news_login="nrt_news_fixture",
+                    hub_login="news_prep_news_fixture", unsafe_role=None, extra_grant=None):
+    import news_prepare_hub_role
+    import news_prepare_runner
+    import news_prepare_schema
+
+    checks = []
+    checked_hub = []
+    expected_database = "news_fixture_editorial"
+    instance = "news-fixture"
+    news_identity = (expected_database, 42, "172.28.1.2", 5432, "server-start")
+    hub_identity = (expected_database, 42, hub_endpoint, 5432, "server-start")
+
+    class EventsCursor:
+        def execute(self, query, parameters=None):
+            if query == news_prepare_runner._PREPARATION_DB_IDENTITY_SQL:
+                self.row = (*news_identity, news_login, news_login)
+            elif query == news_prepare_runner._OWN_SCHEMA_GRANTS_SQL:
+                checks.append(parameters)
+                schema, _role = parameters
+                contract = (news_prepare_schema.news_prepare_grant_contract() if schema == "editorial_news"
+                            else news_prepare_hub_role.hub_prepare_grant_contract())
+                tables, columns, sequences = contract
+                self.rows = []
+                for table, table_grants in tables.items():
+                    for column in set(columns.get(table, {})) | {"placeholder"}:
+                        col_grants = (set(table_grants) & {"SELECT", "INSERT"}) | columns.get(table, {}).get(column, set())
+                        self.rows.append((table, "r", column, table_grants, col_grants))
+                for sequence, grants in sequences.items():
+                    self.rows.append((sequence, "S", None, grants, set()))
+                if extra_grant is not None and extra_grant[0] == schema:
+                    self.rows.append(extra_grant[1:])
+            else:
+                assert query == news_prepare_runner._SHARED_ROLE_PRIVILEGES_SQL
+                checks.append(parameters)
+                self.row = (parameters[-1] != unsafe_role,)
+
+        def fetchone(self):
+            return self.row
+
+        def fetchall(self):
+            return self.rows
+
+    def hub_execute(query):
+        assert str(query) == news_prepare_runner._PREPARATION_DB_IDENTITY_SQL
+        return SimpleNamespace(one_or_none=lambda: (*hub_identity, hub_login, hub_login))
+
+    events = SimpleNamespace(info=SimpleNamespace(dbname=expected_database),
+                             cursor=lambda: nullcontext(EventsCursor()))
+    hub = SimpleNamespace(engine=SimpleNamespace(url=SimpleNamespace(database=expected_database),
+                          connect=lambda: nullcontext(SimpleNamespace(execute=hub_execute))))
+    control = SimpleNamespace(info=SimpleNamespace(dbname="editorial_control"))
+    monkeypatch.setattr(news_prepare_hub_role, "require_hub_prepare_role",
+                        lambda *args: checked_hub.append(args))
+    monkeypatch.setenv("EDITORIAL_NEWS_PREPARE_DATABASE_LAYOUT", "shared_instance")
+    monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
+    return (control, events, hub, instance), checks, checked_hub
+
+
+def test_shared_production_layout_checks_opposing_schema_grants_and_existing_hub_guards(monkeypatch):
+    args, checks, checked_hub = _layout_fixture(monkeypatch)
+    _require_prepare_database_layout(*args)
+    assert checks == [
+        ("editorial_news", "public", "nrt_news_fixture"),
+        ("public", "editorial_news", "news_prep_news_fixture"),
+        ("editorial_news", "nrt_news_fixture"),
+        ("public", "news_prep_news_fixture"),
+    ]
+    assert checked_hub == [(args[2], args[3])]
+
+
+@pytest.mark.parametrize("change", [
+    {"hub_endpoint": "172.28.1.3"},
+    {"news_login": "npoll_news_fixture"},
+    {"hub_login": "owner"},
+])
+def test_shared_production_layout_rejects_wrong_endpoint_or_login(monkeypatch, change):
+    args, checks, checked_hub = _layout_fixture(monkeypatch, **change)
+    with pytest.raises(RuntimeError, match="NEWS_PREPARE_SHARED_DATABASE_IDENTITY_INVALID"):
+        _require_prepare_database_layout(*args)
+    assert not checks and not checked_hub
+
+
+@pytest.mark.parametrize("role", ["nrt_news_fixture", "news_prep_news_fixture"])
+def test_shared_production_layout_fails_closed_for_either_unsafe_role(monkeypatch, role):
+    args, checks, checked_hub = _layout_fixture(monkeypatch, unsafe_role=role)
+    with pytest.raises(RuntimeError, match="NEWS_PREPARE_SHARED_DATABASE_PRIVILEGES_UNSAFE"):
+        _require_prepare_database_layout(*args)
+    assert checks[-1][-1] == role and not checked_hub
+
+
+@pytest.mark.parametrize("extra_grant", [
+    ("public", "hub_approvals", "r", "id", set(), {"UPDATE"}),
+    ("public", "hub_dispatches", "r", "id", {"INSERT"}, {"INSERT"}),
+    ("editorial_news", "source_observations", "r", "payload", {"SELECT"}, {"SELECT", "UPDATE"}),
+    ("editorial_news", "observations", "r", "id", {"SELECT", "SELECT WITH GRANT OPTION"}, {"SELECT"}),
+    ("editorial_news", "extra_sequence", "S", None, {"UPDATE"}, set()),
+])
+def test_shared_production_layout_rejects_extra_effective_own_schema_grants(monkeypatch, extra_grant):
+    args, checks, checked_hub = _layout_fixture(monkeypatch, extra_grant=extra_grant)
+    with pytest.raises(RuntimeError, match="NEWS_PREPARE_SHARED_DATABASE_GRANTS_MISMATCH"):
+        _require_prepare_database_layout(*args)
+    assert checks[-1][0] == extra_grant[0] and not checked_hub
+
+
+def test_prepare_uses_three_distinct_databases_unless_shared_layout_enabled(monkeypatch):
+    args, checks, checked_hub = _layout_fixture(monkeypatch)
+    monkeypatch.delenv("EDITORIAL_NEWS_PREPARE_DATABASE_LAYOUT")
+    with pytest.raises(RuntimeError, match="NEWS_PREPARE_DATABASES_NOT_ISOLATED"):
+        _require_prepare_database_layout(*args)
+    args[2].engine.url.database = "fixture_hub_database"
+    _require_prepare_database_layout(*args)
+    assert not checks and not checked_hub
 
 
 def test_postgres_commits_attempt_before_model_and_preserves_unknown_after_failure(monkeypatch):
@@ -457,7 +574,9 @@ def test_duplicate_ingestion_is_terminal_without_model_retry(monkeypatch):
                 ({"language": "ru", "confidence": 0.99, "reason_code": "RU_CONFIRMED"},
                  "proxmox/qwen35-9b" if task == "language" else "proxmox/qwen25-coder-7b")})()
 
-        def ingest(self, *_args):
+        def ingest(self, *_args, record_poll_cursor, pinned_title_review):
+            assert record_poll_cursor is False
+            assert pinned_title_review is False
             self.ingest_calls += 1
             return 0
 
@@ -515,7 +634,9 @@ def test_model_language_disagreement_fences_claim_before_ingestion(monkeypatch, 
                   "proxmox/qwen35-9b") if task == "language" else
                  ({"language": "mixed", "confidence": 0.99, "reason_code": "MIXED"},
                   "proxmox/qwen25-coder-7b"))})()
-        def ingest(self, *_a):
+        def ingest(self, *_a, record_poll_cursor, pinned_title_review):
+            assert record_poll_cursor is False
+            assert pinned_title_review is False
             self.ingest_calls += 1
             raise AssertionError("unconfirmed language must not enter ingestion")
         def edit_story(self, *_a):
@@ -628,7 +749,9 @@ def test_russian_worker_checks_language_confidence_boundary_before_ingestion(
         editor = Editor()
         db = SimpleNamespace(session=lambda: contextlib.nullcontext(FakeSession()))
         ingest_calls = 0
-        def ingest(self, _source, items):
+        def ingest(self, _source, items, *, record_poll_cursor, pinned_title_review):
+            assert record_poll_cursor is False
+            assert pinned_title_review is False
             self.ingest_calls += 1
             assert [row["model"] for row in persisted_language_checks] == [
                 "proxmox/qwen35-9b", "proxmox/qwen25-coder-7b",
@@ -735,7 +858,9 @@ def test_russian_worker_model_failure_is_unknown_and_never_retried(
     class Core:
         editor = Editor()
         db = FakeDB()
-        def ingest(self, *_args):
+        def ingest(self, *_args, record_poll_cursor, pinned_title_review):
+            assert record_poll_cursor is False
+            assert pinned_title_review is False
             raise AssertionError("unknown model outcome must not ingest")
         def edit_story(self, *_args):
             raise AssertionError("unknown model outcome must not draft")
@@ -824,7 +949,9 @@ def test_hub_ingest_failure_keeps_both_durable_language_receipts_and_never_repla
         db = SimpleNamespace(session=SimpleNamespace(begin=lambda: contextlib.nullcontext(
             SimpleNamespace(get=lambda *_args: None))))
 
-        def ingest(self, *_args):
+        def ingest(self, *_args, record_poll_cursor, pinned_title_review):
+            assert record_poll_cursor is False
+            assert pinned_title_review is False
             assert len(persisted_language_checks) == 2
             raise RuntimeError("synthetic Hub ingest interruption")
 
@@ -847,6 +974,43 @@ def test_hub_ingest_failure_keeps_both_durable_language_receipts_and_never_repla
     result = prepare_one(Core(), object(), EVENT_CONNECTION, instance_id="e3-news", observation_id=observation_id)
     assert result["state"] == "no_candidate"
     assert models_called == ["language", "language_review"]
+
+
+def test_stale_digest_entry_does_not_block_preparation_queue(monkeypatch):
+    import news_prepare_claims
+    import news_preview
+    import news_store
+    import registry
+
+    record = {"config": {"instance_id": "e3-news", "profile": "news",
+                          "topics": {"languages": ["ru"]},
+                          "pipeline": {"translation": "none", "independent_review": "required"}},
+              "revision": 7}
+    monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
+    monkeypatch.delenv("EDITORIAL_NEWS_RECHECK_TITLE_ID", raising=False)
+    monkeypatch.setattr(registry, "get_current_profile", lambda *_: record)
+    monkeypatch.setattr(registry, "get_source_polling_activation", lambda *_: {
+        "state": "polling", "profile_revision": 7, "source_ids": ["source-a"],
+    })
+    monkeypatch.setattr(news_store, "read_event_digest", lambda *_: {"events": [
+        {"observation_id": observation_id, "source_id": "source-a"}
+        for observation_id in ("superseded", "next")
+    ]})
+    monkeypatch.setattr(news_prepare_claims, "read_claim", lambda *_, **__: None)
+    calls = []
+
+    def preview(*args):
+        calls.append(args[3])
+        code = ("NEWS_PREVIEW_OBSERVATION_UNAVAILABLE" if args[3] == "superseded"
+                else "NEWS_PREVIEW_SOURCE_UNAVAILABLE")
+        raise news_store.NewsStoreError(code)
+
+    monkeypatch.setattr(news_preview, "preview_news_item", preview)
+    with pytest.raises(news_store.NewsStoreError, match="NEWS_PREVIEW_SOURCE_UNAVAILABLE"):
+        prepare_one(object(), object(), EVENT_CONNECTION, instance_id="e3-news")
+    assert calls == ["superseded", "next"]
+    with pytest.raises(news_store.NewsStoreError, match="NEWS_PREVIEW_OBSERVATION_UNAVAILABLE"):
+        prepare_one(object(), object(), EVENT_CONNECTION, instance_id="e3-news", observation_id="superseded")
 
 
 def test_preview_language_rejection_becomes_durable_and_is_not_retried(monkeypatch):

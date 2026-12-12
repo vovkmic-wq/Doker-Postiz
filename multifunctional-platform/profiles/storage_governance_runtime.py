@@ -29,6 +29,12 @@ _POLICY_FIELDS = {
     "restore_max_age_seconds", "volumes", "data_classes", "measurement_evidence", "approval",
     "signature",
 }
+_POLICY_V3_BASE_FIELDS = (_POLICY_FIELDS - {"valid_from", "valid_until"}) | {
+    "continuity_mode", "allowed_operations",
+}
+_POLICY_V3_BOUNDED_FIELDS = _POLICY_V3_BASE_FIELDS | {"valid_from", "valid_until"}
+_RUNTIME_OPERATIONS = {"new_collection", "new_preparation", "new_generation", "new_send"}
+_CONTINUITY_MODE = "collection_only_until_revoked"
 _EVIDENCE_FIELDS = {
     "window_id", "report_sha256", "report_schema_sha256", "observer_id", "observer_version",
     "observer_image_digest", "observer_config_sha256", "window_started_at", "window_ended_at",
@@ -42,6 +48,11 @@ _VM113_APPROVED_WINDOW_ID = "d12-vm113-omv-20261201T043009Z"
 _VM113_APPROVED_WINDOW_SECONDS = 259199.137138
 _VM113_APPROVED_JOURNAL_SHA256 = "62def0cd9f05d7771e862a4b113822e9abb50eab7a4a57119bb80e7c6cbdccb1"
 _VM113_COLLECTION_BOOTSTRAP = "vm113-news-ru-measure-on-start-v1"
+_VM113_SHORT_CONTROL_EXCEPTION = "vm113-news-ru-short-control-window-v1"
+_VM113_SHORT_CONTROL_WINDOW_PREFIX = "vm113-news-ru-control-"
+_VM113_SHORT_CONTROL_MIN_SECONDS = 120
+_VM113_SHORT_CONTROL_MAX_VALIDITY_SECONDS = 24 * 60 * 60
+_VM113_SHORT_CONTROL_OPERATIONS = {"new_collection", "new_preparation", "new_send"}
 _SNAPSHOT_FIELDS = {
     "schema", "snapshot_id", "instance_id", "profile", "policy_id", "policy_revision",
     "observed_at", "collector", "coverage", "metrics", "signature",
@@ -98,9 +109,38 @@ def validate_signature_envelope(value: Any) -> dict[str, str]:
 
 def validate_runtime_policy(policy: Any, *, now: datetime | None = None) -> dict[str, Any]:
     """Validate a production policy bound to complete, approved D12 evidence."""
-    if not isinstance(policy, dict) or set(policy) != _POLICY_FIELDS:
+    if not isinstance(policy, dict):
         raise ValueError("STORAGE_RUNTIME_POLICY_SHAPE_INVALID")
-    if (policy["schema"] != "storage-policy-v2" or policy["mode"] != "runtime"
+
+    schema = policy.get("schema")
+    continuous_collection = False
+    if schema == "storage-policy-v2":
+        if set(policy) != _POLICY_FIELDS:
+            raise ValueError("STORAGE_RUNTIME_POLICY_SHAPE_INVALID")
+    elif schema == "storage-policy-v3":
+        continuity_mode = policy.get("continuity_mode")
+        if continuity_mode == _CONTINUITY_MODE:
+            if set(policy) != _POLICY_V3_BASE_FIELDS:
+                raise ValueError("STORAGE_RUNTIME_POLICY_SHAPE_INVALID")
+            if (policy.get("instance_id") != "news-ru-production-vm113"
+                    or policy.get("profile") != "news"
+                    or policy.get("allowed_operations") != ["new_collection"]):
+                raise ValueError("STORAGE_RUNTIME_POLICY_CONTINUITY_SCOPE_INVALID")
+            continuous_collection = True
+        elif continuity_mode == "bounded":
+            if set(policy) != _POLICY_V3_BOUNDED_FIELDS:
+                raise ValueError("STORAGE_RUNTIME_POLICY_SHAPE_INVALID")
+        else:
+            raise ValueError("STORAGE_RUNTIME_POLICY_CONTINUITY_INVALID")
+        operations = policy.get("allowed_operations")
+        if (not isinstance(operations, list) or not operations
+                or any(not isinstance(item, str) or item not in _RUNTIME_OPERATIONS for item in operations)
+                or len(set(operations)) != len(operations)):
+            raise ValueError("STORAGE_RUNTIME_POLICY_OPERATIONS_INVALID")
+    else:
+        raise ValueError("STORAGE_RUNTIME_POLICY_IDENTITY_INVALID")
+
+    if (policy["mode"] != "runtime"
             or policy["synthetic_only"] is not False or policy["profile"] not in _PROFILES):
         raise ValueError("STORAGE_RUNTIME_POLICY_IDENTITY_INVALID")
     validate_signature_envelope(policy["signature"])
@@ -116,6 +156,7 @@ def validate_runtime_policy(policy: Any, *, now: datetime | None = None) -> dict
     if not isinstance(approval, dict) or set(approval) - exception_fields - {"bootstrap"} != _APPROVAL_FIELDS:
         raise ValueError("STORAGE_RUNTIME_POLICY_APPROVAL_SHAPE_INVALID")
     bootstrap = "bootstrap" in approval
+    short_control = approval.get("window_exception") == _VM113_SHORT_CONTROL_EXCEPTION
     evidence = policy["measurement_evidence"]
     if not isinstance(evidence, dict) or set(evidence) != _EVIDENCE_FIELDS:
         raise ValueError("STORAGE_RUNTIME_POLICY_EVIDENCE_SHAPE_INVALID")
@@ -136,13 +177,15 @@ def validate_runtime_policy(policy: Any, *, now: datetime | None = None) -> dict
                       "backup_build_reserve_inodes"):
             if type(volume[field]) is not int or volume[field] <= 0:
                 raise ValueError("STORAGE_RUNTIME_POLICY_RESERVE_UNMEASURED")
-        if deferred_peaks:
-            for floor, reserve in (("hard_free_bytes", _RESERVE_FIELDS), ("hard_free_inodes", _INODE_RESERVE_FIELDS)):
+        for floor, reserve in (("hard_free_bytes", _RESERVE_FIELDS), ("hard_free_inodes", _INODE_RESERVE_FIELDS)):
+            measured_peak = volume[reserve[-1]]
+            if deferred_peaks or (short_control and measured_peak == 0):
                 critical = sum(volume[field] for field in reserve[:-1])
-                if volume[reserve[-1]] != 0 or volume[floor] < critical + (critical + 3) // 4:
-                    raise ValueError("STORAGE_RUNTIME_POLICY_BOOTSTRAP_RESERVE_INVALID")
-        elif any(volume[field] <= 0 for field in ("measured_peak_bytes", "measured_peak_inodes")):
-            raise ValueError("STORAGE_RUNTIME_POLICY_RESERVE_UNMEASURED")
+                if measured_peak != 0 or volume[floor] < critical + (critical + 3) // 4:
+                    raise ValueError("STORAGE_RUNTIME_POLICY_SHORT_CONTROL_RESERVE_INVALID" if short_control
+                                     else "STORAGE_RUNTIME_POLICY_BOOTSTRAP_RESERVE_INVALID")
+            elif measured_peak <= 0:
+                raise ValueError("STORAGE_RUNTIME_POLICY_RESERVE_UNMEASURED")
     for data_class in policy["data_classes"]:
         if data_class["max_hot_bytes"] <= 0:
             raise ValueError("STORAGE_RUNTIME_POLICY_CLASS_BUDGET_UNMEASURED")
@@ -150,14 +193,15 @@ def validate_runtime_policy(policy: Any, *, now: datetime | None = None) -> dict
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("STORAGE_RUNTIME_POLICY_TIME_INVALID")
-    valid_from = _time(policy["valid_from"], "STORAGE_RUNTIME_POLICY_VALIDITY_INVALID")
-    valid_until = _time(policy["valid_until"], "STORAGE_RUNTIME_POLICY_VALIDITY_INVALID")
     now = now.astimezone(timezone.utc)
-    if not valid_from < valid_until or not valid_from <= now < valid_until:
-        raise ValueError("STORAGE_RUNTIME_POLICY_EXPIRED")
-    if ((valid_until - valid_from).total_seconds() > _MAX_POLICY_VALIDITY_SECONDS
-            or (valid_until - now).total_seconds() > _MAX_POLICY_VALIDITY_SECONDS):
-        raise ValueError("STORAGE_RUNTIME_POLICY_VALIDITY_TOO_LONG")
+    if not continuous_collection:
+        valid_from = _time(policy["valid_from"], "STORAGE_RUNTIME_POLICY_VALIDITY_INVALID")
+        valid_until = _time(policy["valid_until"], "STORAGE_RUNTIME_POLICY_VALIDITY_INVALID")
+        if not valid_from < valid_until or not valid_from <= now < valid_until:
+            raise ValueError("STORAGE_RUNTIME_POLICY_EXPIRED")
+        if ((valid_until - valid_from).total_seconds() > _MAX_POLICY_VALIDITY_SECONDS
+                or (valid_until - now).total_seconds() > _MAX_POLICY_VALIDITY_SECONDS):
+            raise ValueError("STORAGE_RUNTIME_POLICY_VALIDITY_TOO_LONG")
 
     _identity(evidence["window_id"], "STORAGE_RUNTIME_POLICY_EVIDENCE_ID_INVALID")
     for field in ("report_sha256", "report_schema_sha256", "observer_config_sha256", "registry_sha256",
@@ -175,16 +219,28 @@ def validate_runtime_policy(policy: Any, *, now: datetime | None = None) -> dict
     evidence_age = (now - ended).total_seconds()
     if evidence_age < 0:
         raise ValueError("STORAGE_RUNTIME_POLICY_WINDOW_INVALID")
-    if evidence_age > _MAX_D12_EVIDENCE_AGE_SECONDS:
+    if evidence_age > _MAX_D12_EVIDENCE_AGE_SECONDS and not continuous_collection:
         raise ValueError("STORAGE_RUNTIME_POLICY_EVIDENCE_STALE")
     if bootstrap and (approval["bootstrap"] != _VM113_COLLECTION_BOOTSTRAP
                       or instance_id != "news-ru-production-vm113" or policy["profile"] != "news"
-                      or (valid_until - valid_from).total_seconds() > 86400
+                      or (not continuous_collection
+                          and (valid_until - valid_from).total_seconds() > 86400)
                       or evidence["throughput_per_hour"] is not None):
         raise ValueError("STORAGE_RUNTIME_POLICY_BOOTSTRAP_INVALID")
     startup_baseline = bootstrap and deferred_peaks and not (approval.keys() & exception_fields)
     minimum_window = _MIN_BOOTSTRAP_BASELINE_SECONDS if startup_baseline else _MIN_D12_WINDOW_SECONDS
-    if approval.keys() & exception_fields:
+    minimum_samples = 2
+    if short_control:
+        journal_sha = _sha(approval.get("window_journal_sha256"), "STORAGE_RUNTIME_POLICY_WINDOW_EXCEPTION_INVALID")
+        if (schema != "storage-policy-v3" or policy.get("continuity_mode") != "bounded" or bootstrap
+                or instance_id != "news-ru-production-vm113" or policy["profile"] != "news"
+                or set(policy["allowed_operations"]) != _VM113_SHORT_CONTROL_OPERATIONS
+                or evidence["window_id"] != _VM113_SHORT_CONTROL_WINDOW_PREFIX + journal_sha
+                or (valid_until - valid_from).total_seconds() > _VM113_SHORT_CONTROL_MAX_VALIDITY_SECONDS):
+            raise ValueError("STORAGE_RUNTIME_POLICY_WINDOW_EXCEPTION_INVALID")
+        minimum_window = _VM113_SHORT_CONTROL_MIN_SECONDS
+        minimum_samples = 3
+    elif approval.keys() & exception_fields:
         if (approval.get("window_exception") != _VM113_WINDOW_EXCEPTION
                 or approval.get("window_journal_sha256") != _VM113_APPROVED_JOURNAL_SHA256
                 or instance_id != "news-ru-production-vm113" or policy["profile"] != "news"
@@ -193,12 +249,13 @@ def validate_runtime_policy(policy: Any, *, now: datetime | None = None) -> dict
             raise ValueError("STORAGE_RUNTIME_POLICY_WINDOW_EXCEPTION_INVALID")
         minimum_window -= 1
     if (window_seconds < minimum_window or ended > now
-            or type(evidence["sample_count"]) is not int or evidence["sample_count"] < 2
+            or type(evidence["sample_count"]) is not int or evidence["sample_count"] < minimum_samples
             or type(evidence["sample_interval_seconds"]) is not int
             or evidence["sample_interval_seconds"] < 1
             or (evidence["sample_count"] - 1) * evidence["sample_interval_seconds"] < window_seconds
-            or (not bootstrap and (type(evidence["throughput_per_hour"]) is not int
-                                   or evidence["throughput_per_hour"] < 1))):
+            or (not bootstrap and not continuous_collection
+                and (type(evidence["throughput_per_hour"]) is not int
+                     or evidence["throughput_per_hour"] < 1))):
         raise ValueError("STORAGE_RUNTIME_POLICY_WINDOW_INVALID")
     guest_fraction = evidence["minimum_guest_elapsed_fraction"]
     if (type(guest_fraction) not in (int, float) or not math.isfinite(guest_fraction)
@@ -215,12 +272,13 @@ def validate_runtime_policy(policy: Any, *, now: datetime | None = None) -> dict
     peaks = evidence["volume_peaks"]
     if not deferred_peaks and (not isinstance(peaks, list) or len(peaks) != len(policy["volumes"])):
         raise ValueError("STORAGE_RUNTIME_POLICY_PEAK_EVIDENCE_INVALID")
+    minimum_peak = 0 if short_control else 1
     peak_index = {}
     for peak in peaks or ():
         if (not isinstance(peak, dict) or set(peak) != {"volume_id", "measured_peak_bytes", "measured_peak_inodes"}
                 or not isinstance(peak["volume_id"], str)
-                or type(peak["measured_peak_bytes"]) is not int or peak["measured_peak_bytes"] <= 0
-                or type(peak["measured_peak_inodes"]) is not int or peak["measured_peak_inodes"] <= 0
+                or type(peak["measured_peak_bytes"]) is not int or peak["measured_peak_bytes"] < minimum_peak
+                or type(peak["measured_peak_inodes"]) is not int or peak["measured_peak_inodes"] < minimum_peak
                 or peak["volume_id"] in peak_index):
             raise ValueError("STORAGE_RUNTIME_POLICY_PEAK_EVIDENCE_INVALID")
         peak_index[peak["volume_id"]] = peak
@@ -300,7 +358,10 @@ def evaluate_runtime_storage(snapshot: Any, policy: Any, *, now: datetime | None
     if "bootstrap" in policy["approval"]:
         for operation in ("new_preparation", "new_generation", "new_send"):
             report["gates"][operation] = "blocked"
-    report["policy_schema"] = "storage-policy-v2"
+    if policy["schema"] == "storage-policy-v3":
+        for operation in _RUNTIME_OPERATIONS - set(policy["allowed_operations"]):
+            report["gates"][operation] = "blocked"
+    report["policy_schema"] = policy["schema"]
     report["policy_id"] = policy["policy_id"]
     report["policy_revision"] = policy["revision"]
     report["snapshot_id"] = snapshot["snapshot_id"]

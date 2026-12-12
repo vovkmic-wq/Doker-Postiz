@@ -1,5 +1,6 @@
 import copy
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,6 +13,29 @@ COLLECTOR_SHA = "2" * 64
 HELPER_CONFIG_SHA = "7" * 64
 IMAGE_DIGEST = "sha256:" + "3" * 64
 NONCE = "4" * 64
+
+
+@pytest.mark.parametrize("root_statx_id", [27, 99])
+def test_scan_statx_requires_fdinfo_agreement_and_falls_back_per_descriptor(
+    monkeypatch, root_statx_id,
+):
+    def statx(fd, path, flags, mask, result):
+        assert (path, flags, mask) == (b"", 0x1000, 0x1000)
+        entry = result._obj
+        entry.mask = mask if fd != 5 else 0
+        entry.mount_id = {3: root_statx_id, 4: 31, 5: 0}[fd]
+        return 0
+
+    monkeypatch.setattr(metrics.sys, "platform", "linux")
+    monkeypatch.setattr(metrics.ctypes, "CDLL", lambda *_args, **_kwargs: SimpleNamespace(statx=statx))
+    monkeypatch.setattr(metrics._mount, "_mount_id", lambda fd: {3: b"27", 5: b"42"}[fd])
+    if root_statx_id != 27:
+        with pytest.raises(ValueError, match="STORAGE_HOST_MOUNT_IDENTITY_MISMATCH"):
+            metrics._scan_mount_id(3)
+        return
+    reader = metrics._scan_mount_id(3)
+    assert reader(4) == b"31"
+    assert reader(5) == b"42"
 
 
 def config():

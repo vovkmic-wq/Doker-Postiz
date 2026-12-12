@@ -1,4 +1,4 @@
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import json
 from pathlib import Path
 import stat
@@ -7,7 +7,38 @@ from types import SimpleNamespace
 
 import pytest
 
+import storage_admission as admission
 import storage_snapshot_publish as publisher
+from test_storage_governance_runtime import NOW, POLICY_KEY_ID, POLICY_PRIVATE_KEY, public_key_pem, runtime_policy, signed
+
+
+@pytest.mark.parametrize("failures,expected_attempts", [
+    (["STORAGE_PUBLISH_BUSY"] * 2, 3),
+    (["STORAGE_PUBLISH_BUSY"] * 5, 5),
+    (["STORAGE_PUBLISH_LOCK_INVALID"], 1),
+])
+def test_suspension_lock_only_waits_for_bounded_contention(monkeypatch, failures, expected_attempts):
+    attempts = []
+    sleeps = []
+
+    @contextmanager
+    def lock(inputs):
+        attempts.append(inputs)
+        if len(attempts) <= len(failures):
+            raise ValueError(failures[len(attempts) - 1])
+        yield "opened"
+
+    path = Path("fixture")
+    monkeypatch.setattr(publisher, "_publication_lock", lock)
+    monkeypatch.setattr(publisher.time, "sleep", sleeps.append)
+    if expected_attempts <= len(failures):
+        with pytest.raises(ValueError, match=failures[-1]), publisher._suspension_lock(path):
+            pytest.fail("failed lock acquisition must not suspend publication")
+    else:
+        with publisher._suspension_lock(path) as opened:
+            assert opened == "opened"
+    assert attempts == [path] * expected_attempts
+    assert sleeps == [0.25] * (expected_attempts - 1)
 
 
 def _pinned_directory_env(monkeypatch, inputs):
@@ -302,7 +333,7 @@ def test_mount_generation_change_after_lock_is_rejected(monkeypatch, tmp_path, s
     assert calls >= 2
 
 
-def _install_publish_snapshot_fixture(monkeypatch, inputs, *, fail_ready=False):
+def _install_publish_snapshot_fixture(monkeypatch, inputs, *, fail_ready=False, fail_suspension=False):
     policy_bytes = b"synthetic signed policy bytes"
     (inputs / "policy.json").write_bytes(policy_bytes)
     config = {name: None for name in publisher._CONFIG_FIELDS}
@@ -339,7 +370,8 @@ def _install_publish_snapshot_fixture(monkeypatch, inputs, *, fail_ready=False):
         replace_document = publisher._replace_document
 
         def fail_ready_write(directory, filename, payload, **kwargs):
-            if filename == publisher.SNAPSHOT_READY_FILE:
+            if (filename == publisher.SNAPSHOT_READY_FILE
+                    and (fail_suspension or json.loads(payload)["schema"] == publisher.SNAPSHOT_READY_SCHEMA)):
                 raise OSError("synthetic ready write failure")
             replace_document(directory, filename, payload, **kwargs)
 
@@ -376,7 +408,397 @@ def test_first_snapshot_publication_writes_snapshot_then_ready(monkeypatch, tmp_
     }
 
 
-def test_ready_write_failure_after_snapshot_rename_leaves_admission_closed(monkeypatch, tmp_path):
+@pytest.mark.parametrize("collection_error", [None, "STORAGE_COMPONENT_SCAN_LIMIT"])
+def test_refresh_collects_without_exclusive_lock_or_touching_previous_pair(
+    monkeypatch, tmp_path, collection_error,
+):
+    policy_bytes, snapshot = _install_publish_snapshot_fixture(monkeypatch, tmp_path)
+    previous = {
+        **snapshot, "snapshot_id": "snapshot-synthetic-previous", "observed_at": "2026-12-06T11:59:00Z",
+    }
+    snapshot_path = tmp_path / "snapshot.json"
+    ready_path = tmp_path / publisher.SNAPSHOT_READY_FILE
+    old_snapshot = publisher.canonical_json(previous)
+    old_sha = publisher.hashlib.sha256(old_snapshot).hexdigest()
+    old_ready = publisher.canonical_json({
+        "schema": publisher.SNAPSHOT_READY_SCHEMA, "snapshot_sha256": old_sha,
+    })
+    snapshot_path.write_bytes(old_snapshot)
+    ready_path.write_bytes(old_ready)
+    initial_reader = publisher._read_only_json
+    events = []
+    locked = False
+
+    @contextmanager
+    def lock(_inputs):
+        nonlocal locked
+        assert not locked
+        locked = True
+        events.append("enter")
+        try:
+            yield None
+        finally:
+            events.append("exit")
+            locked = False
+
+    def collect(**_kwargs):
+        assert not locked
+        assert snapshot_path.read_bytes() == old_snapshot
+        assert ready_path.read_bytes() == old_ready
+        events.append("collect")
+        if collection_error:
+            raise ValueError(collection_error)
+        return snapshot
+
+    monkeypatch.setattr(publisher, "_publication_lock", lock)
+    monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
+    monkeypatch.setattr(publisher, "produce_storage_snapshot", collect)
+    monkeypatch.setattr(publisher, "_read_only_json", lambda directory, name: (
+        (previous, old_sha) if name == "snapshot.json" else initial_reader(directory, name)
+    ))
+    monkeypatch.setattr(publisher, "_verify", lambda *_args: None)
+
+    def refresh():
+        return publisher.publish_snapshot(
+            inputs=tmp_path, evidence=tmp_path, keys=tmp_path,
+            policy_pin=publisher.hashlib.sha256(policy_bytes).hexdigest(), image_digest="sha256:" + "4" * 64,
+            boundary_pin="5" * 64, support_pin="2" * 64,
+        )
+
+    if collection_error:
+        with pytest.raises(ValueError, match=f"^{collection_error}$"):
+            refresh()
+        assert events == ["enter", "exit", "collect"]
+        assert snapshot_path.read_bytes() == old_snapshot
+        assert ready_path.read_bytes() == old_ready
+        return
+
+    assert refresh() == snapshot["snapshot_id"]
+    assert events == ["enter", "exit", "collect", "enter", "exit"]
+    new_snapshot = snapshot_path.read_bytes()
+    assert json.loads(new_snapshot) == snapshot
+    assert json.loads(ready_path.read_bytes())["snapshot_sha256"] == publisher.hashlib.sha256(
+        new_snapshot
+    ).hexdigest()
+
+
+def test_policy_change_while_collecting_prevents_candidate_commit(monkeypatch, tmp_path):
+    policy_bytes, snapshot = _install_publish_snapshot_fixture(monkeypatch, tmp_path)
+    ready_path = tmp_path / publisher.SNAPSHOT_READY_FILE
+    ready_path.write_bytes(b"old readiness")
+    policy_path = tmp_path / "policy.json"
+
+    def collect(**_kwargs):
+        policy_path.write_bytes(b"replacement policy")
+        return snapshot
+
+    monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
+    monkeypatch.setattr(publisher, "_read_bytes", lambda path, *_args, **_kwargs: path.read_bytes()
+                        if path in {policy_path, ready_path} else b"fixture key")
+    monkeypatch.setattr(publisher, "produce_storage_snapshot", collect)
+    with pytest.raises(ValueError, match="^STORAGE_PUBLISH_POLICY_CHANGED$"):
+        publisher.publish_snapshot(
+            inputs=tmp_path, evidence=tmp_path, keys=tmp_path,
+            policy_pin=publisher.hashlib.sha256(policy_bytes).hexdigest(), image_digest="sha256:" + "4" * 64,
+            boundary_pin="5" * 64, support_pin="2" * 64,
+        )
+    assert json.loads(ready_path.read_bytes())["schema"] == "storage-snapshot-suspended-v1"
+    assert not (tmp_path / "snapshot.json").exists()
+
+
+def test_direct_publish_checks_live_floor_before_collecting_metrics(monkeypatch, tmp_path):
+    policy_bytes, _ = _install_publish_snapshot_fixture(monkeypatch, tmp_path)
+    policy_pin = publisher.hashlib.sha256(policy_bytes).hexdigest()
+    ready = tmp_path / publisher.SNAPSHOT_READY_FILE
+    ready.write_bytes(b"old readiness")
+    policy = {"volumes": []}
+    checks = []
+
+    def preflight(document, _config, *, host_docker_enabled):
+        assert document is policy and not host_docker_enabled
+        checks.append("live floor")
+        raise ValueError("STORAGE_PUBLISH_HARD_CAPACITY_FLOOR")
+
+    monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
+    monkeypatch.setattr(publisher, "_parse_read_only_json_bytes", lambda payload: (policy, policy_pin))
+    monkeypatch.setattr(publisher, "produce_storage_snapshot", lambda **kwargs: kwargs["collect"]())
+    monkeypatch.setattr(publisher, "_check_volume_preflight", preflight)
+    monkeypatch.setattr(publisher, "_collect", lambda *_args, **_kwargs: pytest.fail("unexpected full collection"))
+
+    with pytest.raises(ValueError, match="^STORAGE_PUBLISH_HARD_CAPACITY_FLOOR$"):
+        publisher.publish_snapshot(
+            inputs=tmp_path, evidence=tmp_path, keys=tmp_path, policy_pin=policy_pin,
+            image_digest="sha256:" + "4" * 64, boundary_pin="5" * 64, support_pin="2" * 64,
+        )
+    assert checks == ["live floor"]
+    assert json.loads(ready.read_bytes())["schema"] == "storage-snapshot-suspended-v1"
+    assert not (tmp_path / "snapshot.json").exists()
+
+
+@pytest.mark.parametrize(("fault", "error"), [
+    (None, None),
+    ("floor", "STORAGE_PUBLISH_HARD_CAPACITY_FLOOR"),
+    ("mount", "STORAGE_MOUNT_IDENTITY_MISMATCH"),
+    ("schema", "STORAGE_PUBLISH_VOLUME_SAMPLE_INVALID"),
+])
+def test_publisher_signs_only_the_volume_sample_after_full_collection(monkeypatch, tmp_path, fault, error):
+    _, snapshot = _install_publish_snapshot_fixture(monkeypatch, tmp_path)
+    policy = runtime_policy()
+    policy_bytes = publisher.canonical_json(policy)
+    policy_path = tmp_path / "policy.json"
+    policy_path.write_bytes(policy_bytes)
+    ready = tmp_path / publisher.SNAPSHOT_READY_FILE
+    ready.write_bytes(b"old readiness")
+    volume = policy["volumes"][0]
+    first = {key: volume[key] for key in ("volume_id", "mount_path", "consumers")}
+    first.update(mounted=True, total_bytes=100000, total_inodes=100000, free_bytes=50000, free_inodes=50000)
+    final = first | {"free_bytes": 40000, "free_inodes": 39000}
+    checks = []
+
+    def measure(_config, *, host_docker_enabled):
+        assert not host_docker_enabled
+        if not checks:
+            checks.append("initial volume sample")
+            return [first]
+        assert checks == ["initial volume sample", "component and database sample"]
+        checks.append("final volume sample")
+        if fault == "mount":
+            raise ValueError("STORAGE_MOUNT_IDENTITY_MISMATCH")
+        changes = {"floor": {"free_bytes": 0}, "schema": {"free_inodes": True}}
+        return [final | changes.get(fault, {})]
+
+    def collect(_config, _keys, *, host_docker_enabled, checked_volumes):
+        assert not host_docker_enabled and checked_volumes == [first]
+        checks.append("component and database sample")
+        return {"volumes": checked_volumes, "components": [], "postgres": []}
+
+    monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
+    monkeypatch.setattr(publisher, "_read_bytes", lambda path, *_a, **_kw: path.read_bytes()
+                        if path in {policy_path, ready} else b"fixture key")
+    monkeypatch.setattr(publisher, "_collect_policy_bound_volumes", measure)
+    monkeypatch.setattr(publisher, "_collect", collect)
+    monkeypatch.setattr(publisher, "produce_storage_snapshot", lambda **kwargs: snapshot | {"metrics": kwargs["collect"]()})
+
+    def publish():
+        return publisher.publish_snapshot(
+            inputs=tmp_path, evidence=tmp_path, keys=tmp_path,
+            policy_pin=publisher.hashlib.sha256(policy_bytes).hexdigest(),
+            image_digest="sha256:" + "4" * 64, boundary_pin="5" * 64, support_pin="2" * 64,
+        )
+
+    snapshot_path = tmp_path / "snapshot.json"
+    if error:
+        with pytest.raises(ValueError, match=f"^{error}$"):
+            publish()
+        assert json.loads(ready.read_bytes())["schema"] == "storage-snapshot-suspended-v1"
+        assert not snapshot_path.exists()
+    else:
+        assert publish() == snapshot["snapshot_id"]
+        assert json.loads(snapshot_path.read_bytes())["metrics"]["volumes"] == [final]
+        assert json.loads(ready.read_bytes())["snapshot_sha256"] == publisher.hashlib.sha256(
+            snapshot_path.read_bytes()
+        ).hexdigest()
+    assert checks == ["initial volume sample", "component and database sample", "final volume sample"]
+
+
+def test_suspension_writes_unique_nonready_markers_even_when_already_suspended(monkeypatch, tmp_path):
+    ready_path = tmp_path / publisher.SNAPSHOT_READY_FILE
+    snapshot_path = tmp_path / "snapshot.json"
+    snapshot_path.write_bytes(b"old snapshot")
+    snapshot_sha = publisher.hashlib.sha256(snapshot_path.read_bytes()).hexdigest()
+
+    def read_admission_json(directory, name, **_kwargs):
+        payload = (directory / name).read_bytes()
+        return json.loads(payload), publisher.hashlib.sha256(payload).hexdigest()
+
+    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
+    monkeypatch.setattr(admission, "_read_only_json", read_admission_json)
+    expected_generations = ("a" * 32, "b" * 32)
+    tokens = iter(expected_generations)
+
+    def token_hex(size):
+        assert size == 16
+        return next(tokens)
+
+    monkeypatch.setattr(publisher.secrets, "token_hex", token_hex)
+
+    assert not ready_path.exists()
+    for generation in expected_generations:
+        publisher._suspend_publication(tmp_path)
+        assert json.loads(ready_path.read_bytes()) == {
+            "schema": "storage-snapshot-suspended-v1", "generation": generation,
+        }
+        assert not admission._published_snapshot_ready(tmp_path, snapshot_sha)
+        assert snapshot_path.read_bytes() == b"old snapshot"
+
+
+@pytest.mark.parametrize("baseline", [None, b"old readiness"])
+@pytest.mark.parametrize("newer_generation", [False, True])
+def test_conditional_suspension_requires_matching_ready_generation(
+    monkeypatch, tmp_path, baseline, newer_generation,
+):
+    ready_path = tmp_path / publisher.SNAPSHOT_READY_FILE
+    expected_ready = "absent" if baseline is None else publisher.hashlib.sha256(baseline).hexdigest()
+    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
+    monkeypatch.setattr(publisher, "_read_bytes", lambda path, _maximum: path.read_bytes())
+    if newer_generation:
+        ready_path.write_bytes(b"newer readiness")
+        with pytest.raises(ValueError, match="^STORAGE_PUBLISH_GENERATION_CHANGED$"):
+            publisher._suspend_publication(tmp_path, expected_ready=expected_ready)
+        assert ready_path.read_bytes() == b"newer readiness"
+    else:
+        if baseline is not None:
+            ready_path.write_bytes(baseline)
+        publisher._suspend_publication(tmp_path, expected_ready=expected_ready)
+        assert json.loads(ready_path.read_bytes())["schema"] == "storage-snapshot-suspended-v1"
+
+
+@pytest.mark.parametrize(("change", "error"), [
+    ({}, None),
+    ({"free_bytes": 760}, "STORAGE_PUBLISH_HARD_CAPACITY_FLOOR"),
+    ({"free_inodes": 440}, "STORAGE_PUBLISH_HARD_CAPACITY_FLOOR"),
+    ({"mounted": False}, "STORAGE_PUBLISH_VOLUME_SCOPE_MISMATCH"),
+    ({"mount_path": "/srv/different"}, "STORAGE_PUBLISH_VOLUME_SCOPE_MISMATCH"),
+])
+def test_volume_preflight_uses_policy_reserves_and_checks_current_mount(monkeypatch, change, error):
+    configured = {
+        "volume_id": "news-data", "mount_path": "/srv/news", "consumers": ["postgres"],
+        "hard_free_bytes": 100, "hard_free_inodes": 100,
+        "wal_peak_bytes": 100, "temporary_peak_bytes": 100, "restore_reserve_bytes": 100,
+        "log_reserve_bytes": 10, "backup_build_reserve_bytes": 200, "measured_peak_bytes": 1000,
+        "temporary_peak_inodes": 40, "restore_reserve_inodes": 40, "log_reserve_inodes": 10,
+        "backup_build_reserve_inodes": 100, "measured_peak_inodes": 1000,
+    }
+    volume = {
+        "volume_id": "news-data", "mount_path": "/srv/news", "consumers": ["postgres"], "mounted": True,
+        "total_bytes": 10_000, "free_bytes": 761, "total_inodes": 10_000, "free_inodes": 441,
+    }
+    config = {"components": {"volumes": []}}
+
+    def collect(actual, *, host_docker_enabled):
+        assert actual is config and host_docker_enabled
+        return [volume | change]
+
+    monkeypatch.setattr(publisher, "_collect_policy_bound_volumes", collect)
+    if error is None:
+        publisher._check_volume_preflight({"volumes": [configured]}, config, host_docker_enabled=True)
+    else:
+        with pytest.raises(ValueError, match=f"^{error}$"):
+            publisher._check_volume_preflight({"volumes": [configured]}, config, host_docker_enabled=True)
+
+
+@pytest.mark.parametrize(("fault", "error"), [
+    (None, None),
+    ("signature", "STORAGE_PRODUCER_POLICY_SIGNATURE_INVALID"),
+    ("collector", "STORAGE_RUNTIME_COLLECTOR_MISMATCH"),
+    ("image", "STORAGE_RUNTIME_COLLECTOR_MISMATCH"),
+])
+def test_volume_preflight_validates_signed_policy_and_collector_before_sampling(
+    monkeypatch, tmp_path, fault, error,
+):
+    config = dict.fromkeys(publisher._CONFIG_FIELDS)
+    policy = runtime_policy()
+    measurement = policy["measurement_evidence"]
+    config.update(
+        schema="storage-collector-config-v1", policy_key_id=POLICY_KEY_ID,
+        observer_id=measurement["observer_id"], observer_version=measurement["observer_version"],
+    )
+    collector_bytes = publisher.canonical_json(config)
+    measurement["observer_config_sha256"] = publisher.hashlib.sha256(collector_bytes).hexdigest()
+    signed(policy, key_id=POLICY_KEY_ID, private_key=POLICY_PRIVATE_KEY)
+    if fault == "signature":
+        policy["revision"] += 1
+    elif fault == "collector":
+        collector_bytes = publisher.canonical_json(config | {"observer_version": "drifted"})
+    policy_bytes = publisher.canonical_json(policy)
+    image = "sha256:" + "f" * 64 if fault == "image" else measurement["observer_image_digest"]
+    ready = tmp_path / publisher.SNAPSHOT_READY_FILE
+    ready.write_bytes(b"old readiness")
+    (tmp_path / "policy.json").write_bytes(policy_bytes)
+    (tmp_path / "policy.pub.pem").write_bytes(public_key_pem(POLICY_PRIVATE_KEY))
+    (tmp_path / "collector.json").write_bytes(collector_bytes)
+    monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
+    monkeypatch.setattr(publisher, "_read_bytes", lambda path, _maximum: path.read_bytes())
+    monkeypatch.setattr(publisher, "_read_only_json", lambda directory, name: publisher._parse_read_only_json_bytes(
+        (directory / name).read_bytes(),
+    ))
+    validate = publisher.validate_runtime_policy
+    monkeypatch.setattr(publisher, "validate_runtime_policy", lambda document: validate(document, now=NOW))
+    sampled = []
+    monkeypatch.setattr(publisher, "_check_volume_preflight", lambda *args, **kwargs: sampled.append((args, kwargs)))
+
+    def preflight():
+        return publisher._preflight_volumes(
+            inputs=tmp_path, evidence=tmp_path, keys=tmp_path,
+            policy_pin=publisher.hashlib.sha256(policy_bytes).hexdigest(), image_digest=image,
+        )
+
+    if error is None:
+        preflight()
+        assert sampled == [((policy, config), {"host_docker_enabled": False})]
+        assert ready.read_bytes() == b"old readiness"
+    else:
+        with pytest.raises(ValueError, match=f"^{error}$"):
+            preflight()
+        assert sampled == []
+        assert json.loads(ready.read_bytes())["schema"] == "storage-snapshot-suspended-v1"
+
+
+@pytest.mark.parametrize(("initial_ready", "concurrent_ready"), [
+    (None, None), (b"old readiness", None), (b"old readiness", b"newer readiness"),
+])
+def test_refresh_cannot_overwrite_concurrent_suspension_or_publication(
+    monkeypatch, tmp_path, initial_ready, concurrent_ready,
+):
+    policy_bytes, snapshot = _install_publish_snapshot_fixture(monkeypatch, tmp_path)
+    ready_path = tmp_path / publisher.SNAPSHOT_READY_FILE
+    if initial_ready is not None:
+        ready_path.write_bytes(initial_ready)
+    snapshot_path = tmp_path / "snapshot.json"
+    snapshot_path.write_bytes(b"old snapshot")
+
+    def collect(**_kwargs):
+        if concurrent_ready is None:
+            publisher._suspend_publication(tmp_path)
+        else:
+            snapshot_path.write_bytes(b"newer snapshot")
+            ready_path.write_bytes(concurrent_ready)
+        return snapshot
+
+    monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
+    monkeypatch.setattr(publisher, "_read_bytes", lambda path, *_args, **_kwargs: path.read_bytes()
+                        if path in {ready_path, tmp_path / "policy.json"} else b"fixture key")
+    monkeypatch.setattr(publisher, "produce_storage_snapshot", collect)
+    with pytest.raises(ValueError, match="^STORAGE_PUBLISH_GENERATION_CHANGED$"):
+        publisher.publish_snapshot(
+            inputs=tmp_path, evidence=tmp_path, keys=tmp_path,
+            policy_pin=publisher.hashlib.sha256(policy_bytes).hexdigest(), image_digest="sha256:" + "4" * 64,
+            boundary_pin="5" * 64, support_pin="2" * 64,
+        )
+    if concurrent_ready is None:
+        assert json.loads(ready_path.read_bytes())["schema"] == "storage-snapshot-suspended-v1"
+        assert snapshot_path.read_bytes() == b"old snapshot"
+    else:
+        assert ready_path.read_bytes() == concurrent_ready
+        assert snapshot_path.read_bytes() == b"newer snapshot"
+
+
+@pytest.mark.parametrize("fail_suspension", [False, True])
+def test_ready_write_failure_after_snapshot_rename_leaves_admission_closed(
+    monkeypatch, tmp_path, fail_suspension,
+):
     inputs = tmp_path / "inputs"
     inputs.mkdir(mode=0o700)
     inputs.chmod(0o700)
@@ -386,39 +808,81 @@ def test_ready_write_failure_after_snapshot_rename_leaves_admission_closed(monke
     old_ready = b'{"schema":"storage-snapshot-ready-v1","snapshot_sha256":"old"}'
     (inputs / publisher.SNAPSHOT_READY_FILE).write_bytes(old_ready)
     monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
     monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
-    policy_bytes, snapshot = _install_publish_snapshot_fixture(monkeypatch, inputs, fail_ready=True)
+    policy_bytes, snapshot = _install_publish_snapshot_fixture(
+        monkeypatch, inputs, fail_ready=True, fail_suspension=fail_suspension,
+    )
 
-    with pytest.raises(OSError, match="synthetic ready write failure"):
+    exception, error = (ValueError, "^STORAGE_PUBLISH_INVALIDATION_FAILED$") if fail_suspension else (
+        OSError, "synthetic ready write failure",
+    )
+    with pytest.raises(exception, match=error):
         publisher.publish_snapshot(
             inputs=inputs, evidence=evidence, keys=keys,
             policy_pin=publisher.hashlib.sha256(policy_bytes).hexdigest(), image_digest="sha256:" + "4" * 64,
             boundary_pin="5" * 64, support_pin="2" * 64,
         )
 
-    assert json.loads((inputs / "snapshot.json").read_bytes()) == snapshot
-    assert not (inputs / publisher.SNAPSHOT_READY_FILE).exists()
+    snapshot_bytes = (inputs / "snapshot.json").read_bytes()
+    assert json.loads(snapshot_bytes) == snapshot
+    ready_bytes = (inputs / publisher.SNAPSHOT_READY_FILE).read_bytes()
+    if fail_suspension:
+        assert ready_bytes == old_ready
+    else:
+        assert json.loads(ready_bytes)["schema"] == "storage-snapshot-suspended-v1"
+
+    def read_admission_json(directory, name, **_kwargs):
+        payload = (directory / name).read_bytes()
+        return json.loads(payload), publisher.hashlib.sha256(payload).hexdigest()
+
+    monkeypatch.setattr(admission, "_read_only_json", read_admission_json)
+    assert not admission._published_snapshot_ready(inputs, publisher.hashlib.sha256(snapshot_bytes).hexdigest())
 
 
-def test_publisher_refuses_replaced_support_before_collecting(monkeypatch, tmp_path):
+@pytest.mark.parametrize("newer_generation", [False, True])
+def test_publisher_refuses_replaced_support_before_collecting(monkeypatch, tmp_path, newer_generation):
     ready = tmp_path / publisher.SNAPSHOT_READY_FILE
     ready.write_bytes(b"old readiness")
     snapshot = tmp_path / "snapshot.json"
     snapshot.write_bytes(b"old snapshot")
+    policy_path = tmp_path / "policy.json"
+    policy_bytes = b"fixture policy"
+    policy_path.write_bytes(policy_bytes)
     config = {name: None for name in publisher._CONFIG_FIELDS}
     config["schema"] = "storage-collector-config-v1"
     monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
     monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
-    monkeypatch.setattr(publisher, "_read_only_json", lambda _dir, name: (
-        (config, "1" * 64) if name == "collector.json" else ({"schema": "storage-support-evidence-v2"}, "2" * 64)
-    ))
-    monkeypatch.setattr(publisher, "_read_bytes", lambda *_args, **_kwargs: pytest.fail("unexpected key read"))
 
-    with pytest.raises(ValueError, match="STORAGE_PUBLISH_SUPPORT_PIN_MISMATCH"):
-        publisher.publish_snapshot(inputs=tmp_path, evidence=tmp_path, keys=tmp_path, policy_pin="3" * 64,
-                                   image_digest="sha256:" + "4" * 64, boundary_pin="5" * 64, support_pin="6" * 64)
+    def read_evidence(_directory, name):
+        if name == "collector.json":
+            return config, "1" * 64
+        assert name == "support.json"
+        if newer_generation:
+            ready.write_bytes(b"newer readiness")
+        return {"schema": "storage-support-evidence-v2"}, "2" * 64
+
+    monkeypatch.setattr(publisher, "_read_only_json", read_evidence)
+
+    def read_candidate_input(path, *_args, **_kwargs):
+        assert path in {policy_path, ready}, "unexpected key read"
+        return path.read_bytes()
+
+    monkeypatch.setattr(publisher, "_read_bytes", read_candidate_input)
+    monkeypatch.setattr(publisher, "produce_storage_snapshot", lambda **_kwargs: pytest.fail("unexpected collection"))
+
+    with pytest.raises(ValueError, match="^STORAGE_PUBLISH_SUPPORT_PIN_MISMATCH$"):
+        publisher.publish_snapshot(
+            inputs=tmp_path, evidence=tmp_path, keys=tmp_path,
+            policy_pin=publisher.hashlib.sha256(policy_bytes).hexdigest(),
+            image_digest="sha256:" + "4" * 64, boundary_pin="5" * 64, support_pin="6" * 64,
+        )
     assert snapshot.read_bytes() == b"old snapshot"
-    assert not ready.exists()
+    if newer_generation:
+        assert ready.read_bytes() == b"newer readiness"
+    else:
+        assert json.loads(ready.read_bytes())["schema"] == "storage-snapshot-suspended-v1"
 
 
 def test_publisher_connects_all_three_collectors_and_binds_passfile(monkeypatch, tmp_path):

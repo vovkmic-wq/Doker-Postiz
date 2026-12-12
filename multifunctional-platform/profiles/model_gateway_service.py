@@ -23,7 +23,9 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 
 UPSTREAM = "http://llama-router:8083/v1"
-UPSTREAM_MODELS = "http://llama-router:8083/models"
+UPSTREAM_MODELS = f"{UPSTREAM}/models"
+UPSTREAM_SOCKET = Path("/run/model-upstream/llama-router.sock")
+LOCAL_QWEN_SOCKET = Path("/run/local-qwen/qwen.sock")
 _MODEL_ALIASES = {"qwen35-9b", "qwen25-coder-7b"}
 _REVIEWER_ALIAS = "qwen25-coder-7b"
 _REVIEWER_OUTPUT_LIMIT = 512
@@ -207,23 +209,46 @@ class _ModelEventStream(StreamingResponse):
                 await self._lifetime.aclose()
 
 
-def create_app(policy_value: dict, token: str, *, client: httpx.AsyncClient | None = None) -> FastAPI:
+def create_app(policy_value: dict, token: str, *, client: httpx.AsyncClient | None = None,
+               upstream_socket: str | None = None, local_qwen_socket: str | None = None) -> FastAPI:
     policy = validate_policy(policy_value)
     if not isinstance(token, str) or len(token) < 32 or any(char.isspace() for char in token):
         raise ValueError("MODEL_GATEWAY_TOKEN_INVALID")
+    if upstream_socket is not None and (
+        client is not None or upstream_socket != str(UPSTREAM_SOCKET)
+        or UPSTREAM_SOCKET.is_symlink() or not UPSTREAM_SOCKET.is_socket()
+    ):
+        raise ValueError("MODEL_GATEWAY_UPSTREAM_SOCKET_INVALID")
+    if local_qwen_socket is not None and (
+        local_qwen_socket != str(LOCAL_QWEN_SOCKET)
+        or LOCAL_QWEN_SOCKET.is_symlink() or not LOCAL_QWEN_SOCKET.is_socket()
+        or "qwen35-9b" not in policy.allowed_models
+    ):
+        raise ValueError("MODEL_GATEWAY_LOCAL_QWEN_SOCKET_INVALID")
     gate = _RateGate(policy.requests_per_minute, policy.max_concurrency)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if client is None:
-            app.state.client = httpx.AsyncClient(trust_env=False, timeout=httpx.Timeout(600.0, connect=3.0))
+            transport = httpx.AsyncHTTPTransport(uds=upstream_socket, trust_env=False) if upstream_socket else None
+            app.state.client = httpx.AsyncClient(
+                trust_env=False, timeout=httpx.Timeout(600.0, connect=3.0), transport=transport,
+            )
             app.state.owns_client = True
         else:
             app.state.client = client
             app.state.owns_client = False
+        app.state.local_qwen = None
         try:
+            if local_qwen_socket:
+                app.state.local_qwen = httpx.AsyncClient(
+                    transport=httpx.AsyncHTTPTransport(uds=local_qwen_socket, trust_env=False),
+                    trust_env=False, timeout=httpx.Timeout(600.0, connect=3.0),
+                )
             yield
         finally:
+            if app.state.local_qwen is not None:
+                await app.state.local_qwen.aclose()
             if app.state.owns_client:
                 await app.state.client.aclose()
 
@@ -248,7 +273,14 @@ def create_app(policy_value: dict, token: str, *, client: httpx.AsyncClient | No
             response.raise_for_status()
             rows = response.json().get("data")
             aliases = {row.get("id") for row in rows if isinstance(row, dict)} if isinstance(rows, list) else set()
-            if not set(policy.allowed_models) <= aliases:
+            required = set(policy.allowed_models)
+            if app.state.local_qwen is not None:
+                local = await app.state.local_qwen.get(UPSTREAM_MODELS, timeout=3.0)
+                local.raise_for_status()
+                if not any(row.get("id") == "qwen35-9b" for row in local.json()["data"]):
+                    raise ValueError
+                required.remove("qwen35-9b")
+            if not required <= aliases:
                 raise ValueError
         except Exception:
             return JSONResponse({"state": "not_ready"}, status_code=503)
@@ -293,7 +325,9 @@ def create_app(policy_value: dict, token: str, *, client: httpx.AsyncClient | No
         async with AsyncExitStack() as lifetime:
             await lifetime.enter_async_context(gate.semaphore)
             try:
-                upstream = await lifetime.enter_async_context(app.state.client.stream(
+                selected = (app.state.local_qwen if payload["model"] == "qwen35-9b"
+                            and app.state.local_qwen is not None else app.state.client)
+                upstream = await lifetime.enter_async_context(selected.stream(
                     "POST", UPSTREAM + "/chat/completions", json=payload,
                     headers={"accept": "text/event-stream, application/json"},
                 ))
@@ -337,7 +371,8 @@ def main() -> int:
     token = _read_private_file("MODEL_GATEWAY_TOKEN_FILE").decode("utf-8").strip()
     for name in _PROXY_ENV:
         os.environ.pop(name, None)
-    app = create_app(policy, token)
+    app = create_app(policy, token, upstream_socket=os.environ.get("MODEL_GATEWAY_UPSTREAM_SOCKET"),
+                     local_qwen_socket=os.environ.get("MODEL_GATEWAY_LOCAL_QWEN_SOCKET"))
     # The only listener is inside a Compose network with no published port.
     uvicorn.run(app, host="0.0.0.0", port=8083, log_level="warning", access_log=False)  # noqa: S104
     return 0

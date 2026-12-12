@@ -191,9 +191,10 @@ sets `EDITORIAL_NEWS_TRANSLATION_MODE=none` and removes the worker's MADLAD netw
 It requires Docker Compose v2.24.4 or later for `!override`/`!reset`. Pair it only
 with the paused template `examples/news-ru-no-translation.json`; the worker checks
 the active registry revision is NEWS, RU-only and `translation=none`. The legacy
-`examples/news.json` remains the separate multilingual template. The NEWS RU example
-contains only a disabled `.invalid` placeholder to show the policy shape; it proves
-neither a real endpoint nor permission to collect. The RU mode still
+`examples/news.json` remains the separate multilingual template. The NEWS RU
+starter is intentionally source-free. Add a source only in a separate paused
+profile revision after verifying its exact endpoint, rights and URL policy; a
+starter example must not imply a source is approved. The RU mode still
 requires source-rights evidence and independent review. Every enabled RSS/HTML/JSON
 source must set `article_url_policy: {"origin":"https://host.example","path_prefixes":["/spb/news"]}`;
 disabled candidates may omit it. The field is optional in the schemas to preserve
@@ -217,8 +218,11 @@ helper and distinctive non-Russian Cyrillic set, so tag normalization and script
 classification stay aligned. It checks title and body independently; combined evidence is
 audit-only and cannot override an uncertain/non-Russian field. A title needs at least
 6 letters, one Russian marker and 80% Cyrillic; the body needs at least 30 letters,
-two Russian markers and 80% Cyrillic. Distinctive non-Russian Cyrillic letters do not
-pass. A short/ambiguous title or insufficient evidence is audited as
+one Russian marker and 80% Cyrillic for the NEWS RU intake path. The `news_ru`
+marker profile selects its expanded RU/BG vocabularies; other consumers of the
+shared helper retain the original vocabularies and two-marker default. Known Bulgarian marker vocabulary
+still quarantines a body with one inserted Russian word. Distinctive non-Russian
+Cyrillic letters do not pass. A short/ambiguous title or insufficient evidence is audited as
 `source_language_quarantined` / `SOURCE_LANGUAGE_UNCERTAIN`; an explicit non-Russian
 or mixed title/body uses `SOURCE_LANGUAGE_NOT_RU`. These checks precede dedup,
 material and preparation-job writes. Accepted intake evidence is recorded as
@@ -236,6 +240,10 @@ an exact hash-guarded v6-to-v7 migration. Disagreement becomes terminal
 `review_required`; call or evidence failure becomes `blocked_unknown`. The intake gate
 is conservative, not a calibrated accuracy estimate; model confidence is also not
 calibrated. Live model accuracy and VM113 end-to-end acceptance remain open.
+For NEWS RU, one Russian body marker with >=80% Cyrillic and no recognized foreign
+marker is accepted heuristically; absence of a known foreign marker does not prove
+Russian. Unlisted Cyrillic languages can pass, and intake acceptance does not grant
+preparation or publication authority.
 Preview maps uncertain/short titles to `NEWS_RU_TITLE_LANGUAGE_UNCERTAIN` and explicit
 non-Russian titles to `NEWS_RU_TITLE_NOT_RUSSIAN`; these do not overwrite the durable
 intake audit.
@@ -351,11 +359,12 @@ must match v4/v5/v6 digests or current v7; it does not guess or skip versions. T
 worker can join only dedicated internal networks for its editorial/control/NEWS
 databases, its model gateway, and the pinned MADLAD translation runtime. The
 gateway has no database network: it joins the profile-only model network and the
-internal router backend. The OpenCode sidecar shares the worker network namespace
-and listens only at `127.0.0.1:4108`. There are no published ports, Docker socket,
-sender credentials, or profile-selected authorization inputs. Operators must
-create the external DB, MADLAD, and router networks as internal networks and
-attach only the named database/model services.
+internal router backend. The worker and OpenCode sidecar use separate network
+namespaces joined by the internal `opencode_rpc` network; the sidecar also joins
+`profile_model` and listens on its private RPC address at port 4108. There are no
+published ports, Docker socket, sender credentials, or profile-selected
+authorization inputs. Operators must create the external DB, MADLAD, and router
+networks as internal networks and attach only the named database/model services.
 
 Each instance supplies its own gateway policy and random token through ignored
 secret files. The gateway authorizes from that server-side policy, permits only
@@ -707,6 +716,18 @@ unknown language, unconfigured sources and excluded terms reject. It has no
 network or persistence dependency; `news_pipeline.plan_news_candidate()` composes
 it with event clustering and lifecycle gates, and `news_store.record_candidate()`
 persists the decision and exact requested use.
+The NEWS RU example opts into `topic_match_mode=any_token`: a candidate can pass
+the topic gate when any configured whole word appears in its title or text. Its
+sample include list spells out common Petersburg and Leningrad Oblast forms
+(`петербурге`, `петербуржцы`, `питер`, `спб`, `ленобласти`), because matching
+does not stem Russian words. This broadens candidate collection only; source
+rights, confirmed Russian language, freshness, excluded topics, deduplication
+and human approval remain required. Other profiles retain the default
+whole-phrase `any` behavior.
+The NEWS RU template allows candidates published up to twelve hours ago to improve
+coverage when local feeds update unevenly. This changes neither source polling
+nor delivery cadence; older candidates remain stale, and deduplication and all
+other gates still apply.
 It also blocks use when source rights are not verified or the exact requested
 operation is not listed in source rights. `requested_use` defaults to `summary`
 and must be one of `link`, `summary`, `quote`, `full_translation` or

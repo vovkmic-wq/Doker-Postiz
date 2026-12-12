@@ -240,10 +240,14 @@ def test_russian_model_fixture_has_qwen_reviewers_without_madlad_service(tmp_pat
     assert (root / editor_prompt).read_bytes() == evidence_rules.read_bytes()
     settings = Settings.load(root)
     assert settings.channel("main")["include_topics"] == [RU_NEWS_TOPIC]
+    assert settings.channel("main")["name"] == "Новости Санкт-Петербурга"
     assert settings.channel("main")["publication"]["max_chars"] == 360
     assert settings.app["opencode"]["task_timeout_seconds"] == 900
     sources = json.loads((root / "config/sources.json").read_bytes())
     assert {row["language_hint"] for row in sources["sources"]} == {"ru"}
+    assert all(row["article_url_policy"] == {
+        "origin": "https://93.184.216.34", "path_prefixes": ["/materials/"]
+    } for row in sources["sources"])
     with pytest.raises(ValueError, match="SOAK_NEWS_MODEL_MODE_CONFLICT"):
         create_tree(source, tmp_path / "conflict", "news", source / "config/app.example.json",
                     pinned_news_models=True, pinned_news_russian=True)

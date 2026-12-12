@@ -12,13 +12,14 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 
 _SHA = re.compile(r"[0-9a-f]{64}")
 _NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}")
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
-_ROLES = ("suspend", "pins", "classes", "readiness", "support", "publish")
+_ROLES = ("suspend", "pins", "volume-preflight", "classes", "readiness", "support", "publish")
 _DIRS = ("ADMISSION_DIR", "MEASUREMENT_INPUTS", "MEASUREMENT_KEYS", "ISSUER_INPUTS", "ISSUER_KEYS",
          "ISSUER_ARCHIVE", "EVIDENCE_DIR", "PUBLISHER_KEYS", "DATA_VIEW", "PINS_DIR", "PINS_TRUST_DIR")
 _PINS = ("policy", "tables", "readiness", "plan", "backup", "restore", "boundary")
@@ -26,10 +27,38 @@ _HOST_DOCKER_HELPER = "/usr/local/libexec/max-postiz-storage-docker-stat"
 _HOST_DOCKER_CONFIG = "/etc/max-postiz/storage-observer/docker-host.json"
 _HOST_DOCKER_RECEIPT_SCHEMA = "storage-host-docker-receipt-v1"
 _HOST_DOCKER_RECEIPT_SCHEMA_V2 = "storage-host-docker-receipt-v2"
+_HOST_TRANSIENT_ERRORS = frozenset({
+    "STORAGE_HOST_SCAN_CHANGED",
+    "STORAGE_HOST_SCAN_LIMIT",
+    "STORAGE_HOST_SCAN_ENTRY_LIMIT",
+    "STORAGE_HOST_SCAN_DEADLINE",
+    "STORAGE_HOST_SCAN_DEPTH_LIMIT",
+})
+_ROLE_TRANSIENT_ERRORS = {
+    "classes": {"STORAGE_CLASS_BUDGET_EXPIRED"},
+    "support": {"STORAGE_SUPPORT_BUSY"},
+    "publish": {"STORAGE_COMPONENT_SCAN_LIMIT", "STORAGE_PUBLISH_BUSY", "STORAGE_PUBLISH_GENERATION_CHANGED"},
+    "volume-preflight": {"STORAGE_PUBLISH_BUSY", "STORAGE_PUBLISH_GENERATION_CHANGED"},
+    "suspend": {"STORAGE_PUBLISH_GENERATION_CHANGED"},
+}
+_TRANSIENT_OBSERVATION_ERRORS = (
+    _HOST_TRANSIENT_ERRORS | frozenset().union(*_ROLE_TRANSIENT_ERRORS.values())
+    | {"STORAGE_CYCLE_DOCKER_HOST_TIMEOUT"}
+)
+_CYCLE_ERRORS = (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError)
 
 
 def _canonical_json(value: object) -> bytes:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def _failure_code(completed) -> str | None:
+    if completed.returncode != 2 or completed.stdout:
+        return None
+    message = completed.stderr.strip()
+    if re.fullmatch(rb"STORAGE_[A-Z0-9_]{1,100}", message):
+        return message.decode("ascii")
+    return None
 
 
 def _unique_pairs(pairs: list[tuple]) -> dict:
@@ -53,6 +82,14 @@ def _read_bounded_regular(path: Path, maximum: int) -> bytes:
     if len(payload) > maximum or len(payload) != metadata.st_size:
         raise ValueError("STORAGE_CYCLE_CONFIG_INVALID")
     return payload
+
+
+def _read_ready_token(admission_dir: Path) -> str:
+    try:
+        ready = _read_bounded_regular(admission_dir / "snapshot.ready.json", 4096)
+    except FileNotFoundError:
+        return "absent"
+    return hashlib.sha256(ready).hexdigest()
 
 
 def _load_host_docker_config(measurement_inputs: Path) -> tuple[bytes, dict | None]:
@@ -124,12 +161,22 @@ def _measure_host_docker(*, policy_sha256: str, collector_config_sha256: str,
     args = ["/usr/bin/sudo", "-n", _HOST_DOCKER_HELPER, "--config", _HOST_DOCKER_CONFIG,
             "--policy-sha256", policy_sha256, "--collector-config-sha256", collector_config_sha256,
             "--image-digest", image_digest, "--nonce", nonce]
+    env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
+    deadline = time.monotonic() + 120
     try:
-        completed = subprocess.run(args, capture_output=True, timeout=360,
-                                   env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"})
+        for attempt in range(2):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ValueError("STORAGE_CYCLE_DOCKER_HOST_TIMEOUT")
+            completed = subprocess.run(args, capture_output=True, timeout=remaining, env=env)
+            if attempt or _failure_code(completed) != "STORAGE_HOST_SCAN_CHANGED":
+                break
     except subprocess.TimeoutExpired as exc:
         raise ValueError("STORAGE_CYCLE_DOCKER_HOST_TIMEOUT") from exc
     if completed.returncode != 0 or len(completed.stdout) > 65_536:
+        code = _failure_code(completed)
+        if code and code.startswith("STORAGE_HOST_"):
+            raise ValueError(code)
         raise ValueError("STORAGE_CYCLE_DOCKER_HOST_FAILED")
     return completed.stdout
 
@@ -156,8 +203,61 @@ def _atomic_stage(path: Path, payload: bytes) -> str:
 
 def run_stages(run_role, stage_file, *, load_pins, image: str,
                load_host_docker_config=None, measure_host_docker=None) -> dict:
-    """Keep admission closed until all four observation stages finish."""
-    run_role("suspend")
+    """Keep the last publication only across an explicitly temporary failure."""
+    preflight_policy_pin = None
+
+    def volume_preflight(policy_pin):
+        nonlocal preflight_policy_pin
+        preflight_policy_pin = policy_pin
+        _run_volume_preflight(run_role, policy_pin, image)
+
+    try:
+        return _refresh_snapshot(
+            run_role, stage_file, load_pins=load_pins, image=image,
+            load_host_docker_config=load_host_docker_config, measure_host_docker=measure_host_docker,
+            volume_preflight=volume_preflight,
+        )
+    except _CYCLE_ERRORS as exc:
+        # Consumers still verify the previous publication and enforce its signed expiry.
+        if not _is_transient(exc):
+            _invalidate_failed_cycle(run_role)
+        elif preflight_policy_pin is not None and str(exc) != "STORAGE_PUBLISH_GENERATION_CHANGED":
+            # Space or a mount may have changed during a failed scan.
+            try:
+                _run_volume_preflight(run_role, preflight_policy_pin, image)
+            except _CYCLE_ERRORS as confirmation:
+                if not _is_transient(confirmation):
+                    _invalidate_failed_cycle(run_role)
+                    raise
+        raise
+
+
+def _is_transient(error: Exception) -> bool:
+    return isinstance(error, ValueError) and str(error) in _TRANSIENT_OBSERVATION_ERRORS
+
+
+def _invalidate_failed_cycle(run_role) -> None:
+    try:
+        run_role("suspend")
+    except _CYCLE_ERRORS as suspend_error:
+        if (not isinstance(suspend_error, ValueError)
+                or str(suspend_error) != "STORAGE_PUBLISH_GENERATION_CHANGED"):
+            raise ValueError("STORAGE_CYCLE_INVALIDATION_FAILED") from suspend_error
+
+
+def _run_volume_preflight(run_role, policy_pin: str, image: str) -> None:
+    preflight = json.loads(run_role(
+        "volume-preflight", "--inputs", "/run/admission", "--evidence", "/run/preflight",
+        "--keys", "/run/keys", "--policy-pin", policy_pin, "--image-digest", image,
+        "--preflight-volumes",
+    ))
+    if (not isinstance(preflight, dict) or set(preflight) != {"volumes_checked"}
+            or preflight["volumes_checked"] is not True):
+        raise ValueError("STORAGE_CYCLE_VOLUME_PREFLIGHT_OUTPUT_INVALID")
+
+
+def _refresh_snapshot(run_role, stage_file, *, load_pins, image: str,
+                      load_host_docker_config, measure_host_docker, volume_preflight) -> dict:
     verified = load_pins()
     pins = verified["pins"]
     policy_pin = pins["policy"]
@@ -170,6 +270,7 @@ def run_stages(run_role, stage_file, *, load_pins, image: str,
         if host_docker is not None:
             if measure_host_docker is None or not isinstance(collector_config_bytes, bytes):
                 raise ValueError("STORAGE_CYCLE_DOCKER_HOST_CONFIG_INVALID")
+            volume_preflight(policy_pin)
             collector_config_pin = hashlib.sha256(collector_config_bytes).hexdigest()
             stage_file("collector", collector_config_bytes)
             nonce = secrets.token_hex(32)
@@ -330,11 +431,8 @@ def main() -> int:
         base = ["docker", "compose", "--project-name", project, "--file", str(compose)]
         if multicluster:
             base.extend(("--file", str(compose.with_name("compose.storage-observer.multicluster.yaml"))))
-        if (instance, profile) == ("news-ru-production-vm113", "news"):
-            _, host_docker = _load_host_docker_config(dirs["MEASUREMENT_INPUTS"])
-            if host_docker is not None:
-                base.extend(("--file", str(compose.with_name("compose.storage-observer.vm113.yaml"))))
         base.extend(("--profile", "storage-observation"))
+        suspend_base = base.copy()
         invocation = uuid.uuid4().hex[:12]
 
         def run_role(role, *args):
@@ -342,9 +440,16 @@ def main() -> int:
                 raise ValueError("STORAGE_CYCLE_ROLE_INVALID")
             service = f"storage-observation-{role}"
             name = f"{project}-d11-{invocation}-{role}"
+            compose_args = suspend_base if role == "suspend" else base
+            if role == "suspend":
+                if _read_ready_token(dirs["ADMISSION_DIR"]) != expected_ready:
+                    raise ValueError("STORAGE_PUBLISH_GENERATION_CHANGED")
+                args = ("--inputs", "/run/admission", "--suspend", "--expected-ready", expected_ready)
+            elif role in {"volume-preflight", "publish"}:
+                args = (*args, "--expected-ready", expected_ready)
             try:
-                completed = subprocess.run([*base, "run", "--name", name, "--rm", "--no-deps", "-T", service, *args],
-                                           capture_output=True, timeout=300)
+                completed = subprocess.run([*compose_args, "run", "--name", name, "--rm", "--no-deps", "-T", service, *args],
+                                           capture_output=True, timeout=45 if role == "volume-preflight" else 300)
             except subprocess.TimeoutExpired:
                 inspected = subprocess.run(["docker", "container", "inspect", name], capture_output=True, timeout=10)
                 if inspected.returncode == 0:
@@ -359,6 +464,10 @@ def main() -> int:
                         raise ValueError("STORAGE_CYCLE_TIMEOUT_CLEANUP_UNVERIFIED") from None
                 raise ValueError("STORAGE_CYCLE_EXECUTION_UNKNOWN") from None
             if completed.returncode or len(completed.stdout) > 1024 * 1024:
+                code = _failure_code(completed)
+                if code is not None and (code not in _TRANSIENT_OBSERVATION_ERRORS
+                                         or code in _ROLE_TRANSIENT_ERRORS.get(role, ())):
+                    raise ValueError(code)
                 raise ValueError("STORAGE_CYCLE_" + role.upper() + "_FAILED")
             return completed.stdout
 
@@ -384,6 +493,12 @@ def main() -> int:
                               "--profile", profile, "--image", image)
             return _adopt_verified_pins(output, dirs["ADMISSION_DIR"] / "cycle-pins-state.json")
 
+        def load_host_docker_config():
+            collector, host_docker = _load_host_docker_config(dirs["MEASUREMENT_INPUTS"])
+            if host_docker is not None and (instance, profile) == ("news-ru-production-vm113", "news"):
+                base.extend(("--file", str(compose.with_name("compose.storage-observer.vm113.yaml"))))
+            return collector, host_docker
+
         flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
         with os.fdopen(os.open(dirs["ADMISSION_DIR"] / ".observation-cycle.lock", flags, 0o600), "rb+") as lock:
             if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
@@ -392,12 +507,13 @@ def main() -> int:
                 fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise ValueError("STORAGE_CYCLE_BUSY") from None
+            expected_ready = _read_ready_token(dirs["ADMISSION_DIR"])
             result = run_stages(
                 run_role, stage_file, load_pins=load_pins, image=image,
-                load_host_docker_config=lambda: _load_host_docker_config(dirs["MEASUREMENT_INPUTS"]),
+                load_host_docker_config=load_host_docker_config,
                 measure_host_docker=_measure_host_docker,
             )
-    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+    except _CYCLE_ERRORS as exc:
         message = str(exc)
         print(message if re.fullmatch(r"STORAGE_[A-Z0-9_]+", message) else "STORAGE_CYCLE_FAILED", file=sys.stderr)
         return 2

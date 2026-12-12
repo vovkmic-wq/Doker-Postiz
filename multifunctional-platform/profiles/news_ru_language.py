@@ -20,7 +20,9 @@ def _script_ratio(text: str) -> tuple[int, float]:
     return len(letters), (cyrillic / len(letters)) if letters else 0.0
 
 
-def validate_russian_material(title: str, text: str, parser_language: str) -> dict[str, object]:
+def validate_russian_material(
+    title: str, text: str, parser_language: str, *, allow_uncertain_title: bool = False,
+) -> dict[str, object]:
     """Require both Russian script proportions and conservative lexical evidence."""
     if not isinstance(title, str) or not isinstance(text, str):
         return {"accepted": False, "reason_code": "NEWS_RU_LANGUAGE_TEXT_INVALID"}
@@ -38,16 +40,30 @@ def validate_russian_material(title: str, text: str, parser_language: str) -> di
     if any(char.casefold() in _NON_RUSSIAN_CYRILLIC for char in title + text):
         return {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}
     title_evidence = detect_language_evidence(
-        title, parser_language=parser_language, min_text_chars=6, min_russian_markers=1
+        title,
+        parser_language=parser_language,
+        min_text_chars=6,
+        min_russian_markers=1,
+        min_bulgarian_markers=1,
+        marker_profile="news_ru",
     )
-    if title_evidence["language"] != "ru":
+    title_language = title_evidence["language"]
+    title_recheck = (allow_uncertain_title and title_language == "und"
+                     and not title_evidence["bulgarian_markers"])
+    if title_language != "ru" and not title_recheck:
         reason = (
             "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN"
-            if title_evidence["language"] == "und"
+            if title_language == "und"
             else "NEWS_RU_TITLE_NOT_RUSSIAN"
         )
         return {"accepted": False, "reason_code": reason}
-    body_evidence = detect_language_evidence(text, parser_language=parser_language)
+    body_evidence = detect_language_evidence(
+        text,
+        parser_language=parser_language,
+        min_russian_markers=1,
+        min_bulgarian_markers=1,
+        marker_profile="news_ru",
+    )
     if body_evidence["language"] != "ru":
         return {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}
     return {"accepted": True, "language": "ru", "title_cyrillic_ratio": title_ratio,

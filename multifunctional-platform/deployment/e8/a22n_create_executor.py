@@ -1,8 +1,8 @@
-"""Fail-closed A22-N create candidate with a one-shot intent boundary.
+"""Fail-closed A22-N create gate.
 
-The shared execution status allowlist is empty. VM113 v2 has a sealed descriptor
-handoff behind that gate. The legacy executor still refuses before consumption
-because v1 cannot bind its mutable Compose path and Docker socket.
+The shared execution allowlist is empty. VM113 creation is unavailable until a
+fresh final capacity measurement and bounded writer isolation are implemented.
+The generic legacy candidate remains behind its independent execution gate.
 """
 
 from __future__ import annotations
@@ -12,18 +12,12 @@ import errno
 import os
 import stat
 import subprocess
-import sys
-import tempfile
 import time
 from pathlib import Path
 from typing import Any, Protocol
 
 import a22n_create_authorization as authorization
 from a22n_execution_gate import require_news_russian_executable_plan
-from a22n_compose_fd_probe import (
-    _candidate_services, _read_docker_json, _sealed_compose_cli, held_docker_socket,
-    read_project_container_ids, sealed_compose_input,
-)
 
 
 class CreateExecutionError(RuntimeError):
@@ -337,98 +331,7 @@ def execute_create_only(
     )
 
 
-def execute_vm113_create_only(
-    raw_authorization: bytes, raw_runtime_binding: bytes, actual: dict[str, Any], *,
-    plan: dict[str, Any], target_artifacts: dict[str, bytes],
-    raw_capacity_policy: bytes | None = None,
-    raw_capacity_first_observation: bytes | None = None,
-    raw_capacity_second_observation: bytes | None = None,
-) -> dict[str, Any]:
-    """Run one create after fresh signed capacity proof and durable consumption."""
+def execute_vm113_create_only(*, plan: dict[str, Any]) -> dict[str, Any]:
+    """Refuse VM113 create until a fresh final capacity gate is implemented."""
     require_news_russian_executable_plan(plan)
-    if sys.platform != "linux" or not hasattr(os, "memfd_create"):
-        raise CreateExecutionError("A22N_EXECUTOR_LINUX_MEMFD_REQUIRED")
-    payload = authorization.parse_authorization_json(raw_authorization)["payload"]
-    argv, cwd, _signed_env = _exact_command(payload)
-    project = payload["target"]["project"]
-    if project != "a22n-vm113-news-audit":
-        raise CreateExecutionError("A22N_EXECUTOR_VM113_PROJECT_INVALID")
-    compose = actual["artifacts"]["merged_compose"]
-    _candidate_services(compose, project)
-    binary = Path(payload["create_command"]["compose_plugin_path"])
-    with (
-        _sealed_compose_cli(binary) as cli,
-        sealed_compose_input(compose) as config,
-        held_docker_socket(Path("/var/run/docker.sock")) as (docker, identity),
-        tempfile.TemporaryDirectory(prefix="a22n-vm113-create-") as home,
-    ):
-        cli_path = Path(f"/proc/self/fd/{cli}")
-        compose_path = Path(f"/proc/self/fd/{config}")
-        evidence = {**actual, "artifacts": {
-            **actual["artifacts"], "merged_compose": compose_path.read_bytes(),
-            "compose_plugin": cli_path.read_bytes(),
-        }}
-
-        def observe_identity():
-            daemon_info, peer = _read_docker_json(
-                docker, "/info",
-                expected_peer={key: identity[key] for key in (
-                    "socket_peer_pid", "socket_peer_uid", "socket_peer_gid",
-                )},
-            )
-            data_root = daemon_info.get("DockerRootDir") if isinstance(daemon_info, dict) else None
-            daemon_id = daemon_info.get("ID") if isinstance(daemon_info, dict) else None
-            if (not isinstance(data_root, str) or not isinstance(daemon_id, str)
-                    or not 1 <= len(daemon_id) <= 128):
-                raise CreateExecutionError("A22N_EXECUTOR_VM113_DOCKER_IDENTITY_INVALID")
-            return {
-                "vmid": 113, **identity, "daemon_id": daemon_id,
-                "socket_peer_pid": peer["socket_peer_pid"],
-                "socket_peer_uid": peer["socket_peer_uid"],
-                "socket_peer_gid": peer["socket_peer_gid"],
-                "docker_data_root": data_root,
-            }
-
-        initial_runtime_identity = observe_identity()
-        receipt = authorization.verify_vm113_create_preflight(
-            raw_authorization, raw_runtime_binding, evidence,
-            runtime_identity=initial_runtime_identity, target_artifacts=target_artifacts,
-            raw_capacity_policy=raw_capacity_policy,
-            raw_capacity_first_observation=raw_capacity_first_observation,
-            raw_capacity_second_observation=raw_capacity_second_observation,
-        )
-        if read_project_container_ids(docker, project):
-            raise CreateExecutionError("A22N_EXECUTOR_VM113_PROJECT_NOT_EMPTY")
-        _reserve_intent(
-            POISON_PATH, hashlib.sha256(raw_authorization).hexdigest(), payload["target"]["volume_uuid"],
-        )
-        consumed = authorization.consume_vm113_authorization(
-            raw_authorization, raw_runtime_binding, evidence,
-            observe_identity=observe_identity, target_artifacts=target_artifacts,
-            raw_capacity_policy=raw_capacity_policy,
-            raw_capacity_first_observation=raw_capacity_first_observation,
-            raw_capacity_second_observation=raw_capacity_second_observation,
-        )
-        if (consumed.get("status") != "consumed_before_effect_no_executor"
-                or consumed.get("authorization_id") != receipt["authorization_id"]):
-            raise CreateExecutionError("A22N_EXECUTOR_INTENT_NOT_DURABLE")
-        command = [
-            cli_path.as_posix(), "--project-name", project, "--project-directory", cwd,
-            "--env-file", "/dev/null", "--file", compose_path.as_posix(), *argv[6:],
-        ]
-        environment = {
-            "HOME": home, "PATH": "/usr/bin:/bin", "LC_ALL": "C",
-            "DOCKER_HOST": f"unix:///proc/self/fd/{docker}",
-        }
-
-        def runner(args, *, cwd, env, timeout):
-            if observe_identity() != initial_runtime_identity:
-                raise CreateExecutionError("A22N_EXECUTOR_VM113_DAEMON_CHANGED")
-            return subprocess.run(
-                args, cwd=cwd, env=env, pass_fds=(cli, config, docker), check=False,
-                capture_output=True, timeout=timeout,
-            )
-
-        return _invoke_create_once(
-            runner, command, cwd=cwd, env=environment, authorization_id=receipt["authorization_id"],
-        )
+    raise CreateExecutionError("A22N_EXECUTOR_FINAL_CAPACITY_GATE_UNAVAILABLE")

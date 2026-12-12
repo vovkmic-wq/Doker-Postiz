@@ -98,6 +98,7 @@ E3_POSTIZ_IMAGE_ID = "sha256:7d3c7ad67d9399845b8956621c0c5f56be777b8a6d82136cd83
 E3_POSTIZ_PACKAGE_COMMIT = "a0d19d2c5e048fd5ebc763c724904184ef1768f4"
 E3_POSTIZ_ARCHIVE_SHA256 = "4938e6c7abe44591fb0fe459e87330ace69a34697287c76c5950d6aec101bace"
 E3_POSTIZ_READY_SHA256 = "74ec72cec23a2b93525177607777ad76ec5ea0f25a05c4287396022f5b3f76f3"
+_TEST_CANDIDATE_MANIFEST_PATH: Path | None = None
 
 
 def test_single_project_render_is_only_fixture_and_production_projects_stay_separate():
@@ -124,7 +125,13 @@ def test_single_project_render_is_only_fixture_and_production_projects_stay_sepa
     assert boundary["news_project"]["contains_control_database"] is False
     assert boundary["single_project_render_classification"] == "synthetic_model_fixture_only"
     assert boundary["single_project_render_is_production_acceptance"] is False
-    assert boundary["external_network_execution_support"].startswith("not implemented")
+    assert boundary["external_network_execution_support"] == (
+        "offline validator implemented; runtime execution remains fail-closed"
+    )
+    pair_manifest = boundary["two_project_offline_manifest"]
+    assert pair_manifest["path"] == "deployment/e8/news-control-plane-compose-manifest.json"
+    assert pair_manifest["status"] == "offline_topology_validated_runtime_unverified"
+    assert pair_manifest["runtime_authorized"] is False
     probe = manifest["offline_full_merge_probe"]
     assert probe["external_networks_scope"] == "historical_single_project_fixture_diagnostic_only"
     assert probe["network_membership_graph"]["scope"] == (
@@ -152,12 +159,12 @@ def test_single_project_render_is_only_fixture_and_production_projects_stay_sepa
         (
             "instance", "generated/instance.yaml",
             "profiles/instance_plan.py::render_instance_compose(news-ru-template)",
-            "041e103174f6f959a5fb736566289e0f2c52798f022e5e0025c505b8d128f63d",
+            "6824f40f0b3a0cbd326247ecb33a983aa729447584af234ee9ba5c0d28abd1f6",
         ),
         (
             "role", "generated/role.yaml",
             "profiles/instance_plan.py::render_role_provision_compose(news-ru-template)",
-            "d776f7682b1e04714a5c96b8ab289d834c6b0ac854d30a87edf8b06a4bb68293",
+            "4b25a7e6ae81013066f54eed18934972253603a5b737b77a87dfe0a6a830d763",
         ),
     ]
     assert probe["render_scope_note"]
@@ -332,7 +339,19 @@ def _candidate_sources(snapshot_root: Path, captured: dict[str, bytes]) -> tuple
                 raise RuntimeError(f"SNAPSHOT_IMPORT_ESCAPE:{name}")
         out = platform / "generated"
         out.mkdir(parents=True, exist_ok=True)
-        profile_dir = platform / "profiles" / "examples"
+        profile_source_dir = platform / "profiles" / "examples"
+        profile_dir = out / "canonical_profile_templates"
+        profile_dir.mkdir()
+        for filename in ("finance.json", "recipes.json", "science.json", "trend-media.json"):
+            (profile_dir / filename).write_bytes((profile_source_dir / filename).read_bytes())
+        news_template = json.loads(
+            (profile_source_dir / "news-ru-no-translation.json").read_text(encoding="utf-8")
+        )
+        news_template["instance_id"] = "news-ru-template"
+        news_template["sources"] = []
+        (profile_dir / "news-ru.json").write_text(
+            json.dumps(news_template, ensure_ascii=False), encoding="utf-8",
+        )
         platform_image = "sha256:" + "1" * 64
         postgres_image = "docker.io/library/postgres:16.15@sha256:" + "2" * 64
         artifacts = {
@@ -421,6 +440,12 @@ def _synthetic_environment(paths: list[Path], temp: Path, snapshot_platform: Pat
             value = "172.31.11.2"
         elif name.endswith(("_CPUS", "_TICK_SECONDS", "_PORT")):
             value = "2"
+        elif name.endswith("_CPU_LIMIT"):
+            value = "1.0"
+        elif name.endswith("_MEMORY_LIMIT"):
+            value = "512m"
+        elif name.endswith("_PIDS_LIMIT"):
+            value = "128"
         elif name == "EDITORIAL_SOURCE_CONFIG":
             value = str(snapshot_platform / "profiles" / "examples").replace("\\", "/")
         elif name == "A22N_LLAMA_ROUTER_IMAGE":
@@ -660,6 +685,11 @@ def _verify_input_provenance(provenance: dict, captured: dict[str, bytes], *,
 def _verify_vm113_bundle_provenance(manifest, captured, *, pinned_source, compose_binary, version):
     probe = manifest["vm113_source_bundle_probe"]
     assert probe["scope"] == "offline-linux-render-only"
+    # This is the last repository-pinned VM113 value; no newer live render
+    # receipt supports replacing it in the offline manifest.
+    assert probe["effective_config_sha256"] == (
+        "639bec1a80c192abfb0bbf503cf9fc3637e6bb990735410cc05bd82c6e9b196e"
+    )
     assert _sha256(pinned_source) == probe["pinned_source_archive_sha256"], "pinned source ZIP drift"
     _assert_compose_receipt(version, _sha256(compose_binary), probe)
     alternatives = probe["input_sha256"]
@@ -706,9 +736,10 @@ def _assert_compose_receipt(version: str, digest: str, provenance: dict) -> None
 
 def _preflight_toolchain(tmp_path: Path) -> tuple[dict, dict, bytes, str]:
     _require_supported_host()
-    manifest = json.loads(_read_stable(
+    manifest_path = _TEST_CANDIDATE_MANIFEST_PATH or (
         DEPLOYMENT / "e8" / "a22n-canonical-input-manifest.json"
-    ))
+    )
+    manifest = json.loads(_read_stable(manifest_path))
     provenance = manifest["offline_full_merge_probe"]["provenance"]
     compose_plugin = _compose_plugin_bytes()
     executable = _snapshot_compose_executable(tmp_path / "toolchain-preflight", compose_plugin)
@@ -950,7 +981,7 @@ def test_synthetic_single_project_model_fixture_renders_but_is_not_production(tm
         ),
         "control_network_owner": "shared_control_plane_project",
         "control_network_local_copy_allowed": False,
-        "control_network_compose_status": "contradictory_external_true_internal_true",
+        "control_network_compose_status": "historical_single_project_coalescing_not_executable",
         "control_network_compose_status_diagnostic_only": True,
     }
     assert {

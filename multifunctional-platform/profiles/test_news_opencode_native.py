@@ -3,10 +3,11 @@
 import copy
 import hashlib
 import json
+import secrets
 
 import pytest
 
-from news_opencode_native import configure
+from news_opencode_native import PRODUCTION_SCOPE, configure, prepare_runtime_from_environment
 
 
 @pytest.fixture
@@ -107,3 +108,73 @@ def test_bootstrap_rejects_unrecognized_response_format(tmp_path, native_profile
     native["models"]["qwen25-coder-7b"]["response_format"] = {"type": "json_schema", "schema": {}}
     with pytest.raises(ValueError, match="NEWS_OPENCODE_MODEL_PROFILE_INVALID"):
         configure(tmp_path, policy_for(native), native, "synthetic-model-gateway-token")
+
+
+@pytest.fixture
+def production_rpc(tmp_path, monkeypatch, native_profile):
+    token = secrets.token_urlsafe(32)
+    instance = "news-ru-production-vm113"
+    policy = {
+        **policy_for(native_profile), "scope": PRODUCTION_SCOPE, "instance_id": instance,
+        "profile": "news", "translation_mode": "none",
+        "gateway_token_sha256": hashlib.sha256(token.encode()).hexdigest(),
+    }
+    files = tmp_path / "input"
+    files.mkdir()
+    policy_file, profile_file, token_file = (files / name for name in ("policy.json", "profile.json", "token"))
+    policy_file.write_text(json.dumps(policy), encoding="utf-8")
+    profile_file.write_text(json.dumps(native_profile), encoding="utf-8")
+    token_file.write_text(token + "\n", encoding="ascii")
+    runtime = tmp_path / "runtime"
+    for key, value in {
+        "NEWS_MODEL_POLICY_FILE": str(policy_file),
+        "NEWS_MODEL_PROFILE_FILE": str(profile_file),
+        "NEWS_PRODUCTION_MODEL_GATEWAY_TOKEN_FILE": str(token_file),
+        "NEWS_OPENCODE_RUNTIME_ROOT": str(runtime),
+        "NEWS_OPENCODE_SCOPE": PRODUCTION_SCOPE,
+        "EDITORIAL_OPENCODE_TRANSPORT": "service_dns",
+        "EDITORIAL_INSTANCE_ID": instance,
+        "EDITORIAL_PROFILE": "news",
+        "EDITORIAL_NEWS_TRANSLATION_MODE": "none",
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv("NEWS_MODEL_GATEWAY_TOKEN_FILE", raising=False)
+    return runtime, token, policy_file, token_file
+
+
+def test_production_rpc_materializes_only_the_pinned_non_translating_pair(production_rpc):
+    runtime, token, _, _ = production_rpc
+    assert prepare_runtime_from_environment(rpc=True) == runtime
+    config = json.loads((runtime / "data/opencode-runtime/opencode.json").read_bytes())
+    provider = config["providers"]["proxmox"]
+    assert provider["settings"] == {"baseURL": "http://model-gateway:8083/v1", "apiKey": token}
+    assert set(provider["models"]) == {"qwen35-9b", "qwen25-coder-7b"}
+    assert all(not model["capabilities"]["tools"] for model in provider["models"].values())
+    assert config["permissions"] == [{"action": "*", "resource": "*", "effect": "deny"}]
+
+
+@pytest.mark.parametrize(("key", "changed"), [
+    ("NEWS_OPENCODE_SCOPE", "synthetic-news-prepare"),
+    ("EDITORIAL_INSTANCE_ID", "another-news"),
+    ("EDITORIAL_PROFILE", "finance"),
+    ("EDITORIAL_NEWS_TRANSLATION_MODE", "required"),
+    ("EDITORIAL_OPENCODE_TRANSPORT", "loopback"),
+    ("NEWS_PRODUCTION_MODEL_GATEWAY_TOKEN_FILE", ""),
+    ("NEWS_MODEL_GATEWAY_TOKEN_FILE", "/run/secrets/synthetic-token"),
+])
+def test_production_rpc_rejects_wrong_runtime_scope_or_token(production_rpc, monkeypatch, key, changed):
+    runtime, _, _, _ = production_rpc
+    monkeypatch.setenv(key, changed)
+    with pytest.raises(ValueError):
+        prepare_runtime_from_environment(rpc=True)
+    assert not runtime.exists()
+
+
+def test_production_bootstrap_rejects_legacy_entrypoint_and_token_substitution(production_rpc):
+    runtime, _, _, token_file = production_rpc
+    with pytest.raises(ValueError, match="NEWS_OPENCODE_PRODUCTION_SCOPE_INVALID"):
+        prepare_runtime_from_environment()
+    token_file.write_text("different-production-model-gateway-fixture-token", encoding="ascii")
+    with pytest.raises(ValueError, match="NEWS_OPENCODE_PROVIDER_POLICY_MISMATCH"):
+        prepare_runtime_from_environment(rpc=True)
+    assert not runtime.exists()

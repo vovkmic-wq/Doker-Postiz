@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import os
@@ -19,7 +19,7 @@ _XML = b"""<ValCurs Date="05.12.2026">
 </ValCurs>"""
 
 
-def _batch(payload=_XML, *, state="enabled", publisher=PUBLISHER):
+def _batch(payload=_XML, *, state="enabled", publisher=PUBLISHER, observed_at=_OBSERVED):
     source = {
         "source_id": SOURCE_ID, "publisher": publisher, "url_template": SOURCE_URL,
         "rights_evidence_sha256": "a" * 64, "metrics": [METRIC],
@@ -32,7 +32,7 @@ def _batch(payload=_XML, *, state="enabled", publisher=PUBLISHER):
     }
     return build_batch(
         payload, instance_id="finance-test", source_policy=policy,
-        source_policy_sha256=policy_sha256(policy), observed_at=_OBSERVED, received_at=_OBSERVED,
+        source_policy_sha256=policy_sha256(policy), observed_at=observed_at, received_at=observed_at,
     )
 
 
@@ -44,6 +44,16 @@ def test_daily_rate_preserves_per_unit_value_effective_date_and_provenance():
     assert fact["market_time"] == "2026-12-05T00:00:00+03:00"
     assert fact["source"]["content_sha256"] == hashlib.sha256(_XML).hexdigest()
     assert not freshness_gate(fact, now=_OBSERVED, ttl_seconds=86_400)["supports_current_claim"]
+
+
+def test_recapture_keeps_fact_identity_and_archived_xml_digest():
+    first = _batch()
+    later = _batch(observed_at=_OBSERVED + timedelta(hours=1))
+    assert first["batch_sha256"] != later["batch_sha256"]
+    prior, = first["facts"]
+    refreshed, = later["facts"]
+    assert prior["fact_id"] == refreshed["fact_id"]
+    assert prior["source"]["content_sha256"] == refreshed["source"]["content_sha256"]
 
 
 @pytest.mark.parametrize("payload", [

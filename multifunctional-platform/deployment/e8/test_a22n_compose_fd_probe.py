@@ -1,5 +1,8 @@
 import json
 from pathlib import Path
+import socket
+import threading
+import time
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -7,9 +10,169 @@ import pytest
 import a22n_compose_fd_probe as probe
 
 
+@pytest.mark.parametrize("deadline_offset", [0.18, None], ids=["caller-deadline", "default-timeout"])
+def test_docker_read_deadline_interrupts_slow_dribble_response(monkeypatch, deadline_offset):
+    client, server = socket.socketpair()
+    peer = {"socket_peer_pid": 1, "socket_peer_uid": 0, "socket_peer_gid": 0}
+    connections = []
+
+    class Connection:
+        closed = False
+
+        def __enter__(self):
+            connections.append(self)
+            return self
+
+        def __exit__(self, *_args):
+            self.closed = True
+            client.close()
+
+        def settimeout(self, value):
+            client.settimeout(value)
+
+        def connect(self, _address):
+            pass
+
+        def getsockopt(self, _level, _option, _size):
+            return probe.struct.pack("3i", peer["socket_peer_pid"], peer["socket_peer_uid"], peer["socket_peer_gid"])
+
+        def sendall(self, value):
+            client.sendall(value)
+
+        def makefile(self, *args, **kwargs):
+            return client.makefile(*args, **kwargs)
+
+        def shutdown(self, how):
+            client.shutdown(how)
+
+    body = b'{"ID":"slow-dribble"}' + (b" " * 80)
+    server_errors = []
+
+    def serve_slowly():
+        try:
+            server.recv(4096)
+            server.sendall(f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode())
+            for byte in body:
+                server.sendall(bytes((byte,)))
+                time.sleep(0.025)
+        except OSError as exc:
+            server_errors.append(exc)
+        finally:
+            server.close()
+
+    worker = threading.Thread(target=serve_slowly, daemon=True)
+    worker.start()
+    monkeypatch.setattr(probe.socket, "AF_UNIX", getattr(socket, "AF_UNIX", socket.AF_INET), raising=False)
+    monkeypatch.setattr(probe.socket, "SO_PEERCRED", getattr(socket, "SO_PEERCRED", 17), raising=False)
+    monkeypatch.setattr(probe.socket, "socket", lambda *_args: Connection())
+    deadline = None if deadline_offset is None else time.monotonic() + deadline_offset
+    started = time.monotonic()
+    try:
+        with pytest.raises(probe.ComposeFDProbeError, match="A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_EXCEEDED"):
+            probe._read_docker_json(19, "/info", expected_peer=peer, timeout=1.0, deadline=deadline)
+        elapsed = time.monotonic() - started
+        if deadline_offset is None:
+            assert 0.75 <= elapsed < 1.6
+        else:
+            assert 0.12 <= elapsed < 0.75
+    finally:
+        client.close()
+        server.close()
+        worker.join(timeout=1.0)
+    assert not worker.is_alive()
+    assert connections and connections[0].closed
+
+
+@pytest.mark.parametrize("timeout", [
+    pytest.param(float("nan"), id="nan"),
+    pytest.param(float("inf"), id="inf"),
+    pytest.param(float("-inf"), id="negative-inf"),
+    pytest.param(0, id="zero"),
+    pytest.param(-1, id="negative"),
+    pytest.param(61, id="over-limit"),
+    pytest.param(10**1000, id="integer-overflow"),
+])
+def test_docker_read_rejects_invalid_timeout_before_opening_socket(monkeypatch, timeout):
+    monkeypatch.setattr(
+        probe.socket, "socket", lambda *_args: pytest.fail("socket must not open for invalid timeout"),
+    )
+    with pytest.raises(probe.ComposeFDProbeError, match="A22N_COMPOSE_FD_DAEMON_READ_TIMEOUT_INVALID"):
+        probe._read_docker_json(19, "/info", timeout=timeout)
+
+
+@pytest.mark.parametrize("deadline,error_code", [
+    pytest.param(float("nan"), "A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_INVALID", id="nan"),
+    pytest.param(float("inf"), "A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_INVALID", id="inf"),
+    pytest.param(float("-inf"), "A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_INVALID", id="negative-inf"),
+    pytest.param(1e308, "A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_INVALID", id="over-limit"),
+    pytest.param(10**1000, "A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_INVALID", id="integer-overflow"),
+    pytest.param(0, "A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_EXCEEDED", id="expired"),
+])
+def test_docker_read_rejects_invalid_deadline_before_opening_socket(monkeypatch, deadline, error_code):
+    monkeypatch.setattr(
+        probe.socket, "socket", lambda *_args: pytest.fail("socket must not open for invalid deadline"),
+    )
+    with pytest.raises(probe.ComposeFDProbeError, match=error_code):
+        probe._read_docker_json(19, "/info", deadline=deadline)
+
+
+def test_docker_connect_timeout_has_stable_error_code(monkeypatch):
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            pass
+
+        def settimeout(self, _seconds):
+            pass
+
+        def connect(self, _address):
+            raise TimeoutError("synthetic connect timeout")
+
+    monkeypatch.setattr(probe.socket, "socket", lambda *_args: Connection())
+    monkeypatch.setattr(probe.socket, "AF_UNIX", 1, raising=False)
+    monkeypatch.setattr(probe.socket, "SOCK_STREAM", 1, raising=False)
+    with pytest.raises(probe.ComposeFDProbeError, match="A22N_COMPOSE_FD_DAEMON_READ_TIMEOUT"):
+        probe._read_docker_json(19, "/info")
+
+
+def test_docker_socket_creation_error_has_stable_error_code(monkeypatch):
+    def fail_socket(*_args):
+        raise OSError("synthetic descriptor exhaustion")
+
+    monkeypatch.setattr(probe.socket, "socket", fail_socket)
+    monkeypatch.setattr(probe.socket, "AF_UNIX", 1, raising=False)
+    monkeypatch.setattr(probe.socket, "SOCK_STREAM", 1, raising=False)
+    with pytest.raises(probe.ComposeFDProbeError, match="A22N_COMPOSE_FD_DAEMON_READ_INVALID"):
+        probe._read_docker_json(19, "/info")
+
+
+def test_docker_socket_setup_error_closes_socket_and_has_stable_error(monkeypatch):
+    class Connection:
+        closed = False
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            self.closed = True
+
+        def settimeout(self, _seconds):
+            raise OSError("synthetic socket setup error")
+
+    connection = Connection()
+    monkeypatch.setattr(probe.socket, "socket", lambda *_args: connection)
+    monkeypatch.setattr(probe.socket, "AF_UNIX", 1, raising=False)
+    monkeypatch.setattr(probe.socket, "SOCK_STREAM", 1, raising=False)
+    with pytest.raises(probe.ComposeFDProbeError, match="A22N_COMPOSE_FD_DAEMON_READ_INVALID"):
+        probe._read_docker_json(19, "/info")
+    assert connection.closed
+
+
 @pytest.mark.parametrize("foreign", [False, True])
 def test_project_inventory_includes_stopped_and_rejects_foreign_labels(monkeypatch, foreign):
-    def request(descriptor, endpoint):
+    def request(descriptor, endpoint, **_kwargs):
         assert descriptor == 19
         url = urlsplit(endpoint)
         assert url.path == "/containers/json"
@@ -30,10 +193,18 @@ def test_project_inventory_includes_stopped_and_rejects_foreign_labels(monkeypat
 @pytest.mark.parametrize("changed", [False, True])
 def test_project_state_read_excludes_environment_and_detects_inventory_change(monkeypatch, changed):
     container_id, image = "a" * 64, "sha256:" + "b" * 64
+    expected_peer = {"socket_peer_pid": 17, "socket_peer_uid": 10001, "socket_peer_gid": 10001}
     reads = iter(([container_id], [] if changed else [container_id]))
-    monkeypatch.setattr(probe, "read_project_container_ids", lambda *_args: next(reads))
+    deadlines = []
 
-    def request(descriptor, endpoint):
+    def read_ids(*_args, expected_peer=None, deadline=None, **_kwargs):
+        deadlines.append(("ids", expected_peer, deadline))
+        return next(reads)
+
+    monkeypatch.setattr(probe, "read_project_container_ids", read_ids)
+
+    def request(descriptor, endpoint, *, expected_peer=None, deadline=None, **_kwargs):
+        deadlines.append(("detail", expected_peer, deadline))
         assert descriptor == 19 and endpoint == f"/containers/{container_id}/json"
         return {
             "Id": container_id, "Image": image, "State": {"Status": "created", "Running": False},
@@ -44,17 +215,45 @@ def test_project_state_read_excludes_environment_and_detects_inventory_change(mo
     monkeypatch.setattr(probe, "_read_docker_json", request)
     if changed:
         with pytest.raises(probe.ComposeFDProbeError, match="A22N_COMPOSE_FD_PROJECT_INVENTORY_CHANGED"):
-            probe.read_project_container_states(19, "synthetic")
+            probe.read_project_container_states(19, "synthetic", expected_peer=expected_peer)
     else:
-        assert probe.read_project_container_states(19, "synthetic") == [{
+        assert probe.read_project_container_states(19, "synthetic", expected_peer=expected_peer) == [{
             "id": container_id, "service": "probe", "project_name": "synthetic",
             "state": "created", "running": False, "image_id": image,
         }]
+        assert [kind for kind, _peer, _deadline in deadlines] == ["ids", "detail", "ids"]
+    assert all(peer == expected_peer for _kind, peer, _deadline in deadlines)
+    assert len({deadline for _kind, _peer, deadline in deadlines}) == 1
+    assert deadlines[0][2] > time.monotonic()
+    assert deadlines[0][2] - time.monotonic() > probe.MAX_DOCKER_TIMEOUT_SECONDS
+    assert deadlines[0][2] - time.monotonic() <= probe.MAX_DOCKER_INVENTORY_SECONDS
+
+
+def test_project_state_rejects_expired_shared_deadline_before_socket_open(monkeypatch):
+    monkeypatch.setattr(
+        probe.socket, "socket", lambda *_args: pytest.fail("expired budget must not open Docker socket"),
+    )
+    with pytest.raises(probe.ComposeFDProbeError, match="A22N_COMPOSE_FD_DAEMON_READ_DEADLINE_EXCEEDED"):
+        probe.read_project_container_states(19, "synthetic", deadline=time.monotonic() - 0.01)
+
+
+def test_synthetic_project_final_read_binds_peer_from_held_identity(monkeypatch):
+    expected_peer = {"socket_peer_pid": 7, "socket_peer_uid": 0, "socket_peer_gid": 0}
+    received = {}
+
+    def read_ids(socket_fd, project, *, expected_peer=None, **_kwargs):
+        received.update(socket_fd=socket_fd, project=project, peer=expected_peer)
+        return []
+
+    monkeypatch.setattr(probe, "read_project_container_ids", read_ids)
+    identity = {"daemon_id": "synthetic", "socket_inode": 42, **expected_peer}
+    assert probe._read_project_container_ids_for_identity(19, "synthetic", identity) == []
+    assert received == {"socket_fd": 19, "project": "synthetic", "peer": expected_peer}
 
 
 @pytest.mark.parametrize("observed_name", ["audit_control", "audit_control-other"])
 def test_network_read_requires_exact_name(monkeypatch, observed_name):
-    def request(descriptor, endpoint):
+    def request(descriptor, endpoint, **_kwargs):
         assert descriptor == 19 and endpoint == "/networks/audit_control"
         return {
             "Id": "a" * 64, "Name": observed_name, "Driver": "bridge", "Internal": True,
@@ -215,8 +414,13 @@ def test_read_only_candidate_accepts_only_pinned_portless_services(change):
         assert probe._candidate_services(encoded, project) == 1
 
 
-@pytest.mark.parametrize(("body", "accepted"), [(b'{"ID":"test-daemon"}', True), (b'{"ID":42}', False)])
-def test_daemon_identity_uses_held_socket_and_requires_string_id(monkeypatch, body, accepted):
+@pytest.mark.parametrize(("body", "accepted", "error_code"), [
+    pytest.param(b'{"ID":"test-daemon"}', True, None, id="valid-id"),
+    pytest.param(b'{"ID":42}', False, "A22N_COMPOSE_FD_DAEMON_IDENTITY_INVALID", id="invalid-id"),
+    pytest.param(b'{"ID":' + b"[" * 2000 + b"0" + b"]" * 2000 + b"}", False,
+                 "A22N_COMPOSE_FD_DAEMON_READ_INVALID", id="nested-json"),
+])
+def test_daemon_identity_uses_held_socket_and_requires_string_id(monkeypatch, body, accepted, error_code):
     class Connection:
         def __enter__(self):
             return self
@@ -251,16 +455,38 @@ def test_daemon_identity_uses_held_socket_and_requires_string_id(monkeypatch, bo
     monkeypatch.setattr(probe.socket, "SO_PEERCRED", 17, raising=False)
     monkeypatch.setattr(probe.socket, "socket", lambda *_args: Connection())
     monkeypatch.setattr(probe.http.client, "HTTPResponse", lambda _connection: Response())
-    if not accepted:
-        with pytest.raises(probe.ComposeFDProbeError, match="A22N_COMPOSE_FD_DAEMON_IDENTITY_INVALID"):
+    if error_code:
+        with pytest.raises(probe.ComposeFDProbeError, match=error_code):
             probe._daemon_identity(19)
         return
+    assert accepted
     assert probe._daemon_identity(19) == {
         "daemon_id": "test-daemon",
         "socket_peer_pid": 1,
         "socket_peer_uid": 0,
         "socket_peer_gid": 0,
     }
+
+
+def test_socket_peer_identity_extracts_exact_peer_tuple_from_held_identity():
+    identity = {
+        "daemon_id": "test-daemon", "socket_peer_pid": 7,
+        "socket_peer_uid": 10001, "socket_peer_gid": 10001,
+        "socket_inode": 42,
+    }
+    assert probe._socket_peer_identity(identity) == {
+        "socket_peer_pid": 7, "socket_peer_uid": 10001, "socket_peer_gid": 10001,
+    }
+
+
+@pytest.mark.parametrize("identity", [
+    {},
+    {"socket_peer_pid": 0, "socket_peer_uid": 0, "socket_peer_gid": 0},
+    {"socket_peer_pid": True, "socket_peer_uid": 0, "socket_peer_gid": 0},
+])
+def test_socket_peer_identity_rejects_missing_or_invalid_values(identity):
+    with pytest.raises(probe.ComposeFDProbeError, match="A22N_COMPOSE_FD_DAEMON_PEER_INVALID"):
+        probe._socket_peer_identity(identity)
 
 
 @pytest.mark.parametrize(("change", "error"), [

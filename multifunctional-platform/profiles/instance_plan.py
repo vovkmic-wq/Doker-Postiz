@@ -35,6 +35,13 @@ def validate_postgres_image(postgres_image: str) -> None:
         raise ValueError("EDITORIAL_POSTGRES_IMAGE_MUST_BE_IMMUTABLE_DIGEST")
 
 
+def _validate_control_network_name(control_network_name: str) -> None:
+    if not isinstance(control_network_name, str) or not re.fullmatch(
+        r"[a-z0-9][a-z0-9_.-]{0,62}", control_network_name,
+    ):
+        raise ValueError("EDITORIAL_CONTROL_NETWORK_NAME_INVALID")
+
+
 def build_plan(directory: Path) -> dict:
     """Построить хешированный план изолированных приостановленных экземпляров.
 
@@ -85,6 +92,7 @@ def build_plan(directory: Path) -> dict:
 
 def render_instance_compose(
     directory: Path, instance_id: str, platform_image: str, postgres_image: str,
+    *, control_network_name: str | None = None,
 ) -> str:
     """Сформировать Compose-текст одного экземпляра и внешней БД управления.
 
@@ -93,12 +101,18 @@ def render_instance_compose(
     """
     validate_platform_image(platform_image)
     validate_postgres_image(postgres_image)
+    if control_network_name is not None:
+        _validate_control_network_name(control_network_name)
     plan = build_plan(directory)
     matches = [row for row in plan["instances"] if row["instance_id"] == instance_id]
     if len(matches) != 1:
         raise ValueError("instance id must identify exactly one validated profile")
     row = matches[0]
     db_name = row["database"]["name"]
+    control_network = (
+        control_network_name if control_network_name is not None
+        else "${EDITORIAL_CONTROL_NETWORK_NAME:?Start the separate profile control plane first}"
+    )
     # These paths resolve on the operator's host. Secret contents are never read or emitted.
     return f'''name: {row["compose_project"]}
 services:
@@ -120,7 +134,7 @@ services:
         source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/postgres
         target: /var/lib/postgresql/data
         bind:
-          create_host_path: true
+          create_host_path: false
     networks:
       - private
     healthcheck:
@@ -142,27 +156,32 @@ services:
     secrets:
       - editorial_database_url
     volumes:
-      - ${{EDITORIAL_ROOT_DIR:?Set an instance-local 0.15.28 configuration directory}}:/srv/editorial:ro
+      - type: bind
+        source: ${{EDITORIAL_ROOT_DIR:?Set an instance-local 0.15.28 configuration directory}}
+        target: /srv/editorial
+        read_only: true
+        bind:
+          create_host_path: false
       - type: bind
         source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/state
         target: /srv/editorial/data/state
         bind:
-          create_host_path: true
+          create_host_path: false
       - type: bind
         source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/media
         target: /srv/editorial/data/media
         bind:
-          create_host_path: true
+          create_host_path: false
       - type: bind
         source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/logs
         target: /srv/editorial/data/logs
         bind:
-          create_host_path: true
+          create_host_path: false
       - type: bind
         source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/hourly-articles
         target: /srv/editorial/data/hourly-articles
         bind:
-          create_host_path: true
+          create_host_path: false
     networks:
       - private
     depends_on:
@@ -200,27 +219,32 @@ services:
       - editorial_owner_user_id
       - editorial_owner_organization_id
     volumes:
-      - ${{EDITORIAL_ROOT_DIR:?Set an instance-local 0.15.28 configuration directory}}:/srv/editorial:ro
+      - type: bind
+        source: ${{EDITORIAL_ROOT_DIR:?Set an instance-local 0.15.28 configuration directory}}
+        target: /srv/editorial
+        read_only: true
+        bind:
+          create_host_path: false
       - type: bind
         source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/state
         target: /srv/editorial/data/state
         bind:
-          create_host_path: true
+          create_host_path: false
       - type: bind
         source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/media
         target: /srv/editorial/data/media
         bind:
-          create_host_path: true
+          create_host_path: false
       - type: bind
         source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/logs
         target: /srv/editorial/data/logs
         bind:
-          create_host_path: true
+          create_host_path: false
       - type: bind
         source: ${{EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}}/{row["instance_id"]}/hourly-articles
         target: /srv/editorial/data/hourly-articles
         bind:
-          create_host_path: true
+          create_host_path: false
     networks:
       - private
       - control
@@ -241,7 +265,7 @@ networks:
     internal: true
   control:
     external: true
-    name: ${{EDITORIAL_CONTROL_NETWORK_NAME:?Start the separate profile control plane first}}
+    name: {control_network}
   bff:
     name: editorial-api-{row["instance_id"]}
     internal: true
@@ -261,10 +285,14 @@ secrets:
 '''
 
 
-def render_control_plane_compose(platform_image: str, postgres_image: str) -> str:
+def render_control_plane_compose(
+    platform_image: str, postgres_image: str, *, control_network_name: str | None = None,
+) -> str:
     """Подставить неизменяемые digest образов в шаблон отдельного control plane."""
     validate_platform_image(platform_image)
     validate_postgres_image(postgres_image)
+    if control_network_name is not None:
+        _validate_control_network_name(control_network_name)
     template = (Path(__file__).parent / "compose.control-plane.yaml").read_text(encoding="utf-8")
     placeholder = "RENDER_REQUIRED_EDITORIAL_PLATFORM_IMAGE"
     if template.count(placeholder) != 2:
@@ -274,6 +302,11 @@ def render_control_plane_compose(platform_image: str, postgres_image: str) -> st
     if rendered.count(postgres_placeholder) != 1:
         raise ValueError("CONTROL_PLANE_POSTGRES_IMAGE_TEMPLATE_INVALID")
     rendered = rendered.replace(postgres_placeholder, postgres_image)
+    if control_network_name is not None:
+        rendered = rendered.replace(
+            "${EDITORIAL_CONTROL_NETWORK_NAME:?Set a stable private network name}",
+            control_network_name,
+        )
     if "EDITORIAL_PLATFORM_IMAGE" in rendered or "EDITORIAL_POSTGRES_IMAGE" in rendered:
         raise ValueError("CONTROL_PLANE_IMAGE_TEMPLATE_INVALID")
     return rendered

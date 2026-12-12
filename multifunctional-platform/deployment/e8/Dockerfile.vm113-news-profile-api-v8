@@ -3,6 +3,8 @@ ARG EDITORIAL_PROFILE_V8
 FROM ${EDITORIAL_PROFILE_V8} AS profile_v8
 FROM ${EDITORIAL_PROFILE_BASE}
 
+RUN /opt/venv/bin/python -B -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
+
 # Keep the platform_entry dispatcher and user expected by the VM113 Compose service.
 COPY --from=profile_v8 /opt/profile-api/profiles/ /opt/editorial/profiles/
 COPY --from=profile_v8 /opt/profile-api/contracts/recipes-v1/specs/integration/ /opt/editorial/contracts/recipes-v1/specs/integration/

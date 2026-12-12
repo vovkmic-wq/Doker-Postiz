@@ -35,7 +35,7 @@ VMID = "102"
 MOUNT = "/srv/max-postiz-e1"
 MOUNT_UUID = "7d98e85c-89b0-427d-a602-e6918991106c"
 GUEST_SCRIPT = "/srv/max-postiz-e1/a22n/guest_capacity.py"
-PINNED_GUEST_CAPACITY_SHA256 = "cce02aca33fce119cef4f64aae3293451e2604a732785f88a3c0582245f888be"
+PINNED_GUEST_CAPACITY_SHA256 = "370ccd2e422b639293799efd591ca9747466bf0296f08ea9a528a63a777ec89f"
 GUEST_HELPER_FAILURE_CODES = {
     "guest_mount_uuid_mismatch", "guest_helper_path_untrusted", "guest_helper_changed",
     "guest_helper_hash_mismatch", "guest_helper_output_invalid", "guest_helper_failed",

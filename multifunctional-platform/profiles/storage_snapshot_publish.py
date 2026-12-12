@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from functools import partial
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import stat
 import sys
 import tempfile
+import time
 
 import psycopg
 from cryptography.hazmat.primitives import serialization
@@ -29,7 +31,8 @@ from storage_admission import (
     _read_only_json,
 )
 from storage_component_metrics import collect_component_metrics
-from storage_governance_runtime import _time
+from storage_governance import _volume_hard_floors
+from storage_governance_runtime import _time, validate_runtime_policy
 from storage_postgres_metrics import _require_observer_session, collect_postgres_metrics, connect_postgres_observer
 from storage_snapshot_producer import _verify, canonical_json, produce_storage_snapshot
 from storage_volume_metrics import collect_volume_metrics, resolve_pinned_ext4_layout
@@ -45,8 +48,14 @@ _HOST_DOCKER_COMPONENTS_V2 = {
 }
 _VOLUME_ALIAS_FIELDS = {"volume_id", "filesystem_uuid", "policy_mount_path", "observer"}
 _VOLUME_ALIAS_OBSERVER_FIELDS = {"mount_path", "mount_root", "device", "consumers"}
+_VOLUME_COUNTERS = ("total_bytes", "free_bytes", "total_inodes", "free_inodes")
+_VOLUME_SAMPLE_FIELDS = {"volume_id", "mount_path", "mounted", "consumers", *_VOLUME_COUNTERS}
 _EXT4_UUID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 _PG_FIELDS = {"cluster_id", "system_identifier", "role", "databases", "host", "port", "passfile"}
+_PUBLISH_ERRORS = (OSError, ValueError, TypeError, KeyError, RuntimeError, psycopg.Error)
+_TEMPORARY_PUBLISH_ERRORS = {
+    "STORAGE_COMPONENT_SCAN_LIMIT", "STORAGE_PUBLISH_BUSY", "STORAGE_PUBLISH_GENERATION_CHANGED",
+}
 
 
 def _read_bytes(path: Path, maximum: int, *, private: bool = False) -> bytes:
@@ -208,11 +217,13 @@ def _collect_policy_bound_volumes(config: dict, *, host_docker_enabled: bool) ->
     return mapped
 
 
-def _collect(config: dict, key_root: Path, *, host_docker_enabled: bool = False) -> dict:
+def _collect(config: dict, key_root: Path, *, host_docker_enabled: bool = False,
+             checked_volumes: list[dict] | None = None) -> dict:
     layout = config["components"]
     if not isinstance(layout, dict) or "volumes" not in layout:
         raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
-    volumes = _collect_policy_bound_volumes(config, host_docker_enabled=host_docker_enabled)
+    volumes = (checked_volumes if checked_volumes is not None
+               else _collect_policy_bound_volumes(config, host_docker_enabled=host_docker_enabled))
     component_args = {"max_entries": config["max_entries"], "budget_seconds": config["budget_seconds"]}
     if host_docker_enabled:
         component_args["policy_mount_paths"] = {row["volume_id"]: row["mount_path"] for row in volumes}
@@ -399,73 +410,210 @@ def _publication_lock(inputs: Path, env=None):
             os.close(opened_directory.descriptor)
 
 
-def _suspend_publication(inputs: Path) -> None:
-    with _publication_lock(inputs) as opened_directory:
-        if opened_directory is None:
-            (inputs / SNAPSHOT_READY_FILE).unlink(missing_ok=True)
-            _sync_directory(inputs)
-        else:
+@contextmanager
+def _suspension_lock(inputs: Path):
+    # Admissions hold a shared lock while committing their durable receipt.
+    # Retry only explicit lock contention before suspension has started.
+    with ExitStack() as stack:
+        for attempt in range(5):
             try:
-                os.unlink(SNAPSHOT_READY_FILE, dir_fd=opened_directory.descriptor)
-            except FileNotFoundError:
-                pass
-            _sync_directory_fd(opened_directory.descriptor)
+                directory = stack.enter_context(_publication_lock(inputs))
+                break
+            except ValueError as exc:
+                if str(exc) != "STORAGE_PUBLISH_BUSY" or attempt == 4:
+                    raise
+                time.sleep(0.25)
+        yield directory
+
+
+def _generation_token(ready: bytes | None) -> str:
+    return "absent" if ready is None else hashlib.sha256(ready).hexdigest()
+
+
+def _validate_generation_token(expected_ready: str | None) -> None:
+    if expected_ready is not None and (
+        not isinstance(expected_ready, str) or not re.fullmatch(r"absent|[0-9a-f]{64}", expected_ready)
+    ):
+        raise ValueError("STORAGE_PUBLISH_GENERATION_INVALID")
+
+
+def _suspend_publication(inputs: Path, *, expected_ready: str | None = None) -> None:
+    _validate_generation_token(expected_ready)
+    with _suspension_lock(inputs) as opened_directory:
+        if expected_ready is not None and _generation_token(
+            _ready_generation(inputs, opened_directory)
+        ) != expected_ready:
+            raise ValueError("STORAGE_PUBLISH_GENERATION_CHANGED")
+        # Keep a non-ready generation marker instead of unlinking. A publisher
+        # collecting outside the lock must detect even a suspend that happened
+        # while readiness was already absent (the absent -> absent ABA case).
+        payload = canonical_json({
+            "schema": "storage-snapshot-suspended-v1",
+            "generation": secrets.token_hex(16),
+        })
+        _replace_document(
+            inputs, SNAPSHOT_READY_FILE, payload,
+            directory_fd=None if opened_directory is None else opened_directory.descriptor,
+            mount_directory=opened_directory,
+        )
+
+
+def _ready_generation(inputs: Path, opened_directory) -> bytes | None:
+    if opened_directory is None:
+        path = inputs / SNAPSHOT_READY_FILE
+        return _read_bytes(path, 4096) if os.path.lexists(path) else None
+    if not _directory_file_exists(opened_directory.descriptor, SNAPSHOT_READY_FILE):
+        return None
+    return _read_bytes_at(opened_directory, SNAPSHOT_READY_FILE, 4096)
+
+
+@contextmanager
+def _guard_publication(inputs: Path, *, expected_ready: str | None = None):
+    """Revoke only the generation observed before this operation began."""
+    _validate_generation_token(expected_ready)
+    original_token = None
+    try:
+        with _publication_lock(inputs) as opened_directory:
+            generation = _ready_generation(inputs, opened_directory)
+            original_token = _generation_token(generation)
+            if expected_ready is not None and original_token != expected_ready:
+                raise ValueError("STORAGE_PUBLISH_GENERATION_CHANGED")
+            policy_bytes = (_read_bytes(inputs / "policy.json", 2 * 1024 * 1024) if opened_directory is None
+                            else _read_bytes_at(opened_directory, "policy.json", 2 * 1024 * 1024))
+        yield generation, policy_bytes
+    except _PUBLISH_ERRORS as failure:
+        temporary = isinstance(failure, ValueError) and str(failure) in _TEMPORARY_PUBLISH_ERRORS
+        if original_token is not None and not temporary:
+            try:
+                _suspend_publication(inputs, expected_ready=original_token)
+            except _PUBLISH_ERRORS as suspend_error:
+                if (not isinstance(suspend_error, ValueError)
+                        or str(suspend_error) != "STORAGE_PUBLISH_GENERATION_CHANGED"):
+                    raise ValueError("STORAGE_PUBLISH_INVALIDATION_FAILED") from suspend_error
+        raise
+
+
+def _collector_config(evidence: Path) -> tuple[dict, str, dict | None]:
+    config, config_sha = _read_only_json(evidence, "collector.json")
+    if not isinstance(config, dict):
+        raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
+    host_docker_config = None
+    if config.get("schema") == "storage-collector-config-v1":
+        if set(config) != _CONFIG_FIELDS:
+            raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
+    elif config.get("schema") == "storage-collector-config-v2":
+        if set(config) != _CONFIG_FIELDS_V2:
+            raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
+        host_block = config["host_docker_receipt"]
+        if (not isinstance(host_block, dict) or set(host_block) != _HOST_DOCKER_BLOCK_FIELDS
+                or host_block["schema"] != "storage-host-docker-observer-config-v1"
+                or not isinstance(host_block["helper_config"], dict)
+                or host_block["helper_config"].get("schema") not in {
+                    "storage-host-docker-config-v1", "storage-host-docker-config-v2"}
+                or not isinstance(host_block["helper_config_sha256"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", host_block["helper_config_sha256"])
+                or hashlib.sha256(canonical_json(host_block["helper_config"])).hexdigest()
+                != host_block["helper_config_sha256"]):
+            raise ValueError("STORAGE_PUBLISH_DOCKER_CONFIG_INVALID")
+        host_docker_config = host_block
+    else:
+        raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
+    return config, config_sha, host_docker_config
+
+
+def _check_volume_preflight(policy: dict, config: dict, *, host_docker_enabled: bool) -> list[dict]:
+    volumes = _collect_policy_bound_volumes(config, host_docker_enabled=host_docker_enabled)
+    if not isinstance(volumes, list) or any(
+        not isinstance(row, dict) or set(row) != _VOLUME_SAMPLE_FIELDS
+        or not isinstance(row["volume_id"], str)
+        or not isinstance(row["consumers"], list)
+        or any(not isinstance(consumer, str) for consumer in row["consumers"])
+        or any(type(row[name]) is not int or row[name] < 0 for name in _VOLUME_COUNTERS)
+        or row["free_bytes"] > row["total_bytes"] or row["free_inodes"] > row["total_inodes"]
+        for row in volumes
+    ):
+        raise ValueError("STORAGE_PUBLISH_VOLUME_SAMPLE_INVALID")
+    observed = {row["volume_id"]: row for row in volumes}
+    expected = {row["volume_id"]: row for row in policy["volumes"]}
+    if len(observed) != len(volumes) or set(observed) != set(expected):
+        raise ValueError("STORAGE_PUBLISH_VOLUME_SCOPE_MISMATCH")
+    for volume_id, declared in expected.items():
+        row = observed[volume_id]
+        if (row["mounted"] is not True or row["mount_path"] != declared["mount_path"]
+                or set(row["consumers"]) != set(declared["consumers"])):
+            raise ValueError("STORAGE_PUBLISH_VOLUME_SCOPE_MISMATCH")
+        byte_floor, inode_floor = _volume_hard_floors(declared)
+        if row["free_bytes"] <= byte_floor or row["free_inodes"] <= inode_floor:
+            raise ValueError("STORAGE_PUBLISH_HARD_CAPACITY_FLOOR")
+    return volumes
+
+
+def _preflight_volumes(*, inputs: Path, evidence: Path, keys: Path,
+                       policy_pin: str, image_digest: str, expected_ready: str | None = None) -> None:
+    with _guard_publication(inputs, expected_ready=expected_ready) as (_, policy_bytes):
+        policy, actual_pin = _parse_read_only_json_bytes(policy_bytes)
+        if actual_pin != policy_pin:
+            raise ValueError("STORAGE_PRODUCER_POLICY_PIN_MISMATCH")
+        config, config_sha, host_docker_config = _collector_config(evidence)
+        policy_key = serialization.load_pem_public_key(_read_bytes(keys / "policy.pub.pem", 4096))
+        _verify(policy, policy_key, config["policy_key_id"], "STORAGE_PRODUCER_POLICY_SIGNATURE_INVALID")
+        policy = validate_runtime_policy(policy)
+        expected = policy["measurement_evidence"]
+        if (config_sha != expected["observer_config_sha256"]
+                or image_digest != expected["observer_image_digest"]
+                or config["observer_id"] != expected["observer_id"]
+                or config["observer_version"] != expected["observer_version"]):
+            raise ValueError("STORAGE_RUNTIME_COLLECTOR_MISMATCH")
+        _check_volume_preflight(policy, config, host_docker_enabled=host_docker_config is not None)
 
 
 def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: str, image_digest: str,
-                     boundary_pin: str, support_pin: str) -> str:
-    with _publication_lock(inputs) as opened_directory:
-        # A crash or failure anywhere after this point leaves admission closed.
-        if opened_directory is None:
-            (inputs / SNAPSHOT_READY_FILE).unlink(missing_ok=True)
-            _sync_directory(inputs)
-        else:
-            try:
-                os.unlink(SNAPSHOT_READY_FILE, dir_fd=opened_directory.descriptor)
-            except FileNotFoundError:
-                pass
-            _sync_directory_fd(opened_directory.descriptor)
-        config, config_sha = _read_only_json(evidence, "collector.json")
-        if not isinstance(config, dict):
-            raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
-        host_docker_config = None
-        if config.get("schema") == "storage-collector-config-v1":
-            if set(config) != _CONFIG_FIELDS:
-                raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
-        elif config.get("schema") == "storage-collector-config-v2":
-            if set(config) != _CONFIG_FIELDS_V2:
-                raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
-            host_block = config["host_docker_receipt"]
-            if (not isinstance(host_block, dict) or set(host_block) != _HOST_DOCKER_BLOCK_FIELDS
-                    or host_block["schema"] != "storage-host-docker-observer-config-v1"
-                    or not isinstance(host_block["helper_config"], dict)
-                    or host_block["helper_config"].get("schema") not in {
-                        "storage-host-docker-config-v1", "storage-host-docker-config-v2"}
-                    or not isinstance(host_block["helper_config_sha256"], str)
-                    or not re.fullmatch(r"[0-9a-f]{64}", host_block["helper_config_sha256"])
-                    or hashlib.sha256(canonical_json(host_block["helper_config"])).hexdigest()
-                    != host_block["helper_config_sha256"]):
-                raise ValueError("STORAGE_PUBLISH_DOCKER_CONFIG_INVALID")
-            host_docker_config = host_block
-        else:
-            raise ValueError("STORAGE_PUBLISH_CONFIG_INVALID")
-        support, support_sha = _read_only_json(evidence, "support.json")
-        if support_sha != support_pin:
-            raise ValueError("STORAGE_PUBLISH_SUPPORT_PIN_MISMATCH")
-        policy_bytes = (_read_bytes(inputs / "policy.json", 2 * 1024 * 1024) if opened_directory is None
-                        else _read_bytes_at(opened_directory, "policy.json", 2 * 1024 * 1024))
-        observer_key = serialization.load_pem_private_key(_read_bytes(keys / "observer.pem", 4096, private=True), None)
-        snapshot = produce_storage_snapshot(
-            policy_bytes=policy_bytes, policy_pin=policy_pin, boundary_pin=boundary_pin, support=support,
-            policy_key=serialization.load_pem_public_key(_read_bytes(keys / "policy.pub.pem", 4096)),
-            policy_key_id=config["policy_key_id"],
-            support_key=serialization.load_pem_public_key(_read_bytes(keys / "support.pub.pem", 4096)),
-            support_key_id=config["support_key_id"], observer_key=observer_key, observer_key_id=config["observer_key_id"],
-            collector={"observer_id": config["observer_id"], "observer_version": config["observer_version"],
-                       "image_digest": image_digest, "config_sha256": config_sha},
-            host_docker_config=host_docker_config,
-            collect=lambda: _collect(config, keys, host_docker_enabled=host_docker_config is not None),
+                     boundary_pin: str, support_pin: str, expected_ready: str | None = None) -> str:
+    with _guard_publication(inputs, expected_ready=expected_ready) as (generation, policy_bytes):
+        return _publish_snapshot_for_generation(
+            inputs=inputs, evidence=evidence, keys=keys, policy_pin=policy_pin, image_digest=image_digest,
+            boundary_pin=boundary_pin, support_pin=support_pin, generation=generation, policy_bytes=policy_bytes,
         )
+
+
+def _publish_snapshot_for_generation(*, inputs: Path, evidence: Path, keys: Path, policy_pin: str, image_digest: str,
+                                     boundary_pin: str, support_pin: str, generation: bytes | None,
+                                     policy_bytes: bytes) -> str:
+    config, config_sha, host_docker_config = _collector_config(evidence)
+    support, support_sha = _read_only_json(evidence, "support.json")
+    if support_sha != support_pin:
+        raise ValueError("STORAGE_PUBLISH_SUPPORT_PIN_MISMATCH")
+    observer_key = serialization.load_pem_private_key(_read_bytes(keys / "observer.pem", 4096, private=True), None)
+
+    def collect_verified_metrics():
+        # The producer invokes this callback only after verifying these policy
+        # bytes, the support receipt and the collector identity.
+        policy, _ = _parse_read_only_json_bytes(policy_bytes)
+        host_enabled = host_docker_config is not None
+        volumes = _check_volume_preflight(policy, config, host_docker_enabled=host_enabled)
+        measured = _collect(config, keys, host_docker_enabled=host_enabled, checked_volumes=volumes)
+        if not isinstance(measured, dict) or set(measured) != {"volumes", "components", "postgres"}:
+            raise ValueError("STORAGE_PRODUCER_METRICS_INVALID")
+        # A long component or database scan cannot carry a previous volume
+        # sample into the new signature. Recheck all pinned mounts and floors.
+        measured["volumes"] = _check_volume_preflight(policy, config, host_docker_enabled=host_enabled)
+        return measured
+
+    snapshot = produce_storage_snapshot(
+        policy_bytes=policy_bytes, policy_pin=policy_pin, boundary_pin=boundary_pin, support=support,
+        policy_key=serialization.load_pem_public_key(_read_bytes(keys / "policy.pub.pem", 4096)),
+        policy_key_id=config["policy_key_id"],
+        support_key=serialization.load_pem_public_key(_read_bytes(keys / "support.pub.pem", 4096)),
+        support_key_id=config["support_key_id"], observer_key=observer_key, observer_key_id=config["observer_key_id"],
+        collector={"observer_id": config["observer_id"], "observer_version": config["observer_version"],
+                   "image_digest": image_digest, "config_sha256": config_sha},
+        host_docker_config=host_docker_config,
+        collect=collect_verified_metrics,
+    )
+    # Hold the exclusive lock only for the final trust check and two ordered renames.
+    with _publication_lock(inputs) as opened_directory:
+        if _ready_generation(inputs, opened_directory) != generation:
+            raise ValueError("STORAGE_PUBLISH_GENERATION_CHANGED")
         try:
             previous, _ = (_read_only_json(inputs, "snapshot.json") if opened_directory is None
                            else _read_only_json_at(opened_directory, "snapshot.json"))
@@ -500,7 +648,10 @@ def publish_snapshot(*, inputs: Path, evidence: Path, keys: Path, policy_pin: st
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inputs", required=True)
-    parser.add_argument("--suspend", action="store_true")
+    operation = parser.add_mutually_exclusive_group()
+    operation.add_argument("--suspend", action="store_true")
+    operation.add_argument("--preflight-volumes", action="store_true")
+    parser.add_argument("--expected-ready")
     parser.add_argument("--evidence")
     parser.add_argument("--keys")
     parser.add_argument("--policy-pin")
@@ -512,15 +663,16 @@ def main(argv: list[str] | None = None) -> int:
         print("STORAGE_PUBLISH_LINUX_REQUIRED", file=sys.stderr)
         return 2
     try:
-        supplied = (args.evidence, args.keys, args.policy_pin, args.image_digest, args.boundary_pin, args.support_pin)
+        supplied = (args.evidence, args.keys, args.policy_pin, args.image_digest)
+        publication = (args.boundary_pin, args.support_pin)
         if args.suspend:
-            if any(supplied):
+            if any(supplied + publication):
                 raise ValueError("STORAGE_PUBLISH_SUSPEND_SCOPE_INVALID")
             inputs = _input_directory({"EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": args.inputs})
-            _suspend_publication(inputs)
+            _suspend_publication(inputs, expected_ready=args.expected_ready)
             print('{"suspended": true}')
             return 0
-        if not all(supplied):
+        if not all(supplied) or (any(publication) if args.preflight_volumes else not all(publication)):
             raise ValueError("STORAGE_PUBLISH_ARGUMENTS_REQUIRED")
         inputs, evidence, keys = (
             _input_directory({"EDITORIAL_STORAGE_ADMISSION_INPUT_DIR": path})
@@ -530,10 +682,16 @@ def main(argv: list[str] | None = None) -> int:
                 (inputs, evidence), (evidence, inputs), (keys, inputs), (inputs, keys),
                 (evidence, keys), (keys, evidence))):
             raise ValueError("STORAGE_PUBLISH_INPUT_SCOPE_INVALID")
+        if args.preflight_volumes:
+            _preflight_volumes(inputs=inputs, evidence=evidence, keys=keys,
+                               policy_pin=args.policy_pin, image_digest=args.image_digest,
+                               expected_ready=args.expected_ready)
+            print('{"volumes_checked": true}')
+            return 0
         identifier = publish_snapshot(inputs=inputs, evidence=evidence, keys=keys, policy_pin=args.policy_pin,
                                       image_digest=args.image_digest, boundary_pin=args.boundary_pin,
-                                      support_pin=args.support_pin)
-    except (OSError, ValueError, TypeError, KeyError, RuntimeError, psycopg.Error) as exc:
+                                      support_pin=args.support_pin, expected_ready=args.expected_ready)
+    except _PUBLISH_ERRORS as exc:
         message = str(exc)
         code = message if re.fullmatch(r"STORAGE_[A-Z0-9_]+", message) else "STORAGE_PUBLISH_FAILED"
         print(code, file=sys.stderr)

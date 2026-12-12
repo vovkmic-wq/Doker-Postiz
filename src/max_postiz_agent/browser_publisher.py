@@ -137,7 +137,7 @@ class BrowserMax:
         self.settings = settings
 
     # Выполняем ограниченный запрос и проверяем формат ответа.
-    def call(self, action, *, _worker_authority=None, **payload):
+    def call(self, action, *, _worker_authority=None, _stop_fd=None, **payload):
         request = {"action": action, "config_hash": self.settings.hash, **payload}
         invocation_id = uuid.uuid4().hex if action == "publish" else None
         worker_request = {**request, PUBLISHER_INVOCATION_FIELD: invocation_id} if invocation_id else request
@@ -158,6 +158,13 @@ class BrowserMax:
                              "request": worker_request, "authority": authority}
         else:
             stdin_payload = worker_request
+        process_options = {}
+        if action == "publish" and browser_options.get("news_send_admission_required") is True:
+            from .news_max_stop import STOP_FD_ENV
+
+            if not sys.platform.startswith("linux") or type(_stop_fd) is not int or _stop_fd < 0:
+                raise AgentError("NEWS_MAX_STOP_FENCE_UNAVAILABLE", 409)
+            process_options.update(pass_fds=(_stop_fd,), env={**os.environ, STOP_FD_ENV: str(_stop_fd)})
         invoked_at = time.time()
         # Выполняем операцию с отдельной обработкой возможных ошибок.
         try:
@@ -167,7 +174,7 @@ class BrowserMax:
                 text=True, capture_output=True,
                 timeout=self.settings.app["max"]["browser"].get("operation_timeout_seconds", 120) + 60,
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
-                check=False,
+                check=False, **process_options,
             )
         except subprocess.TimeoutExpired as exc:
             # На POSIX subprocess.run сначала завершает и дожидается процесса.
@@ -216,7 +223,8 @@ class BrowserMax:
         return {"state": "login_window_requested", "pid": process.pid}
 
     # Выполняем отправку и возвращаем подтверждённый либо неопределённый результат.
-    def publish(self, chat_id, text, attachment=None, *, request_id=None, _worker_authority=None):
+    def publish(self, chat_id, text, attachment=None, *, request_id=None, _worker_authority=None,
+                _stop_fd=None):
         # Обрабатываем ветвь при условии: not request_id.
         if not request_id:
             raise AgentError("BROWSER_REQUEST_ID_REQUIRED")
@@ -224,7 +232,8 @@ class BrowserMax:
         try:
             value = self.call("publish", chat_id=chat_id, text=text,
                               attachment=attachment, request_id=request_id,
-                              _worker_authority=_worker_authority)
+                              _worker_authority=_worker_authority,
+                              **({"_stop_fd": _stop_fd} if _stop_fd is not None else {}))
         except AgentError:
             # Сам по себе код ошибки не доказывает, было ли внешнее нажатие отправки.
             return Delivery("unknown")
