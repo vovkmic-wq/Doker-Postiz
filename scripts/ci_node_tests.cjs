@@ -54,7 +54,7 @@ function main() {
     fs.mkdirSync(fixtureAdapter);
     for (const entry of fs.readdirSync(adapter, { withFileTypes: true })) {
       if (!entry.isFile() || !(entry.name.startsWith('Dockerfile') ||
-          entry.name === 'start-production.sh' ||
+          entry.name === 'start-production.sh' || entry.name === 'compose.profiles-ui.yaml' ||
           ['.cjs', '.ts', '.tsx', '.json', '.css'].includes(path.extname(entry.name)))) continue;
       fs.writeFileSync(path.join(fixtureAdapter, entry.name),
         fs.readFileSync(path.join(adapter, entry.name), 'utf8').replace(/\r\n/g, '\n'), { flag: 'wx' });
@@ -98,6 +98,8 @@ function main() {
       env: {
         ...process.env,
         EDITORIAL_TOOLING: tooling,
+        POSTIZ_SOURCE_ROOT: path.resolve(root, 'data', 'postiz-v2.26.0-source'),
+        CI_REPOSITORY_ROOT: root,
         MAX_CAS_COMPILED: filename,
         MAX_CAS_TSLIB: path.join(tooling, 'tslib'),
         // Проверяем исходник провайдера, не унаследованный путь из Docker.

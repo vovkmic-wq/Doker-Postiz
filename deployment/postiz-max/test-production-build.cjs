@@ -10,7 +10,7 @@ const frontend = require('./patch-production-frontend.cjs');
 const backend = require('./patch-production-backend.cjs');
 const originSecurity = require('./production-origin.cjs');
 
-const sourceRoot = path.resolve(__dirname, '..', '..', 'data', 'postiz-v2.26.0-source');
+const sourceRoot = process.env.POSTIZ_SOURCE_ROOT || path.resolve(__dirname, '..', '..', 'data', 'postiz-v2.26.0-source');
 const tag = 'max-postiz-linux:0.15.28-postiz2.26.0-e3-test-only';
 const args = ['--build', '--test-only-upstream-candidate', '--origin', 'http://127.0.0.1:14007',
   '--tag', tag, '--source-root', sourceRoot];
@@ -50,7 +50,7 @@ test('fresh recipe checks exact pinned source sets and rebuilds all native targe
   assert.ok(upstream.sha256['apps/backend/src/api/routes/integrations.controller.ts']);
   assert.ok(upstream.base_image.endsWith('@sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395'));
   assert.equal(checked.production_eligible, false);
-  const repositoryRoot = path.resolve(__dirname, '..', '..');
+  const repositoryRoot = process.env.CI_REPOSITORY_ROOT || path.resolve(__dirname, '..', '..');
   const repositoryHead = spawnSync('git', ['-C', repositoryRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
   assert.equal(repositoryHead.status, 0);
   assert.notEqual(repositoryHead.stdout.trim(), upstream.upstream_commit);
