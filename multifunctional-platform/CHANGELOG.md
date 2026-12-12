@@ -1,6 +1,6 @@
 ## 1.0.1880 — 2026-12-12, Europe/Moscow
 
-- 0.15.28, Postiz contract CI. Тестовая копия включает точный Compose-файл управления профилями и передаёт путь к checkout с закреплённым upstream 2.26.0. Node contract suite: 197/197; независимое ревью без блокирующих замечаний; повторный GitHub CI нового SHA ожидает проверки.
+- 0.15.28, Postiz contract CI. Временная тестовая копия включает Compose-файл профилей; workflow отдельно получает Postiz upstream по commit `132859f32d854830ce44b509da87409c3ec10a77`, не ослабляя source pins. Локальный Node contract suite: 197/197; повторный GitHub CI ещё не завершён.
 
 ## 1.0.1879 — 2026-12-12, Europe/Moscow
 

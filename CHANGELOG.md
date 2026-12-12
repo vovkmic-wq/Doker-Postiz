@@ -1,6 +1,6 @@
 ## 1.3.1592 — 2026-12-12, Europe/Moscow
 
-- 0.15.28, CI Postiz contracts. В runner добавлены Compose fixture профилей и явные пути к закреплённому исходнику и корню checkout при запуске тестов из временной копии. После исправления Node contract suite: 197/197; независимое ревью без блокирующих замечаний; `git diff --check` пройден. Полный кодовый набор ранее прошёл на базовом SHA; GitHub CI нового SHA ожидает проверки.
+- 0.15.28, CI Postiz contracts. В runner добавлены Compose fixture профилей и явные пути к закреплённому исходнику и корню checkout при запуске тестов из временной копии. GitHub CI выявил отсутствие ignored upstream fixture; workflow теперь получает точный Postiz 2.26.0 commit. Локальный Node contract suite: 197/197; независимое ревью без блокирующих замечаний. Workflow ещё ожидает повторной проверки.
 
 ## 1.3.1591 — 2026-12-12, Europe/Moscow
 
