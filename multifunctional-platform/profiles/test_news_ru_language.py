@@ -460,3 +460,12 @@ def test_local_news_with_feminine_reporting_verb():
         "Об этом сообщила пресс-служба управления МВД."
     )
     assert validate_russian_material(title, body, "ru")["accepted"] is True
+
+
+def test_cyrillic_body_without_language_markers_has_distinct_reason():
+    title = "В Петербурге сегодня открыли новый объект"
+    body = "Ремонт завершён. Бригада проверила исправность оборудования и освещение."
+    assert validate_russian_material(title, body, "ru") == {
+        "accepted": False,
+        "reason_code": "NEWS_RU_BODY_LANGUAGE_UNCERTAIN",
+    }

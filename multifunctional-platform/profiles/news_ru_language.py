@@ -64,6 +64,8 @@ def validate_russian_material(
         min_bulgarian_markers=1,
         marker_profile="news_ru",
     )
+    if body_evidence["language"] == "und" and not body_evidence["bulgarian_markers"]:
+        return {"accepted": False, "reason_code": "NEWS_RU_BODY_LANGUAGE_UNCERTAIN"}
     if body_evidence["language"] != "ru":
         return {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}
     return {"accepted": True, "language": "ru", "title_cyrillic_ratio": title_ratio,

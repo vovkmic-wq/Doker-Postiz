@@ -55,6 +55,7 @@ def test_news_candidate_matches_topic_and_is_fresh_with_explainable_evidence():
 
 @pytest.mark.parametrize("reason", [
     "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN",
+    "NEWS_RU_BODY_LANGUAGE_UNCERTAIN",
     "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN",
     "NEWS_RU_TITLE_NOT_RUSSIAN",
 ])
