@@ -69,8 +69,11 @@ ethtool() {
     def run(*args, **overrides):
         env = {**os.environ, "BASH_ENV": environment.as_posix(),
                "TEST_DIRECTORY": tmp_path.as_posix(), **overrides}
+        # Git Bash starts several MSYS processes for one check. Allow for
+        # startup delays on shared Windows runners while keeping a hard limit.
+        timeout = 60 if os.name == "nt" else 10
         result = subprocess.run([bash_path(), SCRIPT.as_posix(), *args], env=env,
-                                text=True, capture_output=True, timeout=10, check=False)
+                                text=True, capture_output=True, timeout=timeout, check=False)
         calls = (tmp_path / "calls").read_text().splitlines() if (tmp_path / "calls").exists() else []
         return result, calls
     return run, tmp_path
