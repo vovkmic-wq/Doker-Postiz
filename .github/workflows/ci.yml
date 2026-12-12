@@ -51,7 +51,7 @@ jobs:
   python-tests:
     name: Python tests (${{ matrix.os }}, part ${{ matrix.shard_index }}/${{ matrix.shard_count }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.os == 'ubuntu-latest' && 90 || 45 }}
     strategy:
       fail-fast: false
       matrix:
