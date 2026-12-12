@@ -386,7 +386,11 @@ def _scan(
             with os.scandir(directory_fd) as entries_iter:
                 for entry in entries_iter:
                     child_path = display.rstrip("/") + "/" + entry.name
-                    fd = os.open(entry.name, entry_flags, dir_fd=directory_fd)
+                    try:
+                        fd = os.open(entry.name, entry_flags, dir_fd=directory_fd)
+                    except FileNotFoundError as exc:
+                        # The directory changed after scandir. Discard this sample.
+                        raise ValueError("STORAGE_HOST_SCAN_CHANGED") from exc
                     try:
                         child, is_excluded_mount = account(fd, root_mount_id, child_path)
                         if (

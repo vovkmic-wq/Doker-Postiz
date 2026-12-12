@@ -1,4 +1,5 @@
 import copy
+import os
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -13,6 +14,28 @@ COLLECTOR_SHA = "2" * 64
 HELPER_CONFIG_SHA = "7" * 64
 IMAGE_DIGEST = "sha256:" + "3" * 64
 NONCE = "4" * 64
+
+
+@pytest.mark.skipif(not hasattr(os, "O_PATH"), reason="requires Linux descriptor traversal")
+def test_scan_classifies_disappearing_entry_as_changed(tmp_path, monkeypatch):
+    root = tmp_path.resolve()
+    (root / "runc-process-test").touch()
+    device_id = root.stat().st_dev
+    device = f"{os.major(device_id)}:{os.minor(device_id)}"
+    monkeypatch.setattr(metrics, "_scan_mount_id", lambda fd: lambda child_fd: b"27")
+    monkeypatch.setattr(metrics, "_mount_rows", lambda: {
+        b"27": {"device": device, "target": str(root), "mount_root": "/"},
+    })
+    original_open = os.open
+
+    def open_after_removal(path, *args, **kwargs):
+        if path == "runc-process-test":
+            (root / path).unlink()
+        return original_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", open_after_removal)
+    with pytest.raises(ValueError, match="^STORAGE_HOST_SCAN_CHANGED$"):
+        metrics._scan(config(), path=str(root), owner_mount_path=str(root), expected_device=device)
 
 
 @pytest.mark.parametrize("root_statx_id", [27, 99])
