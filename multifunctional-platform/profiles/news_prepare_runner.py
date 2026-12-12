@@ -395,7 +395,8 @@ def prepare_one(core, control, events, *, instance_id: str,
                 continue
             if exc.code not in {
                 "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED", "NEWS_RU_MATERIAL_TOO_SHORT",
-                "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN", "NEWS_RU_LANGUAGE_TEXT_INVALID",
+                "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN", "NEWS_RU_BODY_LANGUAGE_UNCERTAIN",
+                "NEWS_RU_LANGUAGE_TEXT_INVALID",
                 "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED",
             }:
                 raise

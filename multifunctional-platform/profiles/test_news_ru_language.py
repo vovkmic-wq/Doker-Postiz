@@ -451,3 +451,21 @@ def test_script_ratio_boundary_is_per_field_and_includes_exact_eighty_percent():
         "accepted": False,
         "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN",
     }
+
+
+def test_local_news_with_feminine_reporting_verb():
+    title = "На Рябовском шоссе в Петербурге автомобиль сбил женщину"
+    body = (
+        "Полиция Красногвардейского района проверяет обстоятельства ДТП на Рябовском шоссе. "
+        "Об этом сообщила пресс-служба управления МВД."
+    )
+    assert validate_russian_material(title, body, "ru")["accepted"] is True
+
+
+def test_cyrillic_body_without_language_markers_has_distinct_reason():
+    title = "В Петербурге сегодня открыли новый объект"
+    body = "Ремонт завершён. Бригада проверила исправность оборудования и освещение."
+    assert validate_russian_material(title, body, "ru") == {
+        "accepted": False,
+        "reason_code": "NEWS_RU_BODY_LANGUAGE_UNCERTAIN",
+    }
