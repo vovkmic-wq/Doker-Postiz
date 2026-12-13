@@ -1,5 +1,16 @@
 # Основные положения проекта
 
+## NEWS RU от 13 декабря 2026 года
+
+[Техническое задание](docs/NEWS_RU_MULTISOURCE_SPEC.md) и [промпт выполнения](prompts/NEWS_RU_MULTISOURCE_PROMPT.md)
+задают расширение действующей редакции на VM113. Начать со сверки 565 записей
+и 150 RSS. Использовать агент 0.15.28, штатный опрос, PostgreSQL и Postiz.
+Считать редакцию один раз независимо от числа площадок. Сбор, подготовка
+и публикация требуют отдельных прав. Проверить восстановление копии перед
+изменением рабочей БД. Сохранять историю и паузы. Для первого поста согласовать
+текст, ссылку, время по МСК и оба канала. Не запускать GitHub Actions.
+
+
 E8 local sequential-observation helper (10 December 2026):
 `deployment/e8/a22n_final_capacity_observation.py` performs two synthetic
 nonce-bound receipt rounds once each and returns evidence only, never Docker

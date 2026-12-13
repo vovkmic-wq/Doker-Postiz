@@ -14,6 +14,7 @@ SIMILARITY_THRESHOLD = 0.86
 MAX_HISTORY = 500
 MAX_TITLE_CHARS = 2_000
 MAX_TEXT_CHARS = 20_000
+MAX_NEWS_RU_RSS_ORIGINAL_CHARS = 32_000
 
 
 def _normalize(value: str) -> str:
@@ -101,8 +102,17 @@ def plan_news_observation(
     if source is None:
         raise ValueError("SOURCE_NOT_CONFIGURED")
     title, text = candidate.get("title"), candidate.get("text")
+    long_original_allowed = (
+        profile["profile"] == "news"
+        and profile.get("pipeline") == {"translation": "none", "independent_review": "required"}
+        and profile.get("topics", {}).get("languages") == ["ru"]
+        and source.get("kind") == "rss"
+        and source.get("rights", {}).get("status") == "verified"
+        and "summary" in source["rights"].get("allowed_uses", [])
+    )
+    text_limit = MAX_NEWS_RU_RSS_ORIGINAL_CHARS if long_original_allowed else MAX_TEXT_CHARS
     if (not isinstance(title, str) or not title.strip() or len(title) > MAX_TITLE_CHARS
-            or not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT_CHARS):
+            or not isinstance(text, str) or not text.strip() or len(text) > text_limit):
         raise ValueError("NEWS_CANDIDATE_TEXT_INVALID")
     external_id = candidate.get("external_id")
     if not isinstance(external_id, str) or not external_id.strip():
@@ -139,14 +149,14 @@ def plan_news_observation(
     }
 
     matches: list[tuple[dict[str, Any], str, float]] = []
+    history_text_limit = MAX_NEWS_RU_RSS_ORIGINAL_CHARS if profile["profile"] == "news" else MAX_TEXT_CHARS
     for prior in history:
         if not isinstance(prior, dict) or "event_id" not in prior:
             raise ValueError("NEWS_HISTORY_RECORD_INVALID")
         prior_title, prior_text = prior.get("title"), prior.get("text")
         if (not isinstance(prior_title, str) or len(prior_title) > MAX_TITLE_CHARS
-                or not isinstance(prior_text, str) or len(prior_text) > MAX_TEXT_CHARS):
+                or not isinstance(prior_text, str) or len(prior_text) > history_text_limit):
             raise ValueError("NEWS_HISTORY_RECORD_INVALID")
-        prior_norm = {"title": _normalize(prior_title), "text": _normalize(prior_text)}
         try:
             prior_url = canonical_news_url(prior.get("url", ""))
         except ValueError:
@@ -154,6 +164,7 @@ def plan_news_observation(
         exact_identity = (prior_url == url or
                           (prior.get("source_id") == source_id
                            and prior.get("external_id") == external_id))
+        prior_norm = {"title": _normalize(prior_title), "text": _normalize(prior_text)}
         similarity = _similarity(normalized, prior_norm)
         same_content = (normalized["title"] == prior_norm["title"]
                         and normalized["text"] == prior_norm["text"])
@@ -183,8 +194,8 @@ def plan_news_observation(
     related = [row[0] for row in matches]
     related_ids = sorted(row.get("observation_id", "") for row in related)
     prior_hashes = {row.get("text_hash") for row in related}
-    fact_conflict = any(_facts(row.get("text", "")) != _facts(text)
-                        for row in related if _facts(row.get("text", "")) or _facts(text))
+    facts = _facts(text)
+    fact_conflict = any(_facts(row["text"]) != facts for row in related)
     groups = {
         row["publisher_group"] for row in related
         if row.get("publisher_group") and row.get("publisher_group_evidence_hash")

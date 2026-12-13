@@ -407,10 +407,15 @@ def poll_activated_source(
                 if source["kind"] == "rss" and capture is not None:
                     for page_capture in capture_http.captures[license_pages:]:
                         attach_rss_updated_at(items, page_capture, full_text=source["collector"]["full_text"])
-                # Let the existing adapter validate every Item before the store can
-                # advance cursor/CAS. An invalid item becomes an auditable raw failure.
-                from legacy_collector_adapter import candidates_from_legacy_items
-                candidates_from_legacy_items(source_id, items)
+                from legacy_collector_adapter import candidates_from_legacy_items, partition_rss_items
+                items_seen = len(items) if isinstance(items, list) else 0
+                rejected = {}
+                if (profile["profile"] == "news" and source["kind"] == "rss"
+                        and profile["pipeline"].get("translation") == "none"
+                        and profile["topics"]["languages"] == ["ru"]):
+                    items, rejected = partition_rss_items(source_id, items)
+                else:
+                    candidates_from_legacy_items(source_id, items)
         except Exception as exc:
             code, retry_after = _safe_error(exc)
             captures = capture_http.captures
@@ -478,6 +483,8 @@ def poll_activated_source(
             )
             observation = raw_pages[-1]["observation"]
             receipt = raw_pages[-1]["receipt"]
+            if rejected:
+                state["item_rejected"] = rejected
             result = commit_legacy_poll_batch(
                 connection, source_id=source_id, items=items, profile=profile,
                 source_observation=observation, raw_receipt=receipt,
@@ -487,8 +494,9 @@ def poll_activated_source(
                 activation_revision=activation_revision,
                 profile_revision=profile_revision,
             )
+            rejected = result.get("item_rejected", rejected)
             return complete("success", {"status": "success", "source_id": source_id, "poll_id": poll_id,
-                    "items_seen": len(items), "candidates": len(result["candidates"]),
+                    "items_seen": items_seen, **({"item_rejected": rejected} if rejected else {}), "candidates": len(result["candidates"]),
                     "cursor_revision": result["page"]["cursor_revision"],
                     "poll_revision": result["poll"]["revision"],
                     "poll_lag_seconds": due["lag_seconds"]})

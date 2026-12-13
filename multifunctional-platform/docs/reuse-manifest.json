@@ -7663,6 +7663,31 @@
         "Includes existing 47news terms evidence (a77e6f32), title recheck (ab1724d1) and worker Compose (ba91ef63).",
         "No source activation, publication rights or production acceptance."
       ]
+    },
+    {
+      "id": "E8-news-multisource-01528-2026-12-13",
+      "baseline_commit": "8af894add8febad5edf73e8950b4ddc4b8c456d3",
+      "package_version": "0.15.28",
+      "classification": "news_multisource_original_and_catalog",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/profiles/news_poll_runner.py": "3913beb01fe61b93cadb91aeba84d1621a171e5451db5ccfed01d2f379914d3d",
+        "multifunctional-platform/profiles/news_poll_worker.py": "2acaf14a883a77ceae8d97b26ea6e0620119d098a5235c00fcc5df3bf188d992",
+        "multifunctional-platform/profiles/news_store.py": "780808686fc9feefb6164dfd265f2c7c261b9fe37d2b32a902149dcbd4313101",
+        "multifunctional-platform/profiles/test_news_poll_runner.py": "50128b4f0f30a3cd99d9264b6d471fbe1b648087b8d6b94fa9abd54211a2b9f7",
+        "multifunctional-platform/profiles/legacy_collector_adapter.py": "ca1c554c60f39770db097160a42c9fd53c5c85634e09fe5366ff1671c94a4843",
+        "multifunctional-platform/profiles/news_events.py": "d1327a9bbf0332940ddde28deae5f59de2f87b9e6aff290ae2d4c1ea362a148f",
+        "multifunctional-platform/profiles/news_filter.py": "70e87c829df06fcb18a2a9810afdef61d6093edf03a76eb8bd4476ec9660b424",
+        "multifunctional-platform/profiles/news_catalog_status.py": "13e17313ebb23d4fe6cce5f5077816c6dcb9de5397b032e4cbb0a01f7e848c68",
+        "multifunctional-platform/profiles/test_news_catalog_status.py": "7c702488178a7266ed8b869e7e262b40a2a087795ac2e561441ebcb95bdd5bb5",
+        "multifunctional-platform/profiles/test_news_store.py": "f4565cf94149547553a72ad7f24d9d588abab887ac3ade97ff3d75dd8e74cf60",
+        "multifunctional-platform/profiles/test_news_long_rss_original.py": "e49b07dd3e1953aac87f5df63d283235d7924d45809aa134f5360c4f80a5fd19",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "78b991e8eaf66ef5ad516eb6392c3775b8718620066d40ba15809d2b18cd484d"
+      },
+      "limits": [
+        "No legacy runtime import or automatic source activation",
+        "Preparation limited to 20000 characters"
+      ]
     }
   ]
 }

@@ -380,6 +380,20 @@ class _RollbackFixture(Exception):
     pass
 
 
+def test_postgres_long_russian_original_replay(pg_connection):
+    config = profile("news-long-fixture")
+    config["topics"].update(include=["транспорт"], languages=["ru"])
+    config["pipeline"] = {"translation": "none", "independent_review": "required"}
+    config["sources"][0]["collector"]["language_hint"] = "ru"
+    text = "В Петербурге открыли новый маршрут транспорта. " * 500
+    item = candidate(title="Транспорт Петербурга", text=text, language="ru")
+    initial = record_candidate(pg_connection, profile=config, candidate=item)
+    assert initial["persisted"] and initial["observation"]["text"] == text
+    assert "SOURCE_TEXT_PREPARATION_LIMIT" in initial["gate"]["reason_codes"]
+    replay = record_candidate(pg_connection, profile=config, candidate=item)
+    assert replay["decision"] == "duplicate" and not replay["persisted"]
+
+
 def test_postgres_append_only_dedup_and_instance_isolation(pg_connection):
     first_profile = profile("news-fixture-a")
     replayable_candidate = candidate()
@@ -914,3 +928,71 @@ def test_poll_outcome_rejects_incomplete_47news_terms_before_writing(outcome, sc
             state=state, expected_revision=0, activation_revision=TEST_ACTIVATION_REVISION,
             profile_revision=revision, raw_pages=pages,
         )
+
+
+@pytest.mark.parametrize("sqlstate", ["22021", "53100"])
+def test_postgres_poll_rejects_bad_row_but_rolls_back_disk_error(pg_connection, sqlstate):
+    config = profile("news-atomic-poll-batch")
+    payload = b"synthetic complete RSS page"
+    digest = hashlib.sha256(payload).hexdigest()
+    envelope = build_source_observation(
+        instance_id=config["instance_id"], source_id="source-a", cursor=None,
+        url=config["sources"][0]["url"], fetched_at="2026-11-26T12:00:00Z",
+        raw_sha256=digest, parser_version="rss-v1", rights=config["sources"][0]["rights"],
+        completeness="complete",
+    )
+    receipt = {"asset_id": "raw-batch-1", "sha256": digest, "size_bytes": len(payload),
+               "revision": 2, "receipt_id": "receipt-batch"}
+    state = record_poll_outcome(
+        {"min_interval_seconds": 300, "backoff_base_seconds": 30, "backoff_max_seconds": 3600},
+        {}, outcome="success", now=1795694400,
+    )
+    kwargs = {
+        "profile": config,
+        "source_observation": envelope,
+        "raw_receipt": receipt,
+        "next_cursor": {"etag": '"batch-2"'},
+        "expected_cursor_revision": 0,
+        "poll_id": "poll-batch-1",
+        "poll_state": state,
+        "expected_poll_revision": 0,
+        "activation_revision": TEST_ACTIVATION_REVISION,
+        "profile_revision": TEST_PROFILE_REVISION,
+    }
+    config["topics"]["languages"] = ["ru"]
+    config["pipeline"] = {"translation": "none", "independent_review": "required"}
+    config["sources"][0]["collector"]["language_hint"] = "ru"
+    with pg_connection.cursor() as cur:
+        cur.execute("""
+            CREATE FUNCTION pg_temp.simulate_failure() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF NEW.external_id = 'bad' THEN
+                    RAISE EXCEPTION 'fixture' USING ERRCODE = TG_ARGV[0];
+                END IF;
+                RETURN NEW;
+            END $$;
+        """)
+        from psycopg import sql
+
+        cur.execute(sql.SQL("""
+            CREATE TRIGGER synthetic_error BEFORE INSERT ON editorial_news.observations
+            FOR EACH ROW EXECUTE FUNCTION pg_temp.simulate_failure({})
+        """).format(sql.Literal(sqlstate)))
+    items = [candidate(url="https://article.example.test/" + key, external_id=key,
+                       title=key, text=key, language="ru") for key in ("first", "bad", "last")]
+    if sqlstate == "53100":
+        with pytest.raises(NewsStoreError, match="NEWS_BATCH_COMMIT_UNKNOWN"):
+            commit_source_poll_batch(pg_connection, **kwargs, candidates=items)
+    else:
+        commit_source_poll_batch(pg_connection, **kwargs, candidates=items)
+    with pg_connection.cursor() as cur:
+        cur.execute("SELECT external_id FROM editorial_news.observations ORDER BY external_id")
+        assert cur.fetchall() == ([("first",), ("last",)] if sqlstate == "22021" else [])
+        cur.execute("SELECT state FROM editorial_news.source_poll_events")
+        states = cur.fetchall()
+        if sqlstate == "22021":
+            assert states[0][0]["item_rejected"] == {"ITEM_ENCODING_INVALID": [2]}
+        else:
+            assert not states
+            cur.execute("SELECT count(*) FROM editorial_news.source_cursors")
+            assert cur.fetchone()[0] == 0

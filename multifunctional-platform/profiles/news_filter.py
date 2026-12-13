@@ -7,6 +7,8 @@ import math
 import time
 from typing import Any
 
+from news_events import MAX_TEXT_CHARS
+
 
 def _terms(value: Any, field: str) -> list[str]:
     """Проверить список непустых строк и вернуть нормализованные термы."""
@@ -68,7 +70,11 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
                 or requested_use not in set(rights.get("allowed_uses", ()))):
             reasons.append("SOURCE_USE_NOT_PERMITTED")
 
-    text = _normalize(" ".join(str(candidate.get(key, "")) for key in ("title", "text")))
+    body = str(candidate.get("text", ""))
+    if profile["profile"] == "news" and len(body) > MAX_TEXT_CHARS:
+        # A collected original may be larger than the existing model input limit.
+        reasons.append("SOURCE_TEXT_PREPARATION_LIMIT")
+    text = _normalize(f"{candidate.get('title', '')} {body}")
     include = _terms(profile.get("topics", {}).get("include"), "include_topics")
     exclude = _terms(profile.get("topics", {}).get("exclude"), "exclude_topics")
     matched_include = [term for term in include if _matches(text, term)]

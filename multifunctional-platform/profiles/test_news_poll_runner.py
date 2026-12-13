@@ -397,3 +397,86 @@ def test_runner_reconciliation_cli_has_structured_single_shot_exit(status, expec
 def test_runner_reconciliation_cli_requires_exact_poll_uuid_argument():
     with pytest.raises(SystemExit):
         main(["--reconcile-poll", "source-one"])
+
+
+@pytest.mark.parametrize("status", [503, 403, 401, 429, 404, 302, 200, 502])
+def test_pinned_fallback_only_for_technical_failures(tmp_path, monkeypatch, status):
+    import httpx
+    import news_poll_runner as runner
+    from max_postiz_agent.config import AgentError
+
+    url = "https://feed.example.org/rss"
+    sockets = [tmp_path.resolve() / name for name in ("a.sock", "b.sock")]
+    for path in sockets:
+        path.touch()
+    policy = {"socket": str(sockets[0]), "address": "192.0.0.9", "urls": [url],
+              "fallback": {"socket": str(sockets[1]), "address": "192.0.0.10"}}
+    monkeypatch.setattr(runner.stat, "S_ISSOCK", lambda mode: True)
+    calls = []
+
+    def transport(**kwargs):
+        def fetch(request):
+            calls.append(kwargs["uds"])
+            assert request.headers["host"] == "feed.example.org"
+            assert request.url.path == "/rss"
+            if kwargs["uds"] == str(sockets[1]):
+                return httpx.Response(200, content=b"feed")
+            return httpx.Response(status, content=b"<title>captcha",
+                                  headers={"Retry-After": "60"} if status == 502 else {})
+        return httpx.MockTransport(fetch)
+
+    monkeypatch.setattr(httpx, "HTTPTransport", transport)
+    client = runner._RelaySourceRoutes(json.dumps(policy).encode())
+    try:
+        if status == 503:
+            assert client.get(url)[1] == b"feed"
+        else:
+            with pytest.raises(AgentError):
+                client.get(url)
+        assert calls == list(map(str, sockets[:2 if status == 503 else 1]))
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize(("html", "code"), [
+    (b"<title>Forbidden</title>CAPTCHA in ordinary prose", "SOURCE_HTTP_403"),
+    (b'<iframe src="https://example.test/recaptcha"></iframe>', "SOURCE_CAPTCHA_REQUIRED"),
+    (b'<div class="h-captcha"></div>', "SOURCE_CAPTCHA_REQUIRED"),
+    (b'<input name="cf-turnstile-response">', "SOURCE_CAPTCHA_REQUIRED"),
+    (b'<input type="password">', "SOURCE_AUTH_REQUIRED"),
+    (b'<div class="paywall"></div>', "SOURCE_PAYWALL_SUSPECTED"),
+    (b'<script type="application/ld+json">{"isAccessibleForFree":false}</script>',
+     "SOURCE_PAYWALL_SUSPECTED"),
+    (b'<div id="challenge-running"></div>', "SOURCE_CHALLENGE_UNRESOLVED"),
+    pytest.param(b"X" * 262145, "SOURCE_PAGE_TOO_LARGE", id="oversized"),
+])
+def test_classifies_403_without_retrying_restricted_pages(monkeypatch, tmp_path, html, code):
+    import httpx
+    import news_poll_runner as runner
+    from max_postiz_agent.config import AgentError
+
+    paths = [tmp_path.resolve() / name for name in ("one", "two")]
+    for path in paths:
+        path.touch()
+    url = "https://feed.example.org/rss"
+    policy = {"socket": str(paths[0]), "address": "192.0.0.9", "urls": [url],
+              "fallback": {"socket": str(paths[1]), "address": "192.0.0.10"}}
+    monkeypatch.setattr(runner.stat, "S_ISSOCK", lambda mode: True)
+    calls = []
+
+    def transport(**kwargs):
+        def fetch(request):
+            calls.append(kwargs["uds"])
+            assert request.headers["accept-encoding"] == "identity"
+            return httpx.Response(403, stream=httpx.ByteStream(html))
+        return httpx.MockTransport(fetch)
+
+    monkeypatch.setattr(httpx, "HTTPTransport", transport)
+    client = runner._RelaySourceRoutes(json.dumps(policy).encode())
+    try:
+        with pytest.raises(AgentError) as error:
+            client.get(url)
+        assert error.value.code == code
+        assert calls == [str(paths[0])]
+    finally:
+        client.close()

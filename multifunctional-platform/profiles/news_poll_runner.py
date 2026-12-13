@@ -70,12 +70,86 @@ def _parse_relay_policy(policy_bytes: bytes) -> list[dict[str, Any]]:
     validated = []
     seen_urls = set()
     for route in routes:
+        fallback = None
+        if isinstance(route, dict) and "fallback" in route:
+            route = route.copy()
+            alternate = route.pop("fallback")
+            if not isinstance(alternate, dict) or set(alternate) != {"address", "socket"}:
+                raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID")
+            fallback = _validate_relay_route({**alternate, "urls": route.get("urls")})
         parsed = _validate_relay_route(route)
+        if fallback:
+            if parsed["socket_path"] == fallback["socket_path"]:
+                raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID")
+            parsed["fallback"] = fallback
         if seen_urls & parsed["urls"]:
             raise ValueError("NEWS_SOURCE_RELAY_URL_DUPLICATE")
         seen_urls.update(parsed["urls"])
         validated.append(parsed)
     return validated
+
+
+def _page_gate_403(payload: bytes) -> None:
+    """Adapted from OKIDOKIPJS/max-postiz-editorial news_intake/http_access.py
+    page_gate at ee9853d3466c0cbdb3b7bba4b49b4b8c44087792, without site exemptions.
+    """
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(payload, "html.parser")
+    title = soup.title.get_text(" ", strip=True).lower() if soup.title else ""
+    if (title.startswith("captcha") or title.startswith("just a moment")
+            or soup.select_one(".cf-turnstile, [data-sitekey], iframe[src*='turnstile']")):
+        raise ValueError("SOURCE_CAPTCHA_REQUIRED")
+    auth_controls = soup.select('input[type="password"],form[action*="/login"],form[action*="/signin"]')
+    if auth_controls:
+        raise ValueError('SOURCE_AUTH_REQUIRED')
+    if (soup.select_one('iframe[src*="recaptcha"],iframe[src*="hcaptcha"],'
+                         '.g-recaptcha,.h-captcha,input[name="cf-turnstile-response"]')
+            or soup.select_one('script[src*="recaptcha/api"],script[src*="hcaptcha.com/1/api"]')):
+        raise ValueError('SOURCE_CAPTCHA_REQUIRED')
+    if soup.select_one('[data-testid="paywall"],#paywall,.paywall,.subscription-wall'):
+        raise ValueError('SOURCE_PAYWALL_SUSPECTED')
+    for node in soup.select('script[type="application/ld+json"]'):
+        try:
+            value = json.loads(node.string or node.get_text())
+        except (TypeError, ValueError):
+            continue
+        def paid(obj):
+            if isinstance(obj, dict):
+                return obj.get('isAccessibleForFree') in (False, 'false') or any(paid(v) for v in obj.values())
+            return isinstance(obj, list) and any(paid(v) for v in obj)
+        if paid(value):
+            raise ValueError('SOURCE_PAYWALL_SUSPECTED')
+    if soup.select_one('js-challenge-loader,#challenge-running,#challenge-form,script[src*="/cdn-cgi/challenge-platform/"]'):
+        raise ValueError('SOURCE_CHALLENGE_UNRESOLVED')
+    if title == "request rejected":
+        raise ValueError("SOURCE_CHALLENGE_UNRESOLVED")
+
+
+def _check_forbidden_response(response):
+    """Classify a bounded 403 before SafeHTTP discards its body."""
+    from max_postiz_agent.config import AgentError
+
+    limit = 262144
+    try:
+        # The client requests identity encoding. Do not retry opaque error bodies.
+        if response.headers.get("content-encoding", "identity").lower() != "identity":
+            raise ValueError("SOURCE_403_UNCLASSIFIED")
+        if int(response.headers.get("content-length", "0")) > limit:
+            raise ValueError("SOURCE_PAGE_TOO_LARGE")
+        body = bytearray()
+        chunks = [response.content] if response.is_stream_consumed else response.iter_raw()
+        for chunk in chunks:
+            if len(body) + len(chunk) > limit:
+                raise ValueError("SOURCE_PAGE_TOO_LARGE")
+            body.extend(chunk)
+        _page_gate_403(bytes(body))
+    except (ValueError, RecursionError) as exc:
+        code = str(exc)
+        if code not in {"SOURCE_CAPTCHA_REQUIRED", "SOURCE_AUTH_REQUIRED", "SOURCE_PAYWALL_SUSPECTED",
+                        "SOURCE_CHALLENGE_UNRESOLVED", "SOURCE_PAGE_TOO_LARGE"}:
+            code = "SOURCE_403_UNCLASSIFIED"
+        raise AgentError(code) from None
 
 
 class _RelaySourceHTTP:
@@ -101,6 +175,20 @@ class _RelaySourceHTTP:
             redirects=0, resolver=resolver, transport=httpx.HTTPTransport(uds=str(socket_path), trust_env=False),
         )
 
+        self.http.client.headers["Accept-Encoding"] = "identity"
+        self.http.client.event_hooks["response"].append(self._technical_status)
+
+    @staticmethod
+    def _technical_status(response):
+        from max_postiz_agent.config import AgentError
+
+        if response.status_code == 403:
+            _check_forbidden_response(response)
+        if response.status_code in {500, 502, 503, 504}:
+            error = AgentError(f"SOURCE_HTTP_{response.status_code}")
+            error.retry_after = response.headers.get("retry-after", "")[:128]
+            raise error
+
     def get(self, url, headers=None):
         from max_postiz_agent.config import AgentError
 
@@ -118,11 +206,16 @@ class _RelaySourceRoutes:
     def __init__(self, policy_bytes: bytes):
         self.relays = []
         self.by_url = {}
+        self.fallback = {}
         try:
             for route in _parse_relay_policy(policy_bytes):
                 relay = _RelaySourceHTTP(route)
                 self.relays.append(relay)
                 self.by_url.update(dict.fromkeys(relay.urls, relay))
+                if "fallback" in route:
+                    alternate = _RelaySourceHTTP(route["fallback"])
+                    self.relays.append(alternate)
+                    self.fallback.update(dict.fromkeys(relay.urls, alternate))
         except Exception:
             self.close()
             raise
@@ -133,7 +226,29 @@ class _RelaySourceRoutes:
         relay = self.by_url.get(url)
         if relay is None:
             raise AgentError("NEWS_SOURCE_RELAY_URL_DENIED")
-        return relay.get(url, headers)
+        # Adapted from news_intake/http_access.py (ee9853d). Only a pinned
+        # alternate for the identical URL. Never retry a policy or content denial.
+        try:
+            return relay.get(url, headers)
+        except AgentError as exc:
+            alternate = self.fallback.get(url)
+            technical = {"SOURCE_NETWORK_FAILED", "SOURCE_ACCESS_TIMEOUT",
+                         "SOURCE_HTTP_500", "SOURCE_HTTP_502", "SOURCE_HTTP_503", "SOURCE_HTTP_504"}
+            code = exc.code
+            if alternate is None or getattr(exc, "retry_after", "") or code not in technical | {"SOURCE_TRANSPORT_ERROR"}:
+                raise
+            if exc.code == "SOURCE_TRANSPORT_ERROR":
+                import httpx
+                import ssl
+
+                cause = exc.__cause__
+                if not isinstance(cause, (httpx.ConnectError, httpx.TimeoutException)):
+                    raise
+                while cause is not None:
+                    if isinstance(cause, ssl.SSLError):
+                        raise
+                    cause = cause.__cause__
+        return alternate.get(url, headers)
 
     def close(self):
         for relay in self.relays:

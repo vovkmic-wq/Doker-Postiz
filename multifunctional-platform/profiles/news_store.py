@@ -769,6 +769,26 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
         if outcome not in {"success", "not_modified", "failure"}:
             raise ValueError
         allowed_state_keys = required_state_keys | ({"backoff_seconds"} if outcome == "failure" else set())
+        if "item_rejected" in state:
+            from legacy_collector_adapter import ITEM_FAILURES
+
+            rejected = state["item_rejected"]
+            if (outcome != "success" or profile["profile"] != "news"
+                    or profile["pipeline"].get("translation") != "none"
+                    or profile["topics"]["languages"] != ["ru"]
+                    or source["kind"] != "rss"
+                    or not raw_pages or not isinstance(rejected, dict) or not rejected
+                    or not rejected.keys() <= ITEM_FAILURES):
+                raise ValueError
+            seen = set()
+            for positions in rejected.values():
+                if not isinstance(positions, list) or not positions:
+                    raise ValueError
+                for pos in positions:
+                    if type(pos) is not int or not 1 <= pos <= 1000 or pos in seen:
+                        raise ValueError
+                    seen.add(pos)
+            allowed_state_keys.add("item_rejected")
         if frozenset(state) not in {frozenset(allowed_state_keys),
                                     frozenset(allowed_state_keys | {"storage_admission"})}:
             raise ValueError
@@ -951,10 +971,29 @@ def commit_source_poll_batch(
                 expected_cursor_revision=expected_cursor_revision,
             )
             # commit_source_page validated this same profile before updating its cursor.
-            recorded = [
-                _record_validated_candidate(connection, profile=profile, candidate=candidate)
-                for candidate in candidates
-            ]
+            recorded = []
+            rejected = dict(poll_state.get("item_rejected", {}))
+            skipped = {pos for positions in rejected.values() for pos in positions}
+            position = 0
+            for candidate in candidates:
+                position += 1
+                while position in skipped:
+                    position += 1
+                try:
+                    # Each nested transaction rolls back its own savepoint on failure.
+                    recorded.append(_record_validated_candidate(
+                        connection, profile=profile, candidate=candidate,
+                    ))
+                except Exception as exc:
+                    # Only PostgreSQL character repertoire / conversion errors are
+                    # local to the row. Never swallow a timeout, disk or CAS failure.
+                    if getattr(exc, "sqlstate", None) not in {"22021", "22P05"}:
+                        raise
+                    rejected.setdefault("ITEM_ENCODING_INVALID", []).append(position)
+            if rejected:
+                if not recorded:
+                    raise NewsStoreError("NEWS_NO_VALID_ITEMS")
+                poll_state = {**poll_state, "item_rejected": rejected}
             poll = commit_source_poll_outcome(
                 connection,
                 profile=profile,
@@ -966,7 +1005,8 @@ def commit_source_poll_batch(
                 profile_revision=profile_revision,
                 raw_pages=raw_pages,
             )
-        return {"page": page, "candidates": recorded, "poll": poll}
+        return {"page": page, "candidates": recorded, "poll": poll,
+                **({"item_rejected": rejected} if rejected else {})}
     except NewsStoreError:
         raise
     except Exception as exc:

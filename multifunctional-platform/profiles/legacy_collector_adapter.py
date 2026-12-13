@@ -10,6 +10,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from news_events import MAX_NEWS_RU_RSS_ORIGINAL_CHARS
+
 
 KIND_MAP = {"rss": "rss", "html": "html", "api": "json_api"}
 NEWS_POLL_REQUESTED_USE = "summary"
@@ -77,7 +79,7 @@ def candidate_from_legacy_item(source_id: str, item: Any) -> dict[str, Any]:
         raise ValueError("LEGACY_ITEM_ID_INVALID")
     if not isinstance(title, str) or not title.strip() or len(title) > 2000:
         raise ValueError("LEGACY_ITEM_TITLE_INVALID")
-    if not isinstance(text, str) or not text.strip() or len(text) > 20000:
+    if not isinstance(text, str) or not text.strip() or len(text) > MAX_NEWS_RU_RSS_ORIGINAL_CHARS:
         raise ValueError("LEGACY_ITEM_TEXT_INVALID")
     if not isinstance(url, str) or not url.strip() or len(url) > 2048:
         raise ValueError("LEGACY_ITEM_URL_INVALID")
@@ -133,6 +135,40 @@ def candidates_from_legacy_items(source_id: str, items: list[Any]) -> list[dict[
     if not isinstance(items, list) or len(items) > 1000:
         raise ValueError("LEGACY_ITEM_BATCH_INVALID")
     return [candidate_from_legacy_item(source_id, item) for item in items]
+
+
+ITEM_FAILURES = frozenset({
+    "LEGACY_ITEM_ID_INVALID", "LEGACY_ITEM_TITLE_INVALID", "LEGACY_ITEM_TEXT_INVALID",
+    "LEGACY_ITEM_URL_INVALID", "LEGACY_ITEM_PUBLISHED_AT_INVALID", "LEGACY_ITEM_UPDATED_AT_INVALID",
+    "LEGACY_ITEM_LANGUAGE_INVALID", "LEGACY_ITEM_MEDIA_UNSUPPORTED", "LEGACY_ITEM_BYLINE_INVALID",
+    "CANDIDATE_URL_INVALID", "ITEM_NUL_CHARACTER", "ITEM_ENCODING_INVALID",
+})
+
+
+def partition_rss_items(source_id, items):
+    """Keep 1-based positions in the captured parser output, never raw values in logs."""
+    from news_events import canonical_news_url
+
+    if not isinstance(items, list) or len(items) > 1000:
+        raise ValueError("LEGACY_ITEM_BATCH_INVALID")
+    valid, rejected = [], {}
+    for position, item in enumerate(items, 1):
+        try:
+            candidate = candidate_from_legacy_item(source_id, item)
+            canonical_news_url(candidate["url"])
+            if any(isinstance(v, str) and "\x00" in v for v in candidate.values()):
+                raise ValueError("ITEM_NUL_CHARACTER")
+        except ValueError as exc:
+            code = str(exc)
+            if code not in ITEM_FAILURES:
+                raise
+            rejected.setdefault(code, []).append(position)
+        else:
+            valid.append(item)
+    if rejected and not valid:
+        # Keep the old failure path and cursor when no record can be processed.
+        raise ValueError(next(iter(rejected)))
+    return valid, rejected
 
 
 def commit_legacy_poll_batch(
