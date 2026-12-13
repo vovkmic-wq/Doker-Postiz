@@ -123,6 +123,14 @@ def test_news_prepare_image_contains_post_soak_language_acceptance_harness():
     assert "deployment/e8/check_news_russian_language.py" in dockerfile
 
 
+def test_news_prepare_image_packages_signed_admission_mount_identity():
+    dockerfile = (ROOT / "Dockerfile.news-prepare").read_text(encoding="utf-8")
+    copy = "COPY multifunctional-platform/profiles/storage_mount_identity.py ./"
+    probe = 'RUN /opt/venv/bin/python -c "import news_prepare_runner;'
+    assert dockerfile.index(copy) < dockerfile.index("USER 10001:10001") < dockerfile.index(probe)
+    assert "import storage_mount_identity" in next(line for line in dockerfile.splitlines() if probe in line)
+
+
 def test_news_images_verify_runtime_imports_after_copying_private_bundle_files():
     for filename, module in (("Dockerfile.news-prepare", "news_prepare_runner"),
                              ("Dockerfile.model-gateway", "model_gateway_service")):

@@ -36,6 +36,7 @@ COPY multifunctional-platform/profiles/source_observation.py ./
 COPY multifunctional-platform/profiles/storage_admission.py ./
 COPY multifunctional-platform/profiles/storage_governance.py ./
 COPY multifunctional-platform/profiles/storage_governance_runtime.py ./
+COPY multifunctional-platform/profiles/storage_mount_identity.py ./
 COPY multifunctional-platform/profiles/validate_profiles.py ./
 COPY multifunctional-platform/profiles/profile.schema.json ./
 COPY multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json /opt/contracts/recipes-v1/specs/integration/
@@ -50,5 +51,5 @@ RUN chmod 0444 /opt/news-prepare/*.py /opt/news-prepare/*.json \
 
 ENV PYTHONPATH=/opt/news-prepare PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
 USER 10001:10001
-RUN /opt/venv/bin/python -c "import news_prepare_runner; import news_prepare_hub_role; import news_prepare_schema; import news_poll_database_role"
+RUN /opt/venv/bin/python -c "import news_prepare_runner; import news_prepare_hub_role; import news_prepare_schema; import news_poll_database_role; import storage_mount_identity"
 ENTRYPOINT ["/opt/venv/bin/python", "-m", "news_prepare_runner"]
