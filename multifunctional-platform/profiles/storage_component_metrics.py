@@ -19,8 +19,10 @@ def _measure_component(
     path: str, target: dict, max_entries: int, deadline: float,
     *, visited_inodes: set[tuple[int, int]] | None = None,
 ) -> tuple[int, int]:
-    visited = set() if visited_inodes is None else visited_inodes
-    before = len(visited)
+    class DirectoryChanged(ValueError):
+        pass
+
+    visited = set()
     bytes_used = entries = 0
     directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
     entry_flags = os.O_PATH | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -34,7 +36,7 @@ def _measure_component(
             raise ValueError("STORAGE_COMPONENT_MOUNT_BOUNDARY")
         metadata = os.fstat(descriptor)
         identity = (metadata.st_dev, metadata.st_ino)
-        if identity not in visited:
+        if identity not in visited and (visited_inodes is None or identity not in visited_inodes):
             visited.add(identity)
             bytes_used += metadata.st_blocks * 512
         return metadata
@@ -57,17 +59,36 @@ def _measure_component(
                     os.close(descriptor)
         current = os.fstat(directory)
         if (metadata.st_mtime_ns, metadata.st_ctime_ns) != (current.st_mtime_ns, current.st_ctime_ns):
-            raise ValueError("STORAGE_COMPONENT_CHANGED")
+            raise DirectoryChanged("STORAGE_COMPONENT_CHANGED")
 
     with _verified_mount(target) as (_, mount_id), _open_directory(path) as directory:
-        original = account(directory, mount_id)
-        walk(directory, mount_id, original, 0)
-        with _open_directory(path) as reopened:
-            if _mount_id(reopened) != mount_id or not os.path.samestat(original, os.fstat(reopened)):
-                raise ValueError("STORAGE_COMPONENT_CHANGED")
+        # A fresh open file description resets the directory cursor. Both
+        # attempts share the entry limit, deadline and pinned root descriptor.
+        if _mount_id(directory) != mount_id:
+            raise ValueError("STORAGE_COMPONENT_MOUNT_BOUNDARY")
+        original = os.fstat(directory)
+        for attempt in range(2):
+            with _open_directory(path) as scan_root:
+                metadata = account(scan_root, mount_id)
+                if not os.path.samestat(original, metadata):
+                    raise ValueError("STORAGE_COMPONENT_CHANGED")
+                try:
+                    walk(scan_root, mount_id, metadata, 0)
+                except DirectoryChanged:
+                    if attempt:
+                        raise
+                    visited.clear()
+                    bytes_used = 0
+                    continue
+            with _open_directory(path) as reopened:
+                if _mount_id(reopened) != mount_id or not os.path.samestat(original, os.fstat(reopened)):
+                    raise ValueError("STORAGE_COMPONENT_CHANGED")
+            break
     if time.monotonic() >= deadline:
         raise ValueError("STORAGE_COMPONENT_SCAN_LIMIT")
-    return bytes_used, len(visited) - before
+    if visited_inodes is not None:
+        visited_inodes.update(visited)
+    return bytes_used, len(visited)
 
 
 def collect_component_metrics(layout: object, *, max_entries: int, budget_seconds: int,

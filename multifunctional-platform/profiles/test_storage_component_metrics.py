@@ -1,3 +1,4 @@
+import os
 from contextlib import nullcontext
 
 import pytest
@@ -123,3 +124,40 @@ def test_v1_layout_does_not_accept_bind_metadata(monkeypatch):
     }
     with pytest.raises(ValueError, match="STORAGE_COMPONENT_LAYOUT_INVALID"):
         metrics.collect_component_metrics(layout, max_entries=100, budget_seconds=1)
+
+
+@pytest.mark.skipif(not hasattr(os, "O_PATH"), reason="Linux descriptor traversal")
+@pytest.mark.parametrize("mode", ["once", "continuous", "replacement"])
+def test_rescan_same_component_only(tmp_path, monkeypatch, mode):
+    import time
+
+    root = tmp_path / "data"
+    root.mkdir()
+    (root / "old").write_bytes(b"x" * 8192)
+    monkeypatch.setattr(metrics, "_verified_mount", lambda _: nullcontext((None, b"1")))
+    monkeypatch.setattr(metrics, "_mount_id", lambda _: b"1")
+    original = os.scandir
+    scans = []
+
+    def mutate(fd):
+        scans.append(fd)
+        if mode == "replacement":
+            root.rename(tmp_path / "former")
+            root.mkdir()
+        elif mode == "continuous" or len(scans) == 1:
+            (root / f"new-{len(scans)}").write_bytes(b"a")
+            os.utime(root, (1, len(scans)))
+        return original(fd)
+
+    visited = {(0, 0)}
+    monkeypatch.setattr(metrics.os, "scandir", mutate)
+    args = (str(root), {}, 100, time.monotonic() + 10)
+    if mode == "once":
+        size, count = metrics._measure_component(*args, visited_inodes=visited)
+        assert count == 3 and len(visited) == 4
+        assert size == sum(path.stat().st_blocks * 512 for path in (root, root / "old", root / "new-1"))
+    else:
+        with pytest.raises(ValueError, match="STORAGE_COMPONENT_CHANGED"):
+            metrics._measure_component(*args, visited_inodes=visited)
+        assert visited == {(0, 0)}
+    assert len(scans) == (1 if mode == "replacement" else 2)
