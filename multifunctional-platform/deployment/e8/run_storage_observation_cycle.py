@@ -443,7 +443,8 @@ def main() -> int:
             if len(rows) != 1 or rows[0]["Name"] != network or rows[0]["Internal"] is not True or rows[0]["Driver"] != "bridge":
                 raise ValueError("STORAGE_CYCLE_NETWORK_SCOPE_INVALID")
         compose = Path(__file__).resolve().parents[2] / "profiles" / "compose.storage-observer.yaml"
-        base = ["docker", "compose", "--project-name", project, "--file", str(compose)]
+        base = ["docker", "compose", "--ansi", "never", "--progress", "quiet",
+                "--project-name", project, "--file", str(compose)]
         if multicluster:
             base.extend(("--file", str(compose.with_name("compose.storage-observer.multicluster.yaml"))))
         base.extend(("--profile", "storage-observation"))

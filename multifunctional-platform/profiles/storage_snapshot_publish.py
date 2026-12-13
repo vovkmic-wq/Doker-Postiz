@@ -411,9 +411,9 @@ def _publication_lock(inputs: Path, env=None):
 
 
 @contextmanager
-def _suspension_lock(inputs: Path):
+def _wait_for_publication_lock(inputs: Path):
     # Admissions hold a shared lock while committing their durable receipt.
-    # Retry only explicit lock contention before suspension has started.
+    # Retry only explicit lock contention before any protected work starts.
     with ExitStack() as stack:
         for attempt in range(5):
             try:
@@ -439,7 +439,7 @@ def _validate_generation_token(expected_ready: str | None) -> None:
 
 def _suspend_publication(inputs: Path, *, expected_ready: str | None = None) -> None:
     _validate_generation_token(expected_ready)
-    with _suspension_lock(inputs) as opened_directory:
+    with _wait_for_publication_lock(inputs) as opened_directory:
         if expected_ready is not None and _generation_token(
             _ready_generation(inputs, opened_directory)
         ) != expected_ready:
@@ -473,7 +473,7 @@ def _guard_publication(inputs: Path, *, expected_ready: str | None = None):
     _validate_generation_token(expected_ready)
     original_token = None
     try:
-        with _publication_lock(inputs) as opened_directory:
+        with _wait_for_publication_lock(inputs) as opened_directory:
             generation = _ready_generation(inputs, opened_directory)
             original_token = _generation_token(generation)
             if expected_ready is not None and original_token != expected_ready:
@@ -611,7 +611,7 @@ def _publish_snapshot_for_generation(*, inputs: Path, evidence: Path, keys: Path
         collect=collect_verified_metrics,
     )
     # Hold the exclusive lock only for the final trust check and two ordered renames.
-    with _publication_lock(inputs) as opened_directory:
+    with _wait_for_publication_lock(inputs) as opened_directory:
         if _ready_generation(inputs, opened_directory) != generation:
             raise ValueError("STORAGE_PUBLISH_GENERATION_CHANGED")
         try:

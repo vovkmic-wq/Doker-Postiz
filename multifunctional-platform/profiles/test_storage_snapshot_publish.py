@@ -17,7 +17,7 @@ from test_storage_governance_runtime import NOW, POLICY_KEY_ID, POLICY_PRIVATE_K
     (["STORAGE_PUBLISH_BUSY"] * 5, 5),
     (["STORAGE_PUBLISH_LOCK_INVALID"], 1),
 ])
-def test_suspension_lock_only_waits_for_bounded_contention(monkeypatch, failures, expected_attempts):
+def test_wait_for_publication_lock_only_waits_for_bounded_contention(monkeypatch, failures, expected_attempts):
     attempts = []
     sleeps = []
 
@@ -32,10 +32,10 @@ def test_suspension_lock_only_waits_for_bounded_contention(monkeypatch, failures
     monkeypatch.setattr(publisher, "_publication_lock", lock)
     monkeypatch.setattr(publisher.time, "sleep", sleeps.append)
     if expected_attempts <= len(failures):
-        with pytest.raises(ValueError, match=failures[-1]), publisher._suspension_lock(path):
+        with pytest.raises(ValueError, match=failures[-1]), publisher._wait_for_publication_lock(path):
             pytest.fail("failed lock acquisition must not suspend publication")
     else:
-        with publisher._suspension_lock(path) as opened:
+        with publisher._wait_for_publication_lock(path) as opened:
             assert opened == "opened"
     assert attempts == [path] * expected_attempts
     assert sleeps == [0.25] * (expected_attempts - 1)
@@ -493,7 +493,7 @@ def test_policy_change_while_collecting_prevents_candidate_commit(monkeypatch, t
         return snapshot
 
     monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
-    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_wait_for_publication_lock", lambda _inputs: nullcontext())
     monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
     monkeypatch.setattr(publisher, "_read_bytes", lambda path, *_args, **_kwargs: path.read_bytes()
                         if path in {policy_path, ready_path} else b"fixture key")
@@ -522,7 +522,7 @@ def test_direct_publish_checks_live_floor_before_collecting_metrics(monkeypatch,
         raise ValueError("STORAGE_PUBLISH_HARD_CAPACITY_FLOOR")
 
     monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
-    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_wait_for_publication_lock", lambda _inputs: nullcontext())
     monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
     monkeypatch.setattr(publisher, "_parse_read_only_json_bytes", lambda payload: (policy, policy_pin))
     monkeypatch.setattr(publisher, "produce_storage_snapshot", lambda **kwargs: kwargs["collect"]())
@@ -577,7 +577,7 @@ def test_publisher_signs_only_the_volume_sample_after_full_collection(monkeypatc
         return {"volumes": checked_volumes, "components": [], "postgres": []}
 
     monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
-    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_wait_for_publication_lock", lambda _inputs: nullcontext())
     monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
     monkeypatch.setattr(publisher, "_read_bytes", lambda path, *_a, **_kw: path.read_bytes()
                         if path in {policy_path, ready} else b"fixture key")
@@ -617,7 +617,7 @@ def test_suspension_writes_unique_nonready_markers_even_when_already_suspended(m
         payload = (directory / name).read_bytes()
         return json.loads(payload), publisher.hashlib.sha256(payload).hexdigest()
 
-    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_wait_for_publication_lock", lambda _inputs: nullcontext())
     monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
     monkeypatch.setattr(admission, "_read_only_json", read_admission_json)
     expected_generations = ("a" * 32, "b" * 32)
@@ -646,7 +646,7 @@ def test_conditional_suspension_requires_matching_ready_generation(
 ):
     ready_path = tmp_path / publisher.SNAPSHOT_READY_FILE
     expected_ready = "absent" if baseline is None else publisher.hashlib.sha256(baseline).hexdigest()
-    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_wait_for_publication_lock", lambda _inputs: nullcontext())
     monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
     monkeypatch.setattr(publisher, "_read_bytes", lambda path, _maximum: path.read_bytes())
     if newer_generation:
@@ -726,7 +726,7 @@ def test_volume_preflight_validates_signed_policy_and_collector_before_sampling(
     (tmp_path / "policy.pub.pem").write_bytes(public_key_pem(POLICY_PRIVATE_KEY))
     (tmp_path / "collector.json").write_bytes(collector_bytes)
     monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
-    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_wait_for_publication_lock", lambda _inputs: nullcontext())
     monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
     monkeypatch.setattr(publisher, "_read_bytes", lambda path, _maximum: path.read_bytes())
     monkeypatch.setattr(publisher, "_read_only_json", lambda directory, name: publisher._parse_read_only_json_bytes(
@@ -776,7 +776,7 @@ def test_refresh_cannot_overwrite_concurrent_suspension_or_publication(
         return snapshot
 
     monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
-    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_wait_for_publication_lock", lambda _inputs: nullcontext())
     monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
     monkeypatch.setattr(publisher, "_read_bytes", lambda path, *_args, **_kwargs: path.read_bytes()
                         if path in {ready_path, tmp_path / "policy.json"} else b"fixture key")
@@ -808,7 +808,7 @@ def test_ready_write_failure_after_snapshot_rename_leaves_admission_closed(
     old_ready = b'{"schema":"storage-snapshot-ready-v1","snapshot_sha256":"old"}'
     (inputs / publisher.SNAPSHOT_READY_FILE).write_bytes(old_ready)
     monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
-    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_wait_for_publication_lock", lambda _inputs: nullcontext())
     monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
     policy_bytes, snapshot = _install_publish_snapshot_fixture(
         monkeypatch, inputs, fail_ready=True, fail_suspension=fail_suspension,
@@ -852,7 +852,7 @@ def test_publisher_refuses_replaced_support_before_collecting(monkeypatch, tmp_p
     config = {name: None for name in publisher._CONFIG_FIELDS}
     config["schema"] = "storage-collector-config-v1"
     monkeypatch.setattr(publisher, "_publication_lock", lambda _inputs: nullcontext())
-    monkeypatch.setattr(publisher, "_suspension_lock", lambda _inputs: nullcontext())
+    monkeypatch.setattr(publisher, "_wait_for_publication_lock", lambda _inputs: nullcontext())
     monkeypatch.setattr(publisher, "_sync_directory", lambda _directory: None)
 
     def read_evidence(_directory, name):
@@ -1130,3 +1130,19 @@ def test_every_required_storage_consumer_requires_all_three_admission_mount_pins
         mount = next(entry for entry in observer["services"][service_name]["volumes"]
                      if isinstance(entry, dict) and entry.get("target") == "/run/admission")
         assert mount.get("bind") == {"create_host_path": False}
+
+
+def test_publication_lock_does_not_retry_protected_body(monkeypatch, tmp_path):
+    outcomes = []
+
+    @contextmanager
+    def lock(_inputs):
+        outcomes.append("acquired")
+        yield None
+
+    monkeypatch.setattr(publisher, "_publication_lock", lock)
+    with pytest.raises(ValueError, match="STORAGE_PUBLISH_BUSY"):
+        with publisher._wait_for_publication_lock(tmp_path):
+            outcomes.append("entered")
+            raise ValueError("STORAGE_PUBLISH_BUSY")
+    assert outcomes == ["acquired", "entered"]
