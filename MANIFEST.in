@@ -23,7 +23,7 @@ recursive-include deployment *.py *.yaml *.yml *.md
 recursive-include deployment *.json *.ts *.tsx *.cjs *.png Dockerfile .dockerignore
 recursive-include deployment *.css
 recursive-include deployment Dockerfile.*
-recursive-include deployment *.sh *.service
+recursive-include deployment *.sh *.service *.timer
 recursive-include deployment *.service.example
 recursive-include deployment *.conf
 recursive-include deployment *.path *.rules
