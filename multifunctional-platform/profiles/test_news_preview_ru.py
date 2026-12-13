@@ -197,3 +197,52 @@ def test_preview_rejects_short_mixed_or_non_russian_text_before_preparation(titl
 
     with pytest.raises(NewsStoreError, match=reason):
         preview_news_item(events, record, 7, "synthetic-observation")
+
+@pytest.mark.parametrize("scenario", ["valid", "duplicate-terms", "missing-receipt", "raw-hash-mismatch"])
+def test_preview_preserves_47news_terms_evidence_and_requires_one_bound_receipt(scenario):
+    from source_observation import TERMS_47NEWS_FORMAT, TERMS_47NEWS_URL
+
+    source_url = "https://47news.ru/rss/"
+    article_url = "https://47news.ru/articles/296955/"
+    events, record, raw_digest = _preview_fixture(
+        "Избранный избранному металлолом не прощает",
+        "Депутаты двух районов Ленобласти разошлись во взглядах на тонны старого железа. "
+        "К спору подключился Следственный комитет. На одного депутата может стать меньше.",
+        source_url=source_url, article_url=article_url,
+        topics_include=["депутаты"], topics_places=["Ленобласти"],
+    )
+    terms_pin, terms_raw = "c" * 64, "d" * 64
+    rights = record["config"]["sources"][0]["rights"]
+    rights.update(license_url=TERMS_47NEWS_URL, license_terms_format=TERMS_47NEWS_FORMAT,
+                  license_terms_sha256=terms_pin, evidence_hashes=[EVIDENCE, terms_pin])
+    feed = build_source_observation(
+        instance_id=INSTANCE, source_id=SOURCE_ID, cursor=None, url=source_url,
+        fetched_at="2026-11-29T11:58:00Z", raw_sha256=raw_digest,
+        parser_version="synthetic-rss-v1", rights=rights, completeness="complete",
+    )
+    terms = build_source_observation(
+        instance_id=INSTANCE, source_id=SOURCE_ID, cursor=None, url=TERMS_47NEWS_URL,
+        fetched_at=feed["fetched_at"], raw_sha256=terms_raw, parser_version="synthetic-rss-v1",
+        rights=rights, completeness="complete",
+        license_terms={"format": TERMS_47NEWS_FORMAT, "sha256": terms_pin},
+    )
+    receipt_id = "sha256:" + "e" * 64
+    terms_receipt_id = None if scenario == "missing-receipt" else receipt_id
+    terms_digest = "f" * 64 if scenario == "raw-hash-mismatch" else terms_raw
+    terms_row = (terms_digest, terms, "terms-asset", 320, 3, terms_receipt_id)
+    events.cursor().pages = [(raw_digest, feed, "feed-asset", 200, 1, receipt_id), terms_row]
+    if scenario == "duplicate-terms":
+        events.cursor().pages.append(terms_row)
+    if scenario != "valid":
+        expected = ("NEWS_PREVIEW_PROVENANCE_CHANGED" if scenario == "raw-hash-mismatch"
+                    else "NEWS_PREVIEW_RAW_UNAVAILABLE")
+        with pytest.raises(NewsStoreError, match=expected):
+            preview_news_item(events, record, 7, "synthetic-observation")
+        return
+
+    item, evidence = preview_news_item(events, record, 7, "synthetic-observation")
+    assert item.url == article_url
+    assert evidence["raw_sha256"] == [raw_digest]
+    assert evidence["license_terms_format"] == TERMS_47NEWS_FORMAT
+    assert evidence["license_terms_sha256"] == terms_pin
+    assert evidence["license_terms_raw_sha256"] == terms_raw

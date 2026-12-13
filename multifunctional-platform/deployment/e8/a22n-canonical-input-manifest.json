@@ -399,11 +399,11 @@
         },
         {
           "path": "profiles/validate_profiles.py",
-          "sha256": "dc1be2384408e7ec842fb23f38a7fe2c59848eba25f7dd09bbcce5baf669a6b5"
+          "sha256": "5ef4ee453899923ba0724226cd780ae07c1a55b914c6919a75a5fbcb0bf5cdfe"
         },
         {
           "path": "profiles/profile.schema.json",
-          "sha256": "1d471d4e6b8d84baffa3d246a5aa0eb709af68fce07ce5a7dddbf0f58d666771"
+          "sha256": "50beb8d2d6e0f949b9a7f22e454de92f03ce423c0cecf1bb801d2b0bf497e0ed"
         },
         {
           "path": "profiles/recipe_editorial_plan.py",

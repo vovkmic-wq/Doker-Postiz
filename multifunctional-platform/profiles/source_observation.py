@@ -9,6 +9,50 @@ from typing import Any, Callable, Protocol
 from urllib.parse import urlsplit
 
 
+TERMS_47NEWS_FORMAT = "47news-terms-html-v1"
+TERMS_47NEWS_URL = "https://47news.ru/pages/14/"
+
+
+def canonical_47news_terms(content: bytes) -> bytes:
+    """Extract one known legal block, preserving its links and markup."""
+    from bs4 import BeautifulSoup
+
+    if not isinstance(content, bytes) or not 1 <= len(content) <= 2 * 1024 * 1024:
+        raise ValueError("SOURCE_LICENSE_TERMS_CHANGED")
+    try:
+        html = content.decode("utf-8")
+    except UnicodeError:
+        raise ValueError("SOURCE_LICENSE_TERMS_CHANGED") from None
+    if "\x00" in html or "\ufffd" in html:
+        raise ValueError("SOURCE_LICENSE_TERMS_CHANGED")
+    duplicate_href_marker = "data-terms-duplicate-href"
+
+    def mark_duplicate_href(attributes, key, value):
+        attributes[key] = value
+        if key == "href":
+            attributes[duplicate_href_marker] = ""
+
+    soup = BeautifulSoup(html, "html.parser", on_duplicate_attribute=mark_duplicate_href)
+    if soup.find("base", href=True) is not None:
+        raise ValueError("SOURCE_LICENSE_TERMS_CHANGED")
+    blocks = soup.select("#content .centercol .centerblock", limit=2)
+    if len(blocks) != 1:
+        raise ValueError("SOURCE_LICENSE_TERMS_CHANGED")
+    block = blocks[0]
+    children = block.find_all(recursive=False)
+    if (block.has_attr(duplicate_href_marker) or block.find(attrs={duplicate_href_marker: True}) is not None
+            or block.name != "div" or not {"centerblock", "p20", "m20"} <= set(block.get("class", []))
+            or len(children) != 2 or children[0].name != "h2"
+            or "header" not in children[0].get("class", []) or not children[0].get_text(strip=True)
+            or children[1].name != "div" or not children[1].find("p", recursive=False)
+            or not children[1].get_text(strip=True)):
+        raise ValueError("SOURCE_LICENSE_TERMS_CHANGED")
+    pinned = block.encode(encoding="utf-8", formatter="minimal")
+    if len(pinned) > 128 * 1024:
+        raise ValueError("SOURCE_LICENSE_TERMS_CHANGED")
+    return pinned
+
+
 class RawAssetStore(Protocol):
     def put(self, content: bytes, *, expected_sha256: str) -> dict[str, Any]: ...
 
@@ -127,6 +171,7 @@ def build_source_observation(
     completeness: str,
     published_at: str | None = None,
     updated_at: str | None = None,
+    license_terms: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Construct the platform-v1 envelope and validate its local invariants."""
     if (
@@ -160,6 +205,14 @@ def build_source_observation(
         "rights": contract_rights,
         "completeness": completeness,
     }
+    if license_terms is not None:
+        if (not isinstance(license_terms, dict) or set(license_terms) != {"format", "sha256"}
+                or license_terms["format"] != TERMS_47NEWS_FORMAT or url != TERMS_47NEWS_URL
+                or contract_rights.get("license_url") != url or contract_rights["status"] != "verified"
+                or not isinstance(license_terms["sha256"], str)
+                or ("sha256:" + license_terms["sha256"]) not in contract_rights["evidence_hashes"]):
+            raise ValueError("OBSERVATION_RIGHTS_INVALID")
+        result["license_terms"] = license_terms.copy()
     if published_at is not None:
         result["published_at"] = _utc_timestamp(published_at)
     if updated_at is not None:
@@ -182,6 +235,7 @@ def validate_source_observation(value: dict[str, Any]) -> None:
             completeness=value["completeness"],
             published_at=value.get("published_at"),
             updated_at=value.get("updated_at"),
+            license_terms=value.get("license_terms"),
         )
     except (KeyError, TypeError, ValueError, AttributeError):
         raise ValueError("SOURCE_OBSERVATION_INVALID") from None

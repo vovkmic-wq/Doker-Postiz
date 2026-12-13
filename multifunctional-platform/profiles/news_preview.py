@@ -5,7 +5,7 @@ import json
 
 from max_postiz_agent.collectors import Item, detect_language
 from news_filter import evaluate_news_candidate
-from news_store import NewsStoreError
+from news_store import NewsStoreError, _require_terms_receipt_identity
 from source_observation import validate_source_observation
 
 
@@ -60,20 +60,31 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
         if len(attempts) != 1 or attempts[0][2] != "success":
             raise NewsStoreError("NEWS_PREVIEW_POLL_AMBIGUOUS")
         poll_id, state_hash, _ = attempts[0]
-        cursor.execute(
-            "SELECT raw_sha256, observation FROM editorial_news.source_observations "
-            "WHERE instance_id=%s AND source_id=%s AND created_at=%s ORDER BY observation_hash LIMIT 22",
-            (instance, source_id, received),
-        )
+        terms_format = source["rights"].get("license_terms_format")
+        if terms_format:
+            cursor.execute(
+                "SELECT raw_sha256, observation, raw_asset_id, raw_size_bytes, raw_asset_revision, raw_receipt_id "
+                "FROM editorial_news.source_observations "
+                "WHERE instance_id=%s AND source_id=%s AND created_at=%s ORDER BY observation_hash LIMIT 22",
+                (instance, source_id, received),
+            )
+        else:
+            cursor.execute(
+                "SELECT raw_sha256, observation FROM editorial_news.source_observations "
+                "WHERE instance_id=%s AND source_id=%s AND created_at=%s ORDER BY observation_hash LIMIT 22",
+                (instance, source_id, received),
+            )
         pages = cursor.fetchall()
     rights = source["rights"]
     hashes = {"sha256:" + h for h in rights["evidence_hashes"]}
     source_hashes = []
     source_verified = False
     terms_verified = not rights.get("license_url")
+    terms_pages = 0
+    terms_raw_sha256 = None
     if len(pages) > 20:
         raise NewsStoreError("NEWS_PREVIEW_RAW_AMBIGUOUS")
-    for digest, page in pages:
+    for digest, page, *receipt_fields in pages:
         validate_source_observation(page)
         stored = page["rights"]
         if (page["completeness"] != "complete" or page["raw_hash"] != "sha256:" + digest
@@ -82,7 +93,21 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
                 or set(stored["evidence_hashes"]) != hashes):
             raise NewsStoreError("NEWS_PREVIEW_PROVENANCE_CHANGED")
         if page["url"] == rights.get("license_url"):
-            terms_verified = digest == rights["license_terms_sha256"]
+            if terms_format is None:
+                terms_verified = digest == rights["license_terms_sha256"]
+            else:
+                terms_pages += 1
+                try:
+                    asset_id, size, asset_revision, receipt_id = receipt_fields
+                    _require_terms_receipt_identity({
+                        "asset_id": asset_id, "size_bytes": size, "revision": asset_revision, "receipt_id": receipt_id,
+                    })
+                except ValueError:
+                    raise NewsStoreError("NEWS_PREVIEW_RAW_UNAVAILABLE") from None
+                terms_raw_sha256 = digest
+                terms_verified = terms_pages == 1 and page.get("license_terms") == {
+                    "format": terms_format, "sha256": rights["license_terms_sha256"],
+                }
         else:
             source_hashes.append(digest)
             source_verified = source_verified or page["url"] == source["url"]
@@ -119,5 +144,7 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
                     license_terms_sha256=rights.get("license_terms_sha256"), requested_use="summary")
     if recheck_title:
         evidence["recheck"] = "news-ru-title-uncertain-v1"
+    if terms_format is not None:
+        evidence.update(license_terms_format=terms_format, license_terms_raw_sha256=terms_raw_sha256)
     fingerprint = sha256(json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return Item(external_id, title, body, url, published, language), dict(evidence, evidence_sha256=fingerprint)

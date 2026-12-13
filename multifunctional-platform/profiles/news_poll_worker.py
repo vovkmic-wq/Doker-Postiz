@@ -22,7 +22,10 @@ from news_poll_snapshot import load_source_poll_snapshot
 from news_store import NewsStoreError, commit_source_poll_outcome
 from profile_activation import compile_source_activation
 from rss_update_metadata import attach_rss_updated_at
-from source_observation import RawCaptureHTTP, build_source_observation
+from source_observation import (
+    TERMS_47NEWS_FORMAT, TERMS_47NEWS_URL, RawCaptureHTTP,
+    build_source_observation, canonical_47news_terms,
+)
 from source_polling import poll_due, record_poll_outcome, source_poll_policy
 from storage_admission import SnapshotAdmissionLockError, snapshot_admission_lock
 
@@ -131,6 +134,7 @@ def _source_observation(*, profile, source, capture, cursor, now: float,
         parser_version="max-postiz-agent-0.15.28.collect_web-v1",
         rights=source["rights"],
         completeness=completeness,
+        license_terms=capture.get("license_terms"),
     )
 
 
@@ -367,8 +371,18 @@ def poll_activated_source(
                     raise NewsStoreError("SOURCE_LICENSE_TERMS_UNAVAILABLE")
                 if final_url != license_url:
                     raise NewsStoreError("SOURCE_LICENSE_URL_CHANGED")
-                if hashlib.sha256(terms).hexdigest() != expected_terms:
+                terms_format = rights.get("license_terms_format")
+                if terms_format is not None:
+                    if terms_format != TERMS_47NEWS_FORMAT or license_url != TERMS_47NEWS_URL:
+                        raise NewsStoreError("SOURCE_LICENSE_PIN_INVALID")
+                    license_bytes = canonical_47news_terms(terms)
+                else:
+                    license_bytes = terms
+                observed_terms = hashlib.sha256(license_bytes).hexdigest()
+                if observed_terms != expected_terms:
                     raise NewsStoreError("SOURCE_LICENSE_TERMS_CHANGED")
+                if terms_format is not None:
+                    capture_http.last_capture["license_terms"] = {"format": terms_format, "sha256": observed_terms}
             # A license GET has its own receipt. It cannot stand in for a response from the feed.
             license_pages = len(capture_http.captures)
             feed_response_start = len(capture_http.responses)

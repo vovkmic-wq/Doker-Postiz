@@ -868,3 +868,49 @@ def test_postgres_source_page_candidates_cursor_and_poll_are_one_transaction(pg_
             "WHERE instance_id=%s AND source_id=%s AND poll_id=%s",
             (config["instance_id"], "source-a", "poll-batch-1"))
         assert cursor.fetchone() == (TEST_ACTIVATION_REVISION, TEST_PROFILE_REVISION)
+
+@pytest.mark.parametrize("outcome", ["success", "not_modified"])
+@pytest.mark.parametrize("scenario", ["missing-terms", "duplicate-terms", "missing-receipt", "malformed-page"])
+def test_poll_outcome_rejects_incomplete_47news_terms_before_writing(outcome, scenario):
+    from registry import canonical_config
+    from source_observation import TERMS_47NEWS_FORMAT, TERMS_47NEWS_URL
+
+    config = json.loads((ROOT / "examples" / "news.json").read_bytes())
+    terms_sha = "b" * 64
+    raw_sha = "c" * 64
+    rights = {
+        "status": "verified", "basis": "synthetic 47news terms", "evidence_hashes": [terms_sha],
+        "allowed_uses": ["summary"], "license_url": TERMS_47NEWS_URL, "license_terms_sha256": terms_sha,
+        "license_terms_format": TERMS_47NEWS_FORMAT,
+    }
+    config["sources"] = [{
+        "source_id": "source-a", "kind": "rss", "url": "https://47news.ru/rss/", "enabled": False,
+        "collector": {"max_items_per_run": 10, "language_hint": "ru", "full_text": False},
+        "rights": rights,
+    }]
+    _, revision = canonical_config(config)
+    terms = build_source_observation(
+        instance_id=config["instance_id"], source_id="source-a", cursor=None,
+        url=TERMS_47NEWS_URL, fetched_at="2026-11-29T11:58:00Z", raw_sha256=raw_sha,
+        parser_version="synthetic-rss-v1", rights=rights, completeness="complete",
+        license_terms={"format": TERMS_47NEWS_FORMAT, "sha256": terms_sha},
+    )
+    receipt = {"asset_id": "synthetic-terms", "sha256": raw_sha, "size_bytes": 320, "revision": 3,
+               "receipt_id": "receipt-3"}
+    page = {"observation": terms, "receipt": receipt}
+    if scenario == "missing-terms":
+        terms.pop("license_terms")
+    elif scenario == "missing-receipt":
+        del receipt["receipt_id"]
+    pages = [page] * (2 if scenario == "duplicate-terms" else 1)
+    if scenario == "malformed-page":
+        pages = [None]
+    state = {"last_outcome": outcome, "last_attempt_at": 1000, "last_success_at": 1000,
+             "next_poll_at": 1060, "consecutive_failures": 0, "last_error_code": None}
+
+    with pytest.raises(NewsStoreError, match="SOURCE_POLL_STATE_INVALID"):
+        commit_source_poll_outcome(
+            object(), profile=config, source_id="source-a", poll_id="synthetic",
+            state=state, expected_revision=0, activation_revision=TEST_ACTIVATION_REVISION,
+            profile_revision=revision, raw_pages=pages,
+        )

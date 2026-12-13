@@ -491,6 +491,23 @@ def _raw_receipt_identity(receipt: dict[str, Any]) -> tuple[int | None, str | No
     return revision, receipt_id
 
 
+def _require_terms_receipt_identity(receipt: dict[str, Any]) -> None:
+    revision, receipt_id = _raw_receipt_identity(receipt)
+    asset_id, size = receipt.get("asset_id"), receipt.get("size_bytes")
+    if (revision is None or receipt_id is None or type(size) is not int or not 1 <= size <= 2**63 - 1
+            or not isinstance(asset_id, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", asset_id)):
+        raise ValueError("NEWS_LICENSE_TERMS_RECEIPT_INVALID")
+
+
+def _check_bound_terms_receipt(observation, rights, receipt):
+    proof = observation.get("license_terms")
+    if proof is not None:
+        if proof != {"format": rights.get("license_terms_format"), "sha256": rights.get("license_terms_sha256")}:
+            raise ValueError("NEWS_LICENSE_TERMS_RECEIPT_INVALID")
+        _require_terms_receipt_identity(receipt)
+
+
 def _row_to_history(row: tuple[Any, ...]) -> dict[str, Any]:
     return {
         "event_id": row[0], "observation_id": row[1], "source_id": row[2],
@@ -616,9 +633,9 @@ def commit_source_page(
         validate_source_observation(observation)
         instance_id = profile["instance_id"]
         source_id = observation["source_id"]
-        configured = any(row["source_id"] == source_id for row in profile["sources"])
+        source = next((row for row in profile["sources"] if row["source_id"] == source_id), None)
         if (
-            not configured
+            source is None
             or observation.get("contract") != "SourceObservation/v1"
             or observation.get("instance_id") != instance_id
         ):
@@ -636,6 +653,7 @@ def commit_source_page(
         ):
             raise ValueError
         asset_revision, receipt_id = _raw_receipt_identity(raw_receipt)
+        _check_bound_terms_receipt(observation, source["rights"], raw_receipt)
         if type(expected_cursor_revision) is not int or expected_cursor_revision < 0:
             raise ValueError
         cursor_json = json.dumps(
@@ -731,7 +749,8 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
     """
     try:
         validate_profile(profile)
-        if not any(row["source_id"] == source_id for row in profile["sources"]):
+        source = next((row for row in profile["sources"] if row["source_id"] == source_id), None)
+        if source is None:
             raise ValueError
         if (not isinstance(poll_id, str)
                 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", poll_id)):
@@ -796,6 +815,9 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
         if not isinstance(raw_pages, list) or len(raw_pages) > 20:
             raise ValueError
         stored_raw_pages = []
+        rights = source["rights"]
+        require_terms = rights.get("license_terms_format") is not None and outcome in {"success", "not_modified"}
+        complete_terms = 0
         for raw_page in raw_pages:
             if not isinstance(raw_page, dict) or set(raw_page) != {"observation", "receipt"}:
                 raise ValueError
@@ -811,12 +833,19 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
                     or type(raw_receipt.get("size_bytes")) is not int
                     or raw_receipt["size_bytes"] < 0):
                 raise ValueError
+            _check_bound_terms_receipt(source_observation, rights, raw_receipt)
+            if require_terms and source_observation["url"] == rights["license_url"]:
+                if source_observation.get("license_terms") is None or source_observation["completeness"] != "complete":
+                    raise ValueError
+                complete_terms += 1
             observation_json = json.dumps(source_observation, ensure_ascii=False,
                                           sort_keys=True, separators=(",", ":"))
             observation_hash = hashlib.sha256(observation_json.encode("utf-8")).hexdigest()
             stored_raw_pages.append((observation_hash, raw_receipt["asset_id"], digest,
                                      raw_receipt["size_bytes"], observation_json,
                                      *_raw_receipt_identity(raw_receipt)))
+        if require_terms and complete_terms != 1:
+            raise ValueError
     except (KeyError, TypeError, ValueError, AttributeError):
         raise NewsStoreError("SOURCE_POLL_STATE_INVALID") from None
 

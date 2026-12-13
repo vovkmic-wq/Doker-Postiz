@@ -613,3 +613,46 @@ def test_unsafe_template_changes_are_rejected(mutate):
     mutate(candidate)
     with pytest.raises(ValueError):
         validate_profile(candidate)
+
+def test_legacy_47news_terms_profile_preserves_its_content_revision():
+    from registry import canonical_config
+
+    config = _configured_news("https://47news.ru/rss/")
+    source = config["sources"][0]
+    source["rights"].update(
+        status="verified", evidence_hashes=["b" * 64], allowed_uses=["summary"],
+        license_url="https://47news.ru/pages/14/", license_terms_sha256="b" * 64,
+        license_terms_format="47news-terms-html-v1",
+    )
+    before = copy.deepcopy(config)
+    expected = json.dumps(before, ensure_ascii=False, sort_keys=True,
+                          separators=(",", ":"), allow_nan=False).encode("utf-8")
+    raw, revision = canonical_config(config)
+    assert raw == expected
+    assert revision == "sha256:" + hashlib.sha256(expected).hexdigest()
+    assert config == before
+
+    for key, value in (("url", "https://47news.ru/rss"), ("kind", "html")):
+        wrong_source = copy.deepcopy(before)
+        wrong_source["sources"][0][key] = value
+        if key == "kind":
+            wrong_source["sources"][0]["collector"]["extraction_profile"] = "synthetic"
+        with pytest.raises(ValueError, match="exact verified 47news source"):
+            validate_profile(wrong_source)
+    wrong_profile = {**before, "profile": "finance"}
+    with pytest.raises(ValueError, match="exact verified 47news source"):
+        validate_profile(wrong_profile)
+    for field, value, message in (
+        ("license_url", "https://47news.ru/pages/15/", "exact verified 47news source"),
+        ("status", "unknown", "exact verified 47news source"),
+        ("license_terms_format", "any-other-format", "const"),
+        ("unknown_rights_extension", True, "additionalProperties"),
+        ("evidence_hashes", ["c" * 64], "included in immutable rights evidence"),
+    ):
+        changed = copy.deepcopy(before)
+        changed["sources"][0]["rights"][field] = value
+        with pytest.raises(ValueError, match=message):
+            validate_profile(changed)
+    del config["sources"][0]["rights"]["license_terms_sha256"]
+    with pytest.raises(ValueError, match="configured together"):
+        validate_profile(config)

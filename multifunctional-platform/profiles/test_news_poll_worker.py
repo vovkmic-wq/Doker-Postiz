@@ -951,3 +951,85 @@ def test_worker_preserves_issuer_lease_unknown_and_fails_closed_on_denial(
         assert third["poll_id"] == third_id
     else:
         assert all("poll_id" not in result for result in (first, second, third))
+
+@pytest.mark.parametrize("scenario", ["matching", "changed", "duplicate-link", "redirected"])
+def test_worker_binds_47news_canonical_terms_and_original_raw_receipt(monkeypatch, tmp_path, scenario):
+    import news_poll_worker as worker
+
+    canonical = (b'<div class="centerblock p20 m20"><h2 class="header">Terms</h2>'
+                 b'<div><p><a href="/rules">Synthetic summary rights.</a></p></div></div>')
+    legal_html = canonical
+    if scenario == "changed":
+        legal_html = canonical.replace(b"/rules", b"/changed-rules")
+    elif scenario == "duplicate-link":
+        legal_html = canonical.replace(b'href="/rules"', b'href="/different" href="/rules"')
+    terms = b'<div id="content"><section class="centercol">' + legal_html + b'</section></div>'
+    terms += b'<footer>Ads and metadata are outside the pinned legal block</footer>'
+    terms_hash = hashlib.sha256(canonical).hexdigest()
+    raw_hash = hashlib.sha256(terms).hexdigest()
+    record = profile_record()
+    feed_url = "https://47news.ru/rss/"
+    terms_url = "https://47news.ru/pages/14/"
+    source = record["config"]["sources"][0]
+    source.update(url=feed_url, article_url_policy={"origin": "https://47news.ru", "path_prefixes": ["/articles/"]})
+    source["rights"].update(license_url=terms_url, license_terms_sha256=terms_hash,
+                            license_terms_format="47news-terms-html-v1", evidence_hashes=[terms_hash])
+    _, record["revision"] = canonical_config(record["config"])
+    activation = activation_for(record)
+    requests = []
+
+    def respond(request):
+        requests.append(request.url.path)
+        if request.url.path == "/pages/14/" and scenario == "redirected":
+            return httpx.Response(302, headers={"location": "https://47news.ru/pages/14-moved/"}, request=request)
+        if request.url.path != "/rss/":
+            return httpx.Response(200, content=terms, request=request)
+        article = FEED.replace(b"https://news.example.test/1", b"https://47news.ru/articles/1/")
+        return httpx.Response(200, content=article, request=request)
+
+    http = network.SafeHTTP(
+        transport=httpx.MockTransport(respond),
+        resolver=lambda host, port, **kwargs: [(None, None, None, None, ("93.184.216.34", port))],
+    )
+    raw = C05RawAssetAdapter(
+        VolumeAssetStore(tmp_path / "c05-47news"),
+        principal={"subject": "news-worker", "write_scopes": ["source"], "read_scopes": ["source"]},
+    )
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: snapshot())
+    seen = {}
+
+    def commit(connection, **kwargs):
+        seen.update(kwargs)
+        if "state" in kwargs:
+            return {"revision": 1}
+        return {"page": {"cursor_revision": 1}, "candidates": [], "poll": {"revision": 1}}
+
+    monkeypatch.setattr(worker, "commit_legacy_poll_batch", commit)
+    monkeypatch.setattr(worker, "commit_source_poll_outcome", commit)
+    try:
+        result = poll_activated_source(
+            profile_record=record, activation=activation, source_id="feed-one",
+            activation_reader=lambda: activation, activation_fence=lambda: nullcontext(activation),
+            connection=LockConnection(), http=http, raw_store=raw, root=ROOT,
+            collector=collectors.collect_web, now=lambda: NOW,
+        )
+    finally:
+        http.close()
+
+    observed_terms = seen["raw_pages"][0]
+    assert observed_terms["receipt"]["sha256"] == raw_hash != terms_hash
+    assert observed_terms["observation"]["raw_hash"] == "sha256:" + raw_hash
+    if scenario == "matching":
+        assert requests == ["/pages/14/", "/rss/"]
+        assert result["status"] == "success"
+        assert observed_terms["observation"]["license_terms"] == {
+            "format": "47news-terms-html-v1", "sha256": terms_hash,
+        }
+        assert seen["raw_pages"][-1]["observation"]["url"] == feed_url
+    else:
+        assert "/rss/" not in requests
+        assert result["status"] == "failed"
+        assert result["error_code"] == (
+            "SOURCE_LICENSE_URL_CHANGED" if scenario == "redirected" else "SOURCE_LICENSE_TERMS_CHANGED"
+        )
+        assert "license_terms" not in observed_terms["observation"]
