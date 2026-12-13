@@ -46,6 +46,12 @@ _TRANSIENT_OBSERVATION_ERRORS = (
     | {"STORAGE_CYCLE_DOCKER_HOST_TIMEOUT"}
 )
 _CYCLE_ERRORS = (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError)
+_PUBLISH_DIAGNOSTIC_CODES = {
+    b"STORAGE_COMPONENT_SCAN_LIMIT", b"STORAGE_PUBLISH_BUSY", b"STORAGE_PUBLISH_FAILED",
+    b"STORAGE_PUBLISH_GENERATION_CHANGED", b"STORAGE_PUBLISH_HARD_CAPACITY_FLOOR",
+    b"STORAGE_PUBLISH_INPUT_DIR_CHANGED", b"STORAGE_PUBLISH_INVALIDATION_FAILED",
+    b"STORAGE_PUBLISH_OUTPUT_WRITE_FAILED", b"STORAGE_PUBLISH_VOLUME_SCOPE_MISMATCH",
+}
 
 
 def _canonical_json(value: object) -> bytes:
@@ -59,6 +65,15 @@ def _failure_code(completed) -> str | None:
     if re.fullmatch(rb"STORAGE_[A-Z0-9_]{1,100}", message):
         return message.decode("ascii")
     return None
+
+
+def _publish_failure_diagnostic(completed) -> dict:
+    stderr = completed.stderr
+    lines = stderr.splitlines() if len(stderr) <= 8192 else []
+    codes = [line.strip() for line in lines if line.strip() in _PUBLISH_DIAGNOSTIC_CODES]
+    return {"event": "storage_publish_child_failure", "exit_code": completed.returncode,
+            "stdout_present": bool(completed.stdout), "stderr_bytes": len(stderr),
+            "unverified_child_code": codes[0].decode("ascii") if len(codes) == 1 else None}
 
 
 def _unique_pairs(pairs: list[tuple]) -> dict:
@@ -468,6 +483,9 @@ def main() -> int:
                 if code is not None and (code not in _TRANSIENT_OBSERVATION_ERRORS
                                          or code in _ROLE_TRANSIENT_ERRORS.get(role, ())):
                     raise ValueError(code)
+                if role == "publish":
+                    # Keep the original denial. Compose can wrap the child's stderr.
+                    print(json.dumps(_publish_failure_diagnostic(completed), sort_keys=True), file=sys.stderr)
                 raise ValueError("STORAGE_CYCLE_" + role.upper() + "_FAILED")
             return completed.stdout
 

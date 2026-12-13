@@ -12,6 +12,21 @@ PINS = {field: "4" * 64 for field in ("policy", "tables", "readiness", "plan", "
 OPTIONS = {"load_pins": lambda: {"pins": PINS, "policy_key_id": "test-key"}, "image": "sha256:" + "5" * 64}
 
 
+@pytest.mark.parametrize("stderr, expected", [
+    (b"private progress\nSTORAGE_PUBLISH_BUSY\n", "STORAGE_PUBLISH_BUSY"),
+    (b"private progress\nSTORAGE_PUBLISH_PRIVATE_DETAIL\n", None),
+    (b"STORAGE_PUBLISH_BUSY\nSTORAGE_PUBLISH_FAILED\n", None),
+    (b"STORAGE_PUBLISH_BUSY\n" + b"x" * 8192, None),
+])
+def test_publish_failure_diagnostic_reports_only_bounded_known_codes(stderr, expected):
+    completed = cycle.subprocess.CompletedProcess([], 2, b"private stdout", stderr)
+    assert cycle._failure_code(completed) is None
+    assert cycle._publish_failure_diagnostic(completed) == {
+        "event": "storage_publish_child_failure", "exit_code": 2, "stdout_present": True,
+        "stderr_bytes": len(stderr), "unverified_child_code": expected,
+    }
+
+
 def test_observation_networks_enable_overlay_only_with_both_distinct_database_networks():
     base = {"STORAGE_POSTGRES_NETWORK": "news", "STORAGE_HEALTH_NETWORK": "health"}
     assert _cycle_networks(base) == (["news", "health"], False)
