@@ -992,6 +992,10 @@ def test_postgres_poll_rejects_bad_row_but_rolls_back_disk_error(pg_connection, 
         states = cur.fetchall()
         if sqlstate == "22021":
             assert states[0][0]["item_rejected"] == {"ITEM_ENCODING_INVALID": [2]}
+            from news_poll_snapshot import load_source_poll_snapshot
+
+            recovered = load_source_poll_snapshot(pg_connection, profile=config, source_id="source-a")
+            assert recovered["poll_state"] == states[0][0]
         else:
             assert not states
             cur.execute("SELECT count(*) FROM editorial_news.source_cursors")

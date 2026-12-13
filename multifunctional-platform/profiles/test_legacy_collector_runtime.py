@@ -360,6 +360,7 @@ def test_exact_01528_rss_parser_persists_raw_through_c05_and_synthetic_transport
         "E8-news-source-use-boundary-01528-2026-12-11",
         "E8-news-mchs-rss-01528-2026-12-13",
         "E8-news-multisource-01528-2026-12-13",
+        "E8-news-recovery-01528-2026-12-13",
     ):
         entry = addenda[addendum_id]
         assert entry["package_version"] == "0.15.28"

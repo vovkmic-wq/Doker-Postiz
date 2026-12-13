@@ -12,6 +12,7 @@ COPY multifunctional-platform/profiles/news_filter.py ./
 COPY multifunctional-platform/profiles/news_pipeline.py ./
 COPY multifunctional-platform/profiles/news_poll_snapshot.py ./
 COPY multifunctional-platform/profiles/news_preview.py ./
+COPY multifunctional-platform/profiles/news_source_recovery.py ./
 COPY multifunctional-platform/profiles/news_poll_worker.py ./
 COPY multifunctional-platform/profiles/news_poll_runner.py ./
 COPY multifunctional-platform/profiles/news_poll_admission_client.py ./

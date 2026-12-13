@@ -26,6 +26,7 @@ from source_observation import (
     TERMS_47NEWS_FORMAT, TERMS_47NEWS_URL, RawCaptureHTTP,
     build_source_observation, canonical_47news_terms,
 )
+from news_source_recovery import parked, recover_article, schedule_recheck
 from source_polling import poll_due, record_poll_outcome, source_poll_policy
 from storage_admission import SnapshotAdmissionLockError, snapshot_admission_lock
 
@@ -128,6 +129,8 @@ def _source_observation(*, profile, source, capture, cursor, now: float,
     if (source["kind"] == "rss" and source["collector"]["full_text"] is True
             and source["url"] in MCHS_FEEDS and capture["final_url"] == source["url"]):
         parser += "+mchs-v1"
+    if source["kind"] == "html" and capture.get("css_rule"):
+        parser += "+" + capture["css_rule"]
     return build_source_observation(
         instance_id=profile["instance_id"],
         source_id=source["source_id"],
@@ -166,6 +169,8 @@ def _commit_failure(connection, *, profile, source, raw_pages, snapshot, policy,
                     admission_receipt: dict[str, Any] | None = None):
     state = _failure_state(policy, snapshot["poll_state"], now=now,
                            error_code=error_code, retry_after=retry_after)
+    if profile["profile"] == "news" and source["kind"] in {"html", "rss"}:
+        state = schedule_recheck(state, snapshot["poll_state"])
     if admission_receipt is not None:
         state["storage_admission"] = admission_receipt
     # A failed parse retains its raw receipt/history but does not increment the
@@ -391,9 +396,23 @@ def poll_activated_source(
             license_pages = len(capture_http.captures)
             feed_response_start = len(capture_http.responses)
             feed_started = True
-            items, next_cursor = parse(
-                compile_collector_source(source), snapshot["cursor"] or {}, capture_http, root
-            )
+            compiled = compile_collector_source(source)
+            recovering = (profile["profile"] == "news" and source["kind"] in {"html", "rss"}
+                          and parked(snapshot["poll_state"]))
+            try:
+                items, next_cursor = parse(
+                    compiled, {} if recovering else snapshot["cursor"] or {}, capture_http, root
+                )
+            except Exception as exc:
+                if (getattr(exc, "code", None) != "ARTICLE_SELECTOR_NO_MATCH"
+                        or profile["profile"] != "news" or source["kind"] != "html"
+                        or source["rights"]["status"] != "verified"
+                        or len(capture_http.captures) != license_pages + 1):
+                    raise
+                items = [recover_article(compiled, capture_http.last_capture)]
+                next_cursor = {}
+            if recovering and not items:
+                raise ValueError("PARKED_SOURCE_NO_VALID_ITEM")
             capture = capture_http.last_capture
             _registered_urls_only(capture_http.responses[feed_response_start:])
             if len(capture_http.captures) == license_pages:

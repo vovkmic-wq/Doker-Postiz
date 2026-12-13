@@ -145,6 +145,20 @@ ITEM_FAILURES = frozenset({
 })
 
 
+def valid_item_rejections(rejected):
+    if not isinstance(rejected, dict) or not rejected or not rejected.keys() <= ITEM_FAILURES:
+        return False
+    seen = set()
+    for positions in rejected.values():
+        if not isinstance(positions, list) or not positions:
+            return False
+        for pos in positions:
+            if type(pos) is not int or not 1 <= pos <= 1000 or pos in seen:
+                return False
+            seen.add(pos)
+    return True
+
+
 def partition_rss_items(source_id, items):
     """Keep 1-based positions in the captured parser output, never raw values in logs."""
     from news_events import canonical_news_url

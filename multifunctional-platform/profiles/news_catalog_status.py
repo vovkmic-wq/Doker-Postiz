@@ -25,11 +25,11 @@ def read_poll_metrics(connection, instance_id, activation_revision, profile_revi
             )
             SELECT source_id, outcome, success_at, state->>'last_error_code',
                    (state->>'consecutive_failures')::int, (state->>'next_poll_at')::float8,
-                   coalesce(received,0), latest, coalesce(hour_count,0), coalesce(day_count,0)
+                   coalesce(received,0), latest, coalesce(hour_count,0), coalesce(day_count,0), coalesce((state->>'backoff_seconds')::int,0)
             FROM last_poll FULL JOIN articles USING (source_id)
         """, (instance_id, activation_revision, profile_revision, instance_id))
         keys = ("outcome", "last_success_at", "error", "consecutive_failures", "next_poll_at",
-                "received", "last_publication_at", "received_hour", "received_day")
+                "received", "last_publication_at", "received_hour", "received_day", "backoff_seconds")
         return {key: dict(zip(keys, row, strict=True)) for key, *row in cursor.fetchall()}
 
 
@@ -51,7 +51,12 @@ def runtime_rows(connection, profile_record, activation, *, excluded, now):
         if activation["state"] != "polling" or activation.get("pause_pending") or sid not in active:
             state, reason = "disabled", "POLL_INACTIVE"
         elif stats.get("outcome") == "failure":
-            state, reason = "limited", stats["error"] or "POLL_FAILED"
+            from news_source_recovery import parked
+
+            blocked = parked({"last_outcome": "failure", "last_error_code": stats["error"],
+                              "backoff_seconds": stats.get("backoff_seconds", 0),
+                              "consecutive_failures": stats.get("consecutive_failures", 0)})
+            state, reason = ("parked" if blocked else "limited"), stats["error"] or "POLL_FAILED"
         elif stats.get("last_success_at") is None:
             state, reason = "candidate", "NO_SUCCESS_IN_ACTIVATION"
         elif now > stats["next_poll_at"] + interval:
@@ -99,7 +104,7 @@ def catalog_report(candidates, runtime, *, relay_urls=None):
                 state = "unavailable"
                 reason = "EXACT_PATH_NOT_ALLOWLISTED" if urlsplit(url).hostname in hosts else "HOST_NOT_ALLOWLISTED"
             routes.append(dict(kind=key[0], url=url, status=state, reason=reason, allowed_uses=[]))
-        priority = ("active", "collect_only", "limited", "disabled", "rights_pending", "candidate", "unavailable")
+        priority = ("active", "collect_only", "limited", "parked", "disabled", "rights_pending", "candidate", "unavailable")
         connected = [r for r in routes if "source_id" in r]
         best = min(connected or routes, key=lambda r: priority.index(r["status"]), default=None)
         rows.append(dict(candidate_id=candidate["candidate_id"], catalog_id=candidate["original_row_id"],

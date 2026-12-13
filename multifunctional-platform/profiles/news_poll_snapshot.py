@@ -56,6 +56,12 @@ def _validate_poll_state(value: Any, *, instance_id: str | None = None,
     if not isinstance(outcome, str) or outcome not in {"success", "not_modified", "failure"}:
         raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
     allowed = required | ({"backoff_seconds"} if outcome == "failure" else set()) | {"storage_admission"}
+    if "item_rejected" in value:
+        from legacy_collector_adapter import valid_item_rejections
+
+        if profile != "news" or outcome != "success" or not valid_item_rejections(value["item_rejected"]):
+            raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
+        allowed.add("item_rejected")
     if frozenset(value) not in {frozenset(allowed), frozenset(allowed - {"storage_admission"})}:
         raise NewsStoreError("SOURCE_POLL_STATE_INVALID")
     if "storage_admission" in value:

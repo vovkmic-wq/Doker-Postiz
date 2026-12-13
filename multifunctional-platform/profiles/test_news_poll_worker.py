@@ -1033,3 +1033,50 @@ def test_worker_binds_47news_canonical_terms_and_original_raw_receipt(monkeypatc
             "SOURCE_LICENSE_URL_CHANGED" if scenario == "redirected" else "SOURCE_LICENSE_TERMS_CHANGED"
         )
         assert "license_terms" not in observed_terms["observation"]
+
+
+def test_parked_feed_uses_unconditional_poll_and_keeps_good_neighbours(monkeypatch, tmp_path):
+    import news_poll_worker as worker
+
+    record = profile_record()
+    config = record["config"]
+    config["topics"]["languages"] = ["ru"]
+    config["pipeline"] = {"translation": "none", "independent_review": "required"}
+    config["sources"][0]["collector"]["language_hint"] = "ru"
+    _, record["revision"] = canonical_config(config)
+    activation = activation_for(record)
+    previous = snapshot()
+    previous["cursor"] = {"etag": "old"}
+    previous["poll_state"].update(last_outcome="failure", consecutive_failures=3,
+                                  last_error_code="LEGACY_ITEM_TEXT_INVALID")
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: previous)
+    _, http = make_http()
+    raw = C05RawAssetAdapter(VolumeAssetStore(tmp_path / "c05"), principal={
+        "subject": "news-worker", "write_scopes": ["source"], "read_scopes": ["source"]})
+    seen = {}
+
+    def parse(source, cursor, client, root):
+        assert cursor == {}
+        client.get(FEED_URL)
+        return [collectors.Item(str(i), "Заголовок", body, "https://news.example.test/1",
+                                NOW - 60, "ru")
+                for i, body in enumerate(["Первый", "", "Последний"])], {"etag": "new"}
+
+    def commit(connection, **kwargs):
+        seen.update(kwargs)
+        return {"page": {"cursor_revision": 1}, "candidates": kwargs["items"], "poll": {"revision": 1}}
+
+    monkeypatch.setattr(worker, "commit_legacy_poll_batch", commit)
+    try:
+        result = poll_activated_source(
+            profile_record=record, activation=activation, source_id="feed-one",
+            activation_reader=lambda: activation, activation_fence=lambda: nullcontext(activation),
+            connection=LockConnection(), http=http, raw_store=raw, root=ROOT, collector=parse,
+            now=lambda: NOW,
+        )
+    finally:
+        http.close()
+    assert result["status"] == "success"
+    assert result["items_seen"] == 3 and result["candidates"] == 2
+    assert seen["poll_state"]["item_rejected"] == {"LEGACY_ITEM_TEXT_INVALID": [2]}
+    assert seen["poll_state"]["consecutive_failures"] == 0

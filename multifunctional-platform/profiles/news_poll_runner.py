@@ -89,43 +89,6 @@ def _parse_relay_policy(policy_bytes: bytes) -> list[dict[str, Any]]:
     return validated
 
 
-def _page_gate_403(payload: bytes) -> None:
-    """Adapted from OKIDOKIPJS/max-postiz-editorial news_intake/http_access.py
-    page_gate at ee9853d3466c0cbdb3b7bba4b49b4b8c44087792, without site exemptions.
-    """
-    from bs4 import BeautifulSoup
-
-    soup = BeautifulSoup(payload, "html.parser")
-    title = soup.title.get_text(" ", strip=True).lower() if soup.title else ""
-    if (title.startswith("captcha") or title.startswith("just a moment")
-            or soup.select_one(".cf-turnstile, [data-sitekey], iframe[src*='turnstile']")):
-        raise ValueError("SOURCE_CAPTCHA_REQUIRED")
-    auth_controls = soup.select('input[type="password"],form[action*="/login"],form[action*="/signin"]')
-    if auth_controls:
-        raise ValueError('SOURCE_AUTH_REQUIRED')
-    if (soup.select_one('iframe[src*="recaptcha"],iframe[src*="hcaptcha"],'
-                         '.g-recaptcha,.h-captcha,input[name="cf-turnstile-response"]')
-            or soup.select_one('script[src*="recaptcha/api"],script[src*="hcaptcha.com/1/api"]')):
-        raise ValueError('SOURCE_CAPTCHA_REQUIRED')
-    if soup.select_one('[data-testid="paywall"],#paywall,.paywall,.subscription-wall'):
-        raise ValueError('SOURCE_PAYWALL_SUSPECTED')
-    for node in soup.select('script[type="application/ld+json"]'):
-        try:
-            value = json.loads(node.string or node.get_text())
-        except (TypeError, ValueError):
-            continue
-        def paid(obj):
-            if isinstance(obj, dict):
-                return obj.get('isAccessibleForFree') in (False, 'false') or any(paid(v) for v in obj.values())
-            return isinstance(obj, list) and any(paid(v) for v in obj)
-        if paid(value):
-            raise ValueError('SOURCE_PAYWALL_SUSPECTED')
-    if soup.select_one('js-challenge-loader,#challenge-running,#challenge-form,script[src*="/cdn-cgi/challenge-platform/"]'):
-        raise ValueError('SOURCE_CHALLENGE_UNRESOLVED')
-    if title == "request rejected":
-        raise ValueError("SOURCE_CHALLENGE_UNRESOLVED")
-
-
 def _check_forbidden_response(response):
     """Classify a bounded 403 before SafeHTTP discards its body."""
     from max_postiz_agent.config import AgentError
@@ -143,7 +106,8 @@ def _check_forbidden_response(response):
             if len(body) + len(chunk) > limit:
                 raise ValueError("SOURCE_PAGE_TOO_LARGE")
             body.extend(chunk)
-        _page_gate_403(bytes(body))
+        from news_source_recovery import page_gate
+        page_gate(bytes(body))
     except (ValueError, RecursionError) as exc:
         code = str(exc)
         if code not in {"SOURCE_CAPTCHA_REQUIRED", "SOURCE_AUTH_REQUIRED", "SOURCE_PAYWALL_SUSPECTED",

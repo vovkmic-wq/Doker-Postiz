@@ -7688,6 +7688,37 @@
         "No legacy runtime import or automatic source activation",
         "Preparation limited to 20000 characters"
       ]
+    },
+    {
+      "id": "E8-news-recovery-01528-2026-12-13",
+      "baseline_commit": "c3d5fd03ac1d190000c3cb0f5a801fd61c4f5b10",
+      "package_version": "0.15.28",
+      "classification": "news_parking_and_css_recovery",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/profiles/news_poll_snapshot.py": "d96c842532785fb90a66509fe8af24324cf59a4c02b21a1fd550a97c7bc89f43",
+        "multifunctional-platform/profiles/test_news_poll_worker.py": "f7de61425a025a42c447b3a4b3fa95d62c9ac4b88e7fcada039e95deaf754c80",
+        "multifunctional-platform/profiles/test_news_poll_container.py": "0d17edb8d6199cfc325463a91982f9413c14749122310299b66ce8fdac26a158",
+        "multifunctional-platform/profiles/news_source_recovery.py": "fd555eb563000c738617fac06ebcdd6aad81acf42606613b7eb9a88692b6023b",
+        "multifunctional-platform/profiles/test_news_source_recovery.py": "c68524546950b06c9ad7ad6a66e3ad31dce70d840b774c165476cdb1f03bb0c8",
+        "multifunctional-platform/profiles/news_poll_runner.py": "36ec525c1d16f95be698e84445dee36c7acebcacc622f8c2ef20539cb37ab2d5",
+        "multifunctional-platform/profiles/news_poll_worker.py": "8711f353224110b59974392f14a179eabe6e12da1e7a188298f31d5e255bcf6b",
+        "multifunctional-platform/profiles/news_store.py": "f1ef2348b9238fa0da71df5ecc10ebbae590ebbe431dfc01d9158fddf27789a6",
+        "multifunctional-platform/profiles/test_news_poll_runner.py": "50128b4f0f30a3cd99d9264b6d471fbe1b648087b8d6b94fa9abd54211a2b9f7",
+        "multifunctional-platform/profiles/legacy_collector_adapter.py": "5687578a77f442ccead86c4cbd7228e6b4b35e92cb9ba10499f521c74f03b834",
+        "multifunctional-platform/profiles/news_events.py": "d1327a9bbf0332940ddde28deae5f59de2f87b9e6aff290ae2d4c1ea362a148f",
+        "multifunctional-platform/profiles/news_filter.py": "70e87c829df06fcb18a2a9810afdef61d6093edf03a76eb8bd4476ec9660b424",
+        "multifunctional-platform/profiles/news_catalog_status.py": "e0009930d19bc1b1385a027838ac19d7555d247819476849034f7b2659893e8f",
+        "multifunctional-platform/profiles/test_news_catalog_status.py": "7c702488178a7266ed8b869e7e262b40a2a087795ac2e561441ebcb95bdd5bb5",
+        "multifunctional-platform/profiles/test_news_store.py": "e2ad42921a6b6d69d50f33fb3134a633c48f570d4d67bcad0738bee02cfa8da6",
+        "multifunctional-platform/profiles/test_news_long_rss_original.py": "e49b07dd3e1953aac87f5df63d283235d7924d45809aa134f5360c4f80a5fd19",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "bf5c920c392bb12d538d6f887540fa93bd595262a91046f74f1660e8413b3d7d",
+        "multifunctional-platform/profiles/Dockerfile.news-poll-worker": "9067d5328d39cc8ab1ebb81f134d228f8d5ebfe071933a06e6edf6e4554c646d"
+      },
+      "limits": [
+        "No legacy runtime import or automatic source activation",
+        "Preparation limited to 20000 characters"
+      ]
     }
   ]
 }

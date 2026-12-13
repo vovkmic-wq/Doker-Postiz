@@ -770,24 +770,15 @@ def commit_source_poll_outcome(connection, *, profile: dict[str, Any], source_id
             raise ValueError
         allowed_state_keys = required_state_keys | ({"backoff_seconds"} if outcome == "failure" else set())
         if "item_rejected" in state:
-            from legacy_collector_adapter import ITEM_FAILURES
+            from legacy_collector_adapter import valid_item_rejections
 
             rejected = state["item_rejected"]
             if (outcome != "success" or profile["profile"] != "news"
                     or profile["pipeline"].get("translation") != "none"
                     or profile["topics"]["languages"] != ["ru"]
                     or source["kind"] != "rss"
-                    or not raw_pages or not isinstance(rejected, dict) or not rejected
-                    or not rejected.keys() <= ITEM_FAILURES):
+                    or not raw_pages or not valid_item_rejections(rejected)):
                 raise ValueError
-            seen = set()
-            for positions in rejected.values():
-                if not isinstance(positions, list) or not positions:
-                    raise ValueError
-                for pos in positions:
-                    if type(pos) is not int or not 1 <= pos <= 1000 or pos in seen:
-                        raise ValueError
-                    seen.add(pos)
             allowed_state_keys.add("item_rejected")
         if frozenset(state) not in {frozenset(allowed_state_keys),
                                     frozenset(allowed_state_keys | {"storage_admission"})}:
