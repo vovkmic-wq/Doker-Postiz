@@ -7638,6 +7638,31 @@
       "limits": [
         "This entry pins only current README bytes and does not establish runtime or deployment acceptance."
       ]
+    },
+    {
+      "id": "E8-news-mchs-rss-01528-2026-12-13",
+      "baseline_commit": "d91db7ed5d5eb40f89f992209dbb2fd0e7575e9d",
+      "package_version": "0.15.28",
+      "classification": "news_ingestion_offline_mchs_fulltext",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/profiles/source_observation.py": "dade1a27985213437c85337a3d8c85d030a1fdb6e3f6fc41ba5c7c02ac10f434",
+        "multifunctional-platform/profiles/rss_update_metadata.py": "ba79d68aa0e69d264f1c411a31960f954b22b8b5fd9955a03440d59e9fbf2243",
+        "multifunctional-platform/profiles/news_poll_worker.py": "195bde8e180cf51ed9265ee8ca766eff22e81ef04cf94c3f681d3f5d157fee64",
+        "multifunctional-platform/profiles/test_news_poll_worker.py": "d2b7ccaa8284a33272058feca59a3d088a9bc030703cf5e70d14756730605ceb",
+        "multifunctional-platform/profiles/news_store.py": "274284cb18a55123a341d3564776ef0121185716bf8cb27ab19c99d4b41c570b",
+        "multifunctional-platform/profiles/test_news_store.py": "eb0ea3247fdadabef768601dfcd8c5e41c24906e36520da4d3d08ae14dfca630",
+        "multifunctional-platform/profiles/compose.news-poll-worker.yaml": "65a661a1bc1c54777f5c2485151bb43264aa139c61a9095e5487f0f90100b574",
+        "multifunctional-platform/profiles/validate_profiles.py": "5ef4ee453899923ba0724226cd780ae07c1a55b914c6919a75a5fbcb0bf5cdfe",
+        "multifunctional-platform/profiles/test_validate_profiles.py": "6608ec1308d9ab45f9ff8d8f87b97869991a80da9acc4aefd0ec02d3f0ca7340",
+        "multifunctional-platform/profiles/profile.schema.json": "50beb8d2d6e0f949b9a7f22e454de92f03ce423c0cecf1bb801d2b0bf497e0ed",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "e52704c8116bcc5dfbc61dca04636ad29349dc4b91ba66a59f528a9bd099c585",
+        "multifunctional-platform/profiles/test_mchs_rss.py": "36e6207eddd046c92130f0bd25f9318dc6a8264e5f995a898882170f3fb8e383"
+      },
+      "limits": [
+        "Includes existing 47news terms evidence (a77e6f32), title recheck (ab1724d1) and worker Compose (ba91ef63).",
+        "No source activation, publication rights or production acceptance."
+      ]
     }
   ]
 }

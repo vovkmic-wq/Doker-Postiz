@@ -1,10 +1,11 @@
-"""Recover RSS/Atom bylines and update timestamps omitted by the pinned 0.15.28 Item API."""
+"""Дополнение Item 0.15.28 из тех же проверенных байтов RSS/Atom."""
 
 from __future__ import annotations
 
 import calendar
 import hashlib
 import math
+import re
 from typing import Any
 
 import feedparser
@@ -14,12 +15,18 @@ class RSSMetadataError(ValueError):
     """Stable error for response/receipt mismatch or ambiguous feed metadata."""
 
 
-def attach_rss_updated_at(items: list[Any], capture: dict[str, Any]) -> int:
+MCHS_FEEDS = frozenset(
+    f"https://{region}.mchs.gov.ru/deyatelnost/press-centr/novosti/rss"
+    for region in ("47", "78")
+)
+
+
+def attach_rss_updated_at(items: list[Any], capture: dict[str, Any], *, full_text: bool = False) -> int:
     """Bind exact raw receipt data to parsed Items and add available update dates.
 
-    The pinned 0.15.28 collector remains the parser of record. This adapter only
-    fills its missing byline and update date from the same durably captured RSS or
-    Atom bytes. It does not infer update dates from fetch time or publication time.
+    Региональные ленты МЧС передают текст в yandex:full-text при пустом
+    description. Пополняем только пустое поле при явном выборе полного текста.
+    Дата загрузки и публикации не заменяет дату обновления.
     """
     if not isinstance(items, list) or len(items) > 1000:
         raise RSSMetadataError("RSS_ITEM_BATCH_INVALID")
@@ -40,6 +47,11 @@ def attach_rss_updated_at(items: list[Any], capture: dict[str, Any]) -> int:
         entries = parsed.entries
     except Exception as exc:
         raise RSSMetadataError("RSS_METADATA_PARSE_FAILED") from exc
+    endpoint = capture["requested_url"]
+    mchs = full_text is True and endpoint in MCHS_FEEDS
+    if mchs and (capture["final_url"] != endpoint or parsed.bozo
+                 or parsed.namespaces.get("yandex") != "http://news.yandex.ru"):
+        raise RSSMetadataError("RSS_MCHS_FEED_INVALID")
     by_id: dict[str, Any] = {}
     for entry in entries:
         external_id = str(entry.get("id") or entry.get("link") or "")
@@ -53,6 +65,17 @@ def attach_rss_updated_at(items: list[Any], capture: dict[str, Any]) -> int:
     for item in items:
         external_id = getattr(item, "external_id", None)
         entry = by_id.get(external_id) if isinstance(external_id, str) else None
+        if mchs and not item.text:
+            from max_postiz_agent.collectors import clean_html
+
+            if (entry is None or entry.get("link") != item.url
+                    or not re.fullmatch(re.escape(endpoint.removesuffix("rss")) + r"[0-9]+", item.url)):
+                raise RSSMetadataError("RSS_MCHS_ARTICLE_MISMATCH")
+            value = entry.get("yandex_full-text")
+            text = clean_html(value) if isinstance(value, str) else ""
+            if not 0 < len(text) <= 20000:
+                raise RSSMetadataError("RSS_MCHS_TEXT_INVALID")
+            item.text = text
         if entry is not None:
             # A typed feed byline may filter a candidate. Mentions in its title/body cannot.
             authors = entry.get("authors") or []

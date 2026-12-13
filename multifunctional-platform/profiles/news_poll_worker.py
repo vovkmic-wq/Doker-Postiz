@@ -21,7 +21,7 @@ from legacy_collector_adapter import commit_legacy_poll_batch, compile_collector
 from news_poll_snapshot import load_source_poll_snapshot
 from news_store import NewsStoreError, commit_source_poll_outcome
 from profile_activation import compile_source_activation
-from rss_update_metadata import attach_rss_updated_at
+from rss_update_metadata import MCHS_FEEDS, attach_rss_updated_at
 from source_observation import (
     TERMS_47NEWS_FORMAT, TERMS_47NEWS_URL, RawCaptureHTTP,
     build_source_observation, canonical_47news_terms,
@@ -124,6 +124,10 @@ def _source_observation(*, profile, source, capture, cursor, now: float,
     if (not isinstance(receipt, dict) or not isinstance(receipt.get("sha256"), str)
             or not re.fullmatch(r"[a-f0-9]{64}", receipt["sha256"])):
         raise NewsStoreError("POLL_RAW_RECEIPT_MISSING")
+    parser = "max-postiz-agent-0.15.28.collect_web-v1"
+    if (source["kind"] == "rss" and source["collector"]["full_text"] is True
+            and source["url"] in MCHS_FEEDS and capture["final_url"] == source["url"]):
+        parser += "+mchs-v1"
     return build_source_observation(
         instance_id=profile["instance_id"],
         source_id=source["source_id"],
@@ -131,7 +135,7 @@ def _source_observation(*, profile, source, capture, cursor, now: float,
         url=capture["final_url"],
         fetched_at=_utc_iso(now),
         raw_sha256=receipt["sha256"],
-        parser_version="max-postiz-agent-0.15.28.collect_web-v1",
+        parser_version=parser,
         rights=source["rights"],
         completeness=completeness,
         license_terms=capture.get("license_terms"),
@@ -402,7 +406,7 @@ def poll_activated_source(
             else:
                 if source["kind"] == "rss" and capture is not None:
                     for page_capture in capture_http.captures[license_pages:]:
-                        attach_rss_updated_at(items, page_capture)
+                        attach_rss_updated_at(items, page_capture, full_text=source["collector"]["full_text"])
                 # Let the existing adapter validate every Item before the store can
                 # advance cursor/CAS. An invalid item becomes an auditable raw failure.
                 from legacy_collector_adapter import candidates_from_legacy_items
