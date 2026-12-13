@@ -19,7 +19,8 @@ OVERLAYS = (
 )
 
 
-def test_production_compose_keeps_postgres_and_model_boundaries(tmp_path):
+@pytest.mark.parametrize("excluded", [None, "lenobl-47news"])
+def test_production_compose_keeps_postgres_and_model_boundaries(tmp_path, excluded):
     standalone = shutil.which("docker-compose.exe" if os.name == "nt" else "docker-compose")
     docker = shutil.which("docker.exe" if os.name == "nt" else "docker")
     if not standalone and not docker:
@@ -46,6 +47,10 @@ def test_production_compose_keeps_postgres_and_model_boundaries(tmp_path):
         "NEWS_PRODUCTION_MODEL_SUBNET": "172.28.20.0/28",
         "NEWS_PRODUCTION_MODEL_RELAY_DIR": str(tmp_path / "model-relay"),
     }
+    exclusion_key = "EDITORIAL_NEWS_PREPARE_EXCLUDED_SOURCE_IDS"
+    env.pop(exclusion_key, None)
+    if excluded is not None:
+        env[exclusion_key] = excluded
     for name in (
         "EDITORIAL_CONTROL_DSN_SECRET_FILE", "EDITORIAL_DATABASE_URL_SECRET_FILE",
         "EDITORIAL_NEWS_METRICS_DSN_SECRET_FILE", "EDITORIAL_NEWS_METRICS_SUPERUSER_DSN_SECRET_FILE",
@@ -92,6 +97,8 @@ def test_production_compose_keeps_postgres_and_model_boundaries(tmp_path):
     assert all(not any(row["target"] == "/run/model-upstream" for row in service["volumes"])
                for service in (worker, opencode))
     assert all(not service.get("ports") and not service.get("build") for service in services.values())
+    assert worker["environment"][exclusion_key] == (excluded or "")
+    assert all(exclusion_key not in service["environment"] for service in (opencode, gateway))
     assert worker["environment"]["EDITORIAL_NEWS_TRANSLATION_MODE"] == "none"
     assert worker["environment"]["EDITORIAL_STORAGE_ADMISSION_MODE"] == "required"
     assert worker["environment"]["EDITORIAL_NEWS_PREPARE_DATABASE_LAYOUT"] == "shared_instance"

@@ -112,6 +112,7 @@ services:
       EDITORIAL_PREPARE_PROGRESS_MAX_AGE_SECONDS: "1200"
       EDITORIAL_OPENCODE_STARTUP_TIMEOUT_SECONDS: "180"
       EDITORIAL_NEWS_OPENCODE_TASK_TIMEOUT_SECONDS: ${EDITORIAL_NEWS_OPENCODE_TASK_TIMEOUT_SECONDS:-}
+      EDITORIAL_NEWS_PREPARE_EXCLUDED_SOURCE_IDS: ${EDITORIAL_NEWS_PREPARE_EXCLUDED_SOURCE_IDS:-}
     secrets: [editorial_database_url, control_dsn, news_runtime_dsn,
       storage_policy_public_key, storage_snapshot_public_key]
     volumes:

@@ -99,6 +99,7 @@ def _rebind_generation_version(root, usage, *, task, version, prompt_prefix):
         altered_usage["raw_contract_prompt_sha256"] = module.sha256(prompt_prefix.encode("utf-8")).hexdigest()
     else:
         altered_usage["ru_draft_contract_version"] = version
+        altered_usage["ru_verify_prompt_sha256"] = module.sha256(prompt_prefix.encode("utf-8")).hexdigest()
     return altered_usage, original
 
 
@@ -162,6 +163,16 @@ def model_clients(tmp_path, monkeypatch):
                     "confidence": 0.9,
                     "payload": {},
                 }
+                if material.get("marker") in {"fixture-trim", "fixture-trim-utf16"}:
+                    result["segments"] = [
+                        {"text": f"{claim}.", "quote": quote},
+                        {"text": "Отдельные наблюдения исследователей подтверждают актуальность "
+                                 "дальнейшей проверки данных этой команды.",
+                         "quote": "результаты пока не подтверждают наличие жизни"},
+                    ]
+                    if material["marker"] == "fixture-trim-utf16":
+                        result["segments"][1]["text"] = "Дополнительная иллюстрация " + "\U0001f680" * 1960 + "."
+                    result["payload"]["optional_trailing_segments"] = 1
                 return httpx.Response(200, json={"data": {"text": json.dumps(result, ensure_ascii=False)}})
             return httpx.Response(200, json={"data": {"text": '{"verified":true,"issues":[]}'}})
         return httpx.Response(200, json={})
@@ -453,7 +464,7 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
         original = {"channel": channel, "materials": [material]}
         _, classify_usage = editor.run("classify", original)
         candidate, draft_usage = editor.run("draft", original)
-        assert draft_usage["raw_contract_version"] == "news-ru-draft-segments-v5"
+        assert draft_usage["raw_contract_version"] == "news-ru-draft-segments-v6"
         draft_completion = draft_usage["native_completion"]
         response_path = settings.root / draft_completion["directory"] / "response.raw"
         raw_response_text = json.loads(response_path.read_bytes())["data"]["text"]
@@ -528,7 +539,8 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
         finally:
             _restore_prompt_prefix(settings.root, v3_draft_usage, v3_draft_files)
         from news_ru_draft import RAW_CONTRACT_VERSION_V4, RAW_PROMPT_SHA256_V4
-        v4_instruction = module.NEWS_RU_DRAFT_PROMPT.read_text(encoding="utf-8").rstrip()
+        v4_prompt = module.NEWS_RU_DRAFT_V2_PROMPT.with_name("NEWS_RU_DRAFT_V4.md")
+        v4_instruction = v4_prompt.read_text(encoding="utf-8").rstrip()
         assert module.sha256(v4_instruction.encode("utf-8")).hexdigest() == RAW_PROMPT_SHA256_V4
         v4_draft_usage, v4_draft_files = _rebind_generation_version(
             settings.root, draft_usage, task="draft", version=RAW_CONTRACT_VERSION_V4,
@@ -540,6 +552,17 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
             )
         finally:
             _restore_prompt_prefix(settings.root, v4_draft_usage, v4_draft_files)
+        from news_ru_draft import RAW_CONTRACT_VERSION_V5
+        v5_draft_usage, v5_draft_files = _rebind_generation_version(
+            settings.root, draft_usage, task="draft", version=RAW_CONTRACT_VERSION_V5,
+            prompt_prefix=v4_instruction,
+        )
+        try:
+            assert _replay_generation(settings.root, v5_draft_usage, "draft", "qwen35-9b") == (
+                original, candidate,
+            )
+        finally:
+            _restore_prompt_prefix(settings.root, v5_draft_usage, v5_draft_files)
         with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
             _replay_generation(
                 settings.root, {**draft_usage, "raw_result_sha256": "0" * 64},
@@ -575,13 +598,13 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
         draft_wire = json.loads(draft_intent["prompt"].split(
             "UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1
         )[1])
-        from news_ru_draft import NEWS_RU_CONTRACT_MARKER, RAW_CONTRACT_VERSION_V5, news_ru_draft_model_context
-        assert draft_wire == news_ru_draft_model_context(original, RAW_CONTRACT_VERSION_V5)
+        from news_ru_draft import NEWS_RU_CONTRACT_MARKER, RAW_CONTRACT_VERSION_V6, news_ru_draft_model_context
+        assert draft_wire == news_ru_draft_model_context(original, RAW_CONTRACT_VERSION_V6)
         assert draft_wire["news_ru_draft_budget"]["max_body_chars"] == 4000
-        assert draft_wire["news_ru_draft_budget"]["max_segments"] == 1
-        assert draft_wire["news_ru_draft_budget"]["max_lead_chars"] == 300
+        assert draft_wire["news_ru_draft_budget"]["max_segments"] == 16
+        assert "max_lead_chars" not in draft_wire["news_ru_draft_budget"]
         assert draft_wire["news_ru_draft_budget"]["aim_lead_chars"] == 130
-        assert draft_wire[NEWS_RU_CONTRACT_MARKER] == RAW_CONTRACT_VERSION_V5
+        assert draft_wire[NEWS_RU_CONTRACT_MARKER] == RAW_CONTRACT_VERSION_V6
         assert candidate["claims"][0]["text"] in candidate["body"]
         assert candidate["claims"][0]["quote"] in material["text"]
         assert len(candidate["claims"][0]["quote"]) < len(material["text"])
@@ -597,32 +620,33 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
         review_context = {**original, "draft": candidate}
         _, review_usage = editor.run("verify", review_context)
         from news_review_evidence import replay_review
-        from news_ru_draft import RAW_CONTRACT_VERSION, RAW_VERIFY_PROMPT_SHA256
+        from news_ru_draft import RAW_CONTRACT_VERSION, RAW_VERIFY_PROMPT_SHA256_V6
         completion = review_usage["native_completion"]
         intent = json.loads((settings.root / completion["directory"] / "intent.json").read_bytes())
         verify_instruction = module.NEWS_RU_VERIFY_PROMPT.read_text(encoding="utf-8").rstrip()
         assert review_usage["ru_draft_contract_version"] == RAW_CONTRACT_VERSION
-        assert review_usage["ru_verify_prompt_sha256"] == RAW_VERIFY_PROMPT_SHA256
-        assert module.sha256(verify_instruction.encode("utf-8")).hexdigest() == RAW_VERIFY_PROMPT_SHA256
+        assert review_usage["ru_verify_prompt_sha256"] == RAW_VERIFY_PROMPT_SHA256_V6
+        assert module.sha256(verify_instruction.encode("utf-8")).hexdigest() == RAW_VERIFY_PROMPT_SHA256_V6
         assert intent["prompt"].startswith(
             verify_instruction + "\nTask type: verify\n"
         )
         wire = json.loads(intent["prompt"].split("UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1)[1])
         assert wire == {**review_context, "source_publication_time_utc": "2026-12-01T17:05:44Z",
-                        NEWS_RU_CONTRACT_MARKER: RAW_CONTRACT_VERSION_V5}
+                        NEWS_RU_CONTRACT_MARKER: RAW_CONTRACT_VERSION_V6}
         assert review_usage["context_sha256"] == fingerprint(review_context)
         assert review_usage["model_context_sha256"] == fingerprint(wire)
         assert "translation" not in replay_review(editor.reviewer.root, review_usage,
                                                    candidate, material, channel,
                                                    require_verified=not declined)
         for historical_version in (RAW_CONTRACT_VERSION_V1, RAW_CONTRACT_VERSION_V2,
-                                   RAW_CONTRACT_VERSION_V3, RAW_CONTRACT_VERSION_V4):
-            with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
+                                   RAW_CONTRACT_VERSION_V3, RAW_CONTRACT_VERSION_V4, RAW_CONTRACT_VERSION_V5):
+            with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
                 replay_review(editor.reviewer.root, {**review_usage, "ru_draft_contract_version": historical_version},
                               candidate, material, channel, require_verified=not declined)
             historical_review, historical_files = _rebind_generation_version(
                 editor.reviewer.root, review_usage, task="verify", version=historical_version,
-                prompt_prefix=verify_instruction,
+                prompt_prefix=module.NEWS_RU_VERIFY_PROMPT.with_name("NEWS_RU_VERIFY.md").read_text(
+                    encoding="utf-8").rstrip(),
             )
             try:
                 assert replay_review(editor.reviewer.root, historical_review, candidate, material, channel,
@@ -674,7 +698,7 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
                         "ru_draft_contract_version": RAW_CONTRACT_VERSION_V1,
                     }
                     session.flush()
-                    with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
+                    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
                         check_generation_rows(session, settings, candidate, material, channel)
                     review_row.usage = original_review_usage
                     session.flush()
@@ -759,3 +783,53 @@ def test_malformed_classification_blocks_before_native_edit(patch):
     with pytest.raises(AgentError) as failure:
         module.validate_classification({"relevance": 0.8, "decision": "accept", "reason": "Relevant.", **patch})
     assert failure.value.code == "NEWS_CLASSIFICATION_INVALID"
+
+
+@pytest.mark.parametrize("utf16_only", [False, True])
+def test_v6_shortened_candidate_and_full_original_are_bound_in_review(model_clients, utf16_only):
+    from news_review_evidence import _replay_generation, replay_review
+    from news_ru_draft import V6_FULL_DRAFT
+
+    base, _ = model_clients
+    base.client.close()
+    settings = SimpleNamespace(root=base.writer.root, app={"opencode": base.writer.options})
+    editor = module.NewsModelEditor(settings, translation_mode="none")
+    material = {
+        "id": "fixture-material", "language": "ru", "published_at": 1796144744.0,
+        "url": "https://example.invalid/source", "title": "Наблюдения за далёкой планетой",
+        "text": ("Наблюдения показали, что спектр планеты показывает признаки водяного пара. "
+                 "В статье отмечено: результаты пока не подтверждают наличие жизни."),
+        "marker": "fixture-trim",
+    }
+    if utf16_only:
+        material["marker"] = "fixture-trim-utf16"
+        material["title"] += " " + "\U0001f680" * 35
+    limit = 3500 if utf16_only else 145
+    channel = {"publication": {"max_chars": limit}}
+    original = {"channel": channel, "materials": [material]}
+    try:
+        candidate, writer_usage = editor.run("draft", original)
+        assert len(candidate["claims"]) == 1 and len(candidate["body"]) <= limit
+        assert material["url"] in candidate["body"]
+        full = candidate["payload"][V6_FULL_DRAFT]
+        assert len(full["claims"]) == 2
+        if utf16_only:
+            from max_postiz_agent.telegram_publisher import telegram_message_text, telegram_utf16_length
+
+            assert len(full["body"]) < limit
+            assert telegram_utf16_length(full["body"]) <= 4096
+            assert telegram_utf16_length(telegram_message_text(full["title"], full["body"])) > 4096
+            assert telegram_utf16_length(telegram_message_text(candidate["title"], candidate["body"])) <= 4096
+        else:
+            assert len(full["body"]) > limit
+        assert full["claims"][0] == candidate["claims"][0]
+        assert _replay_generation(settings.root, writer_usage, "draft", "qwen35-9b") == (original, candidate)
+        raw = json.loads((settings.root / writer_usage["native_completion"]["directory"] / "response.raw").read_bytes())
+        assert len(json.loads(raw["data"]["text"])["segments"]) == 2
+        review_input = {**original, "draft": candidate}
+        _, review_usage = editor.run("verify", review_input)
+        assert replay_review(settings.root, review_usage, candidate, material, channel) == review_input
+        with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
+            replay_review(settings.root, review_usage, full, material, channel)
+    finally:
+        editor.client.close()

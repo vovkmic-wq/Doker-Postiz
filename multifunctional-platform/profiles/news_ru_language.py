@@ -22,6 +22,7 @@ def _script_ratio(text: str) -> tuple[int, float]:
 
 def validate_russian_material(
     title: str, text: str, parser_language: str, *, allow_uncertain_title: bool = False,
+    strict_uncertain_title: bool = False,
 ) -> dict[str, object]:
     """Require both Russian script proportions and conservative lexical evidence."""
     if not isinstance(title, str) or not isinstance(text, str):
@@ -50,6 +51,11 @@ def validate_russian_material(
     title_language = title_evidence["language"]
     title_recheck = (allow_uncertain_title and title_language == "und"
                      and not title_evidence["bulgarian_markers"])
+    if strict_uncertain_title and any(
+        char.isalpha() and char.casefold() not in "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
+        for char in title
+    ):
+        return {"accepted": False, "reason_code": "NEWS_RU_TITLE_NOT_RUSSIAN"}
     if title_language != "ru" and not title_recheck:
         reason = (
             "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN"
@@ -66,7 +72,9 @@ def validate_russian_material(
     )
     if body_evidence["language"] == "und" and not body_evidence["bulgarian_markers"]:
         return {"accepted": False, "reason_code": "NEWS_RU_BODY_LANGUAGE_UNCERTAIN"}
-    if body_evidence["language"] != "ru":
+    if (body_evidence["language"] != "ru" or strict_uncertain_title and (
+            body_evidence["latin_chars"] or body_evidence["other_letters"]
+    )):
         return {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}
     return {"accepted": True, "language": "ru", "title_cyrillic_ratio": title_ratio,
             "body_cyrillic_ratio": body_ratio}

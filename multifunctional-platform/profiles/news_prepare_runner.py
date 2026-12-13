@@ -319,6 +319,19 @@ def _mark_hub_job_attempt(core, *, story_id: str, source_id: str, item) -> dict[
         return {"state": "claimed", "job_id": job.id, "material_id": material.id, "story_id": story_id}
 
 
+def _excluded_source_ids(config: dict[str, Any]) -> frozenset[str]:
+    value = os.environ.get("EDITORIAL_NEWS_PREPARE_EXCLUDED_SOURCE_IDS", "")
+    if not value:
+        return frozenset()
+    values = value.split(",")
+    ids = frozenset(values)
+    known = {source["source_id"] for source in config.get("sources", ())}
+    if (len(ids) != len(values) or len(ids) > 100 or not ids <= known
+            or any(re.fullmatch(r"[a-z][a-z0-9-]{1,47}", value) is None for value in values)):
+        raise ValueError("NEWS_PREPARE_EXCLUDED_SOURCE_IDS_INVALID")
+    return ids
+
+
 def prepare_one(core, control, events, *, instance_id: str,
                 observation_id: str | None = None) -> dict[str, Any]:
     """Prepare one current observation, optionally binding a fixture to its exact ID."""
@@ -353,26 +366,43 @@ def prepare_one(core, control, events, *, instance_id: str,
             or activation.get("profile_revision") != profile_record["revision"]):
         return {"state": "paused", "instance_id": instance_id,
                 "profile_revision": profile_record["revision"]}
+    try:
+        excluded_sources = _excluded_source_ids(config)
+    except ValueError as exc:
+        return {"state": "blocked_configuration", "error_code": str(exc),
+                "instance_id": instance_id, "profile_revision": profile_record["revision"]}
     recheck_id = os.environ.get("EDITORIAL_NEWS_RECHECK_TITLE_ID")
-    digest = read_event_digest(events, profile_record)
+    auto_title_rechecks = (
+        config.get("profile") == "news" and config.get("pipeline", {}).get("translation") == "none"
+        and config.get("topics", {}).get("languages") == ["ru"]
+    )
+    digest = read_event_digest(events, profile_record, excluded_source_ids=excluded_sources,
+                               prepare_title_rechecks=auto_title_rechecks and observation_id is None)
     if (recheck_id and observation_id is None and re.fullmatch("[a-f0-9]{64}", recheck_id)
             and config.get("profile") == "news" and config.get("pipeline", {}).get("translation") == "none"
-            and config.get("topics", {}).get("languages") == ["ru"]
-            and not read_claim(events, instance_id=instance_id, observation_id=recheck_id)):
+            and config.get("topics", {}).get("languages") == ["ru"]):
         with events.cursor() as cursor:
             cursor.execute(
                 "SELECT source_id FROM editorial_news.observations WHERE instance_id=%s AND observation_id=%s "
-                "AND NOT gate_accepted AND published_at BETWEEN extract(epoch FROM now()) - %s "
-                "AND extract(epoch FROM now())", (instance_id, recheck_id, config["freshness"]["max_publish_age_seconds"]),
+                "AND source_id<>ALL(%s::text[]) AND NOT gate_accepted "
+                "AND published_at BETWEEN extract(epoch FROM now()) - %s AND extract(epoch FROM now())",
+                (instance_id, recheck_id, sorted(excluded_sources), config["freshness"]["max_publish_age_seconds"]),
             )
             pinned = cursor.fetchone()
-        if pinned:
-            digest["events"].append({"observation_id": recheck_id, "source_id": pinned[0], "recheck_title": True})
+        if (pinned and pinned[0] not in excluded_sources
+                and not read_claim(events, instance_id=instance_id, observation_id=recheck_id)):
+            # An explicitly pinned candidate retains the manual contract even
+            # when the same observation is available in the auto digest.
+            digest["events"] = [row for row in digest["events"] if row["observation_id"] != recheck_id]
+            digest["events"].append({"observation_id": recheck_id, "source_id": pinned[0], "manual_title_recheck": True})
     requested_observation_id = observation_id
     admission_warning = None
     for candidate in digest["events"]:
         observation_id = candidate["observation_id"]
         if requested_observation_id is not None and observation_id != requested_observation_id:
+            continue
+        candidate_source_id = candidate.get("source_id")
+        if candidate_source_id in excluded_sources:
             continue
         existing_claim = read_claim(events, instance_id=instance_id, observation_id=observation_id)
         if existing_claim is not None:
@@ -381,13 +411,20 @@ def prepare_one(core, control, events, *, instance_id: str,
                                      claim_id=existing_claim["claim_id"], state=existing_claim["state"])
                 return {"state": "blocked_unknown", "observation_id": observation_id}
             continue
-        if candidate.get("source_id") not in activation.get("source_ids", []):
+        if candidate_source_id not in activation.get("source_ids", []):
             continue
         try:
+            preview_options = {}
+            if candidate.get("manual_title_recheck"):
+                preview_options["recheck_title"] = True
+            elif candidate.get("recheck_title"):
+                preview_options.update(recheck_title=True, auto_title_recheck=True)
+            if excluded_sources or candidate.get("recheck_title"):
+                preview_options["expected_source_id"] = candidate_source_id
             item, proof = preview_news_item(events, profile_record, profile_record["revision"], observation_id,
-                                            **({"recheck_title": True} if candidate.get("recheck_title") else {}))
+                                            **preview_options)
         except NewsStoreError as exc:
-            if candidate.get("recheck_title"):
+            if candidate.get("manual_title_recheck"):
                 return {"state": "recheck_rejected", "observation_id": observation_id, "error_code": exc.code}
             if requested_observation_id is None and exc.code == "NEWS_PREVIEW_OBSERVATION_UNAVAILABLE":
                 # The digest can include updates or entries superseded before preview.
@@ -398,6 +435,7 @@ def prepare_one(core, control, events, *, instance_id: str,
                 "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN", "NEWS_RU_BODY_LANGUAGE_UNCERTAIN",
                 "NEWS_RU_LANGUAGE_TEXT_INVALID",
                 "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED",
+                "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN", "NEWS_RU_TITLE_NOT_RUSSIAN",
             }:
                 raise
             # This deterministic, no-inference preview rejection must become a
@@ -422,6 +460,8 @@ def prepare_one(core, control, events, *, instance_id: str,
                                      claim_id=gate_claim["claim_id"], state=gate_claim["state"])
                 return {"state": "blocked_unknown", "observation_id": observation_id}
             continue
+        if (excluded_sources or candidate.get("recheck_title")) and proof.get("source_id") != candidate_source_id:
+            raise NewsStoreError("NEWS_PREPARE_SOURCE_PROOF_MISMATCH")
         if proof["source_id"] not in activation.get("source_ids", []):
             continue
         _profile_source_binding(core, profile_record, proof["source_id"])
@@ -517,7 +557,9 @@ def prepare_one(core, control, events, *, instance_id: str,
             # RSS polling has already committed its own cursor in editorial_news.
             accepted = core.ingest(
                 proof["source_id"], [item], record_poll_cursor=False,
-                pinned_title_review=proof.get("recheck") == "news-ru-title-uncertain-v1",
+                pinned_title_review=proof.get("recheck") in {
+                    "news-ru-title-uncertain-v1", "news-ru-title-uncertain-auto-v1",
+                },
             )
             if accepted != 1:
                 transition_claim(events, instance_id=instance_id, observation_id=observation_id,

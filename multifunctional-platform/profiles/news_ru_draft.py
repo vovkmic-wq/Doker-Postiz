@@ -8,8 +8,14 @@ import re
 from typing import Any
 from unicodedata import category
 
+from max_postiz_agent.browser_worker import MAX_BROWSER_TEXT_MAX_CHARS
 from max_postiz_agent.config import AgentError
 from max_postiz_agent.network import validate_url
+from max_postiz_agent.telegram_publisher import (
+    TELEGRAM_TEXT_MAX_UTF16_UNITS,
+    telegram_message_text,
+    telegram_utf16_length,
+)
 
 
 RAW_FIELDS = {"title", "segments", "decision", "reason_codes", "confidence", "payload"}
@@ -25,23 +31,35 @@ RAW_PROMPT_SHA256_V4 = "8b7805e5bc26aaa4936519d3d7cb17d36e79a7d9598b31ed7bc87b3d
 RAW_CONTRACT_VERSION_V5 = "news-ru-draft-segments-v5"
 # The v4 instruction already reads the trusted, versioned budget from JSON.
 RAW_PROMPT_SHA256_V5 = RAW_PROMPT_SHA256_V4
+RAW_CONTRACT_VERSION_V6 = "news-ru-draft-segments-v6"
+RAW_PROMPT_SHA256_V6 = "f1f93065de0a87cea6dc05ecd6509827c65fb2cfbf808dacec4b676adb64b558"
+VERSION_BOUND_CONTRACTS = (RAW_CONTRACT_VERSION_V5, RAW_CONTRACT_VERSION_V6)
 RAW_PROMPT_SHA256_BY_VERSION = {
     RAW_CONTRACT_VERSION_V1: RAW_PROMPT_SHA256_V1,
     RAW_CONTRACT_VERSION_V2: RAW_PROMPT_SHA256_V2,
     RAW_CONTRACT_VERSION_V3: RAW_PROMPT_SHA256_V3,
     RAW_CONTRACT_VERSION_V4: RAW_PROMPT_SHA256_V4,
     RAW_CONTRACT_VERSION_V5: RAW_PROMPT_SHA256_V5,
+    RAW_CONTRACT_VERSION_V6: RAW_PROMPT_SHA256_V6,
 }
 # Unqualified constants refer only to the active path for new generations.
-RAW_CONTRACT_VERSION = RAW_CONTRACT_VERSION_V5
-RAW_PROMPT_SHA256 = RAW_PROMPT_SHA256_V5
+RAW_CONTRACT_VERSION = RAW_CONTRACT_VERSION_V6
+RAW_PROMPT_SHA256 = RAW_PROMPT_SHA256_V6
 RAW_VERIFY_PROMPT_SHA256 = "e7fd9af3fa7a66bcf6ec370b3cee69dfebcaaa2dc90c8fe914e82bf0b3d1cb0e"
+RAW_VERIFY_PROMPT_SHA256_V6 = "9e17cc542a5880e70b5e1f0c051194ff90dc5d93f620c0ffa28afea924cb1a56"
 NEWS_RU_CONTRACT_MARKER = "news_ru_draft_contract_version"
 V3_MAX_SEGMENTS = 4
 V4_MAX_LEAD_CHARS = 180
 V4_AIM_LEAD_CHARS = 130
 V5_MAX_LEAD_CHARS = 300
-BUDGETED_CONTRACT_VERSIONS = (RAW_CONTRACT_VERSION_V3, RAW_CONTRACT_VERSION_V4, RAW_CONTRACT_VERSION_V5)
+BUDGETED_CONTRACT_VERSIONS = (
+    RAW_CONTRACT_VERSION_V3, RAW_CONTRACT_VERSION_V4, RAW_CONTRACT_VERSION_V5, RAW_CONTRACT_VERSION_V6,
+)
+V6_MAX_SEGMENTS = 16
+V6_MAX_SEGMENT_CHARS = 40000
+V6_OPTIONAL_TAIL = "optional_trailing_segments"
+V6_FULL_DRAFT = "news_ru_full_draft"
+_SENTENCE_END = re.compile(r"[.!?…][»”’\")\]]*\Z")
 _CODE = re.compile(r"[A-Z][A-Z0-9_]{0,63}\Z")
 _URL = re.compile(r"(?:https?://|ftp://|www\.)", re.IGNORECASE)
 _SOURCE_LINE = re.compile(r"Источник\s*:", re.IGNORECASE)
@@ -56,7 +74,7 @@ def _has_controls(value: str) -> bool:
     return any(category(char) in {"Cc", "Cf"} for char in value)
 
 
-def news_ru_draft_v3_budget(trusted_context: Any) -> dict[str, int]:
+def news_ru_draft_v3_budget(trusted_context: Any, *, allow_footer_overflow: bool = False) -> dict[str, int]:
     """Derive conservative segment budget from trusted channel and source URL."""
     if (not isinstance(trusted_context, dict) or not isinstance(trusted_context.get("channel"), dict)
             or not isinstance(trusted_context.get("materials"), list)
@@ -76,17 +94,21 @@ def news_ru_draft_v3_budget(trusted_context: Any) -> dict[str, int]:
         raise ValueError("NEWS_RU_DRAFT_BUDGET_INVALID") from None
     footer_chars = len("Источник: " + url)
     content_chars = max_chars - footer_chars
-    if content_chars < 0:
+    if content_chars < 0 and not allow_footer_overflow:
         raise ValueError("NEWS_RU_DRAFT_BUDGET_INVALID")
     return {"max_body_chars": max_chars, "max_segments": V3_MAX_SEGMENTS,
             "footer_chars": footer_chars, "paragraph_separator_chars": 2,
-            "max_content_chars": content_chars}
+            "max_content_chars": max(0, content_chars)}
 
 
 def news_ru_draft_budget(context: Any, contract_version: str) -> dict[str, int]:
-    budget = news_ru_draft_v3_budget(context)
+    budget = news_ru_draft_v3_budget(context, allow_footer_overflow=contract_version == RAW_CONTRACT_VERSION_V6)
     if contract_version == RAW_CONTRACT_VERSION_V3:
         return budget
+    if contract_version == RAW_CONTRACT_VERSION_V6:
+        return {**budget, "max_segments": V6_MAX_SEGMENTS, "aim_lead_chars": V4_AIM_LEAD_CHARS,
+                "max_max_body_chars": MAX_BROWSER_TEXT_MAX_CHARS,
+                "max_telegram_utf16_units": TELEGRAM_TEXT_MAX_UTF16_UNITS}
     lead_limit = {
         RAW_CONTRACT_VERSION_V4: V4_MAX_LEAD_CHARS,
         RAW_CONTRACT_VERSION_V5: V5_MAX_LEAD_CHARS,
@@ -114,6 +136,8 @@ def news_ru_draft_model_context(context: Any, contract_version: str) -> dict[str
 
 
 def project_versioned_news_ru_draft(raw: Any, context: Any, contract_version: str) -> dict[str, Any]:
+    if contract_version == RAW_CONTRACT_VERSION_V6:
+        return _project_news_ru_v6(raw, context)
     if contract_version not in BUDGETED_CONTRACT_VERSIONS:
         return project_news_ru_draft(raw, context)
     budget = news_ru_draft_budget(context, contract_version)
@@ -123,8 +147,50 @@ def project_versioned_news_ru_draft(raw: Any, context: Any, contract_version: st
     )
 
 
+def _fits_news_ru_targets(result, budget):
+    body = result["body"]
+    try:
+        telegram_text = telegram_message_text(result["title"], body)
+        telegram_units = telegram_utf16_length(telegram_text)
+    except AgentError:
+        raise ValueError("NEWS_RU_DRAFT_TARGET_TEXT_INVALID") from None
+    return (len(body) <= min(budget["max_body_chars"], budget["max_max_body_chars"])
+            and telegram_units <= budget["max_telegram_utf16_units"])
+
+
+def _project_news_ru_v6(raw: Any, context: Any) -> dict[str, Any]:
+    budget = news_ru_draft_budget(context, RAW_CONTRACT_VERSION_V6)
+    result = project_news_ru_draft(raw, context, max_segments=V6_MAX_SEGMENTS,
+                                   max_segment_chars=V6_MAX_SEGMENT_CHARS,
+                                   allow_quote_wrappers=True)
+    payload = result["payload"]
+    optional = payload.get(V6_OPTIONAL_TAIL, 0)
+    segments = raw["segments"]
+    if (V6_FULL_DRAFT in payload or type(optional) is not int
+            or not 0 <= optional <= max(0, len(segments) - 1)):
+        raise ValueError("NEWS_RU_DRAFT_OPTIONAL_TAIL_INVALID")
+    if _fits_news_ru_targets(result, budget) or result["decision"] != "accept":
+        return result
+
+    for cut in range(1, optional + 1):
+        kept = segments[:-cut]
+        removed = segments[-cut:]
+        if not all(_SENTENCE_END.search(segment["text"]) for segment in (kept[-1], *removed)):
+            break
+        shortened = project_news_ru_draft({**raw, "segments": kept}, context,
+                                          max_segments=V6_MAX_SEGMENTS,
+                                          max_segment_chars=V6_MAX_SEGMENT_CHARS,
+                                          allow_quote_wrappers=True)
+        if _fits_news_ru_targets(shortened, budget):
+            shortened["payload"] = {**payload, V6_FULL_DRAFT: result}
+            return shortened
+    return {**result, "decision": "review", "reason_codes": ["LENGTH_EXCEEDED"]}
+
+
 def project_news_ru_draft(raw: Any, trusted_context: Any, *, max_body_chars: int | None = None,
-                          max_segments: int = 16, max_content_chars: int | None = None) -> dict[str, Any]:
+                          max_segments: int = 16, max_content_chars: int | None = None,
+                          max_segment_chars: int = 1200,
+                          allow_quote_wrappers: bool = False) -> dict[str, Any]:
     """Build the final draft from raw segments and one trusted RU source context."""
     if not isinstance(raw, dict) or set(raw) != RAW_FIELDS:
         raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
@@ -184,15 +250,24 @@ def project_news_ru_draft(raw: Any, trusted_context: Any, *, max_body_chars: int
             raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
         text, quote = segment["text"], segment["quote"]
         if (not isinstance(text, str) or not text.strip() or text != text.strip()
-                or _has_controls(text) or len(text) > 1200):
+                or _has_controls(text) or len(text) > max_segment_chars):
             if isinstance(text, str) and _contains_source_marker(text):
                 raise ValueError("NEWS_RU_DRAFT_SOURCE_MARKER_FORBIDDEN")
             raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
         if _contains_source_marker(text):
             raise ValueError("NEWS_RU_DRAFT_SOURCE_MARKER_FORBIDDEN")
+        source_text = material["text"]
+        if (allow_quote_wrappers and isinstance(quote, str)
+                and quote.startswith("«") and quote.endswith("»") and quote not in source_text):
+            # The raw response keeps the formatting characters for audit. The
+            # reviewer receives only the exact, unambiguous source excerpt.
+            interior = quote[1:-1]
+            first = source_text.find(interior)
+            if interior and first >= 0 and first == source_text.rfind(interior):
+                quote = interior
         if (not isinstance(quote, str) or not quote.strip() or quote != quote.strip()
-                or _has_controls(quote) or len(quote) > 240 or len(quote) >= len(material["text"])
-                or quote not in material["text"]):
+                or _has_controls(quote) or len(quote) > 240 or len(quote) >= len(source_text)
+                or quote not in source_text):
             raise ValueError("NEWS_RU_DRAFT_QUOTE_INVALID")
         body_segments.append(text)
         claims.append({"text": text, "material_id": material["id"], "quote": quote})

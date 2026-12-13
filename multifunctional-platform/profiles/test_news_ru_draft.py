@@ -184,7 +184,7 @@ def test_v4_instruction_remains_pinned_and_reads_the_v5_lead_budget():
 
     from news_model_editor import NEWS_RU_DRAFT_PROMPT
 
-    prompt = NEWS_RU_DRAFT_PROMPT.read_text(encoding="utf-8").rstrip()
+    prompt = NEWS_RU_DRAFT_PROMPT.with_name("NEWS_RU_DRAFT_V4.md").read_text(encoding="utf-8").rstrip()
     assert sha256(prompt.encode("utf-8")).hexdigest() == RAW_PROMPT_SHA256_V4 == RAW_PROMPT_SHA256_V5
     assert "aim_lead_chars" in prompt and "max_lead_chars" in prompt
     assert "независимый редактор" in prompt
@@ -325,3 +325,106 @@ def test_projection_does_not_remove_existing_full_source_reprint_blocker(
     projected = project_news_ru_draft(raw, trusted_context)
 
     assert reprints_news_source(projected["body"], source_text)
+
+def test_v6_removes_only_unambiguous_decorative_quote_wrappers(valid_raw, trusted_context):
+    trusted_context["channel"]["publication"] = {"max_chars": 3500}
+    valid_raw["segments"] = valid_raw["segments"][:1]
+    original = valid_raw["segments"][0]["quote"]
+    wrapped = f"«{original}»"
+    valid_raw["segments"][0]["quote"] = wrapped
+    result = project_versioned_news_ru_draft(valid_raw, trusted_context, "news-ru-draft-segments-v6")
+    assert result["claims"][0]["quote"] == original
+    assert valid_raw["segments"][0]["quote"] == wrapped
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_QUOTE_INVALID"):
+        project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V5)
+    trusted_context["materials"][0]["text"] += " " + original
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_QUOTE_INVALID"):
+        project_versioned_news_ru_draft(valid_raw, trusted_context, "news-ru-draft-segments-v6")
+
+
+def test_v6_body_over_300_is_not_a_lead_rejection(valid_raw, trusted_context):
+    valid_raw["segments"] = valid_raw["segments"][:1]
+    trusted_context["channel"]["publication"] = {"max_chars": 4000}
+    from news_ru_draft import RAW_CONTRACT_VERSION_V6
+
+    valid_raw["segments"][0]["text"] = "Редакционная заметка. " * 18 + "Последняя подробность."
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_BUDGET_EXCEEDED"):
+        project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V5)
+    result = project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V6)
+    assert result["body"] == valid_raw["segments"][0]["text"] + "\n\nИсточник: " + trusted_context["materials"][0]["url"]
+    assert result["claims"][0]["text"] == valid_raw["segments"][0]["text"]
+
+
+def test_v6_distinct_complete_optional_tail_is_trimmed(valid_raw, trusted_context):
+    from news_ru_draft import RAW_CONTRACT_VERSION_V6, V6_FULL_DRAFT
+
+    trusted_context["channel"]["publication"] = {"max_chars": 4000}
+    first, second = valid_raw["segments"]
+    optional = {**second, "text": second["text"] * 2}
+    raw = {**valid_raw, "segments": [first, second, optional],
+           "payload": {"optional_trailing_segments": 1}}
+    original = project_versioned_news_ru_draft(raw, trusted_context, RAW_CONTRACT_VERSION_V6)
+    trusted_context["channel"]["publication"]["max_chars"] = len(original["body"]) - len(optional["text"]) - 2
+    result = project_versioned_news_ru_draft(raw, trusted_context, RAW_CONTRACT_VERSION_V6)
+    assert result["body"] == "\n\n".join(
+        [first["text"], second["text"], "Источник: " + trusted_context["materials"][0]["url"]]
+    )
+    assert [claim["text"] for claim in result["claims"]] == [first["text"], second["text"]]
+    assert [claim["quote"] for claim in result["claims"]] == [first["quote"], second["quote"]]
+    assert result["payload"][V6_FULL_DRAFT] == original
+    assert len(raw["segments"]) == 3
+
+
+@pytest.mark.parametrize("optional", [-1, True, 2, "1"])
+def test_v6_expected_optional_tail_validation(valid_raw, trusted_context, optional):
+    from news_ru_draft import RAW_CONTRACT_VERSION_V6
+
+    trusted_context["channel"]["publication"] = {"max_chars": 4000}
+    valid_raw["payload"]["optional_trailing_segments"] = optional
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_OPTIONAL_TAIL_INVALID"):
+        project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V6)
+
+
+def test_v6_does_not_trim_incomplete_or_unmarked_tail(valid_raw, trusted_context):
+    from news_ru_draft import RAW_CONTRACT_VERSION_V6
+
+    trusted_context["channel"]["publication"] = {"max_chars": 160}
+    valid_raw["segments"][-1]["text"] = valid_raw["segments"][-1]["text"].rstrip(".") * 4
+    for optional in (0, 1):
+        valid_raw["payload"]["optional_trailing_segments"] = optional
+        result = project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V6)
+        assert result["decision"] == "review"
+        assert valid_raw["segments"][-1]["text"] in result["body"]
+
+
+def test_v6_unshortenable_draft_is_preserved_and_publication_blocked(valid_raw, trusted_context):
+    valid_raw["segments"] = valid_raw["segments"][:1]
+    trusted_context["channel"]["publication"] = {"max_chars": 4000}
+    from max_postiz_agent.editorial import validate_draft
+    from news_ru_draft import RAW_CONTRACT_VERSION_V6
+
+    body = "Редакция проверила первоисточник и сохранила все существенные детали. " * 10 + "Факты зафиксированы."
+    valid_raw["segments"][0]["text"] = body
+    trusted_context["channel"]["publication"]["max_chars"] = 200
+    trusted_context["channel"]["exclude_topics"] = []
+    result = project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V6)
+    assert result["decision"] == "review" and result["reason_codes"] == ["LENGTH_EXCEEDED"]
+    assert result["body"].startswith(body + "\n\nИсточник: ")
+    assert result["claims"][0]["text"] == body
+    material = trusted_context["materials"][0]
+    material.setdefault("title", "Заголовок")
+    assert "LENGTH_EXCEEDED" in validate_draft(result, [material], trusted_context["channel"], model_verified=True)
+
+def test_v6_applies_native_max_browser_body_limit(valid_raw, trusted_context):
+    from max_postiz_agent.browser_worker import MAX_BROWSER_TEXT_MAX_CHARS
+    from max_postiz_agent.telegram_publisher import telegram_message_text, telegram_utf16_length
+    from news_ru_draft import RAW_CONTRACT_VERSION_V6, V6_FULL_DRAFT
+
+    trusted_context["channel"]["publication"] = {"max_chars": 40000}
+    valid_raw["title"] = "Новость"
+    valid_raw["segments"][1]["text"] = "А" * 3930 + "."
+    valid_raw["payload"]["optional_trailing_segments"] = 1
+    result = project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V6)
+    full = result["payload"][V6_FULL_DRAFT]
+    assert len(full["body"]) > MAX_BROWSER_TEXT_MAX_CHARS >= len(result["body"])
+    assert telegram_utf16_length(telegram_message_text(full["title"], full["body"])) <= 4096

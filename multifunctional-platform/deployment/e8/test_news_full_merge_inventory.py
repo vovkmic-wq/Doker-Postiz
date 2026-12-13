@@ -19,6 +19,8 @@ import yaml
 
 import pytest
 
+from a22n_candidate_manifest_refresh import CURRENT_RUNTIME_FILE_INPUTS, build_candidate
+
 
 PLATFORM = Path(__file__).parents[2]
 PROFILES = PLATFORM / "profiles"
@@ -249,15 +251,18 @@ EXPECTED_E1_CANDIDATE_SERVICES = {
 
 def test_a22n_fixture_compose_input_hashes_match_current_sources():
     manifest_path = DEPLOYMENT / "e8" / "a22n-canonical-input-manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    historical = json.loads(_read_stable(manifest_path))
     repository_root = PLATFORM.parent
-
-    for record in manifest["fixture_compose_inputs_in_merge_order"]:
+    candidate = build_candidate(_read_stable(manifest_path), repository_root)
+    receipt = _reviewed_candidate_render_receipt(candidate)
+    reviewed_sources = {
+        f"multifunctional-platform/{row['path']}": row["sha256"] for row in receipt.source_records
+    }
+    for record in historical["fixture_compose_inputs_in_merge_order"]:
         source = repository_root / record["path"]
         assert source.is_file(), f"fixture Compose source is missing: {record['path']}"
-        assert _sha256(source.read_bytes()) == record["sha256"], (
-            f"fixture Compose source hash is stale: {record['path']}"
-        )
+        expected = reviewed_sources.get(record["path"], record["sha256"])
+        assert _sha256(_read_stable(source)) == expected, f"fixture Compose source hash is stale: {record['path']}"
 
 
 def _read_stable(path: Path) -> bytes:
@@ -280,10 +285,10 @@ def _sha256(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
-def _capture_inputs(snapshot_root: Path) -> dict[str, bytes]:
+def _capture_inputs(snapshot_root: Path, *, runtime_paths=RUNTIME_FILE_INPUT_PATHS) -> dict[str, bytes]:
     relative_paths = set(
         COMPOSE_SOURCE_PATHS + GENERATOR_INPUT_PATHS + CONTRACT_ARTIFACT_PATHS
-        + PROFILE_EXAMPLE_PATHS + RUNTIME_FILE_INPUT_PATHS
+        + PROFILE_EXAMPLE_PATHS + runtime_paths
         + SOURCE_CONTRACT_INPUT_PATHS + IMAGE_EVIDENCE_PATHS
         + ENVIRONMENT_INPUT_PATHS
     )
@@ -312,7 +317,8 @@ def _snapshot_path(snapshot_root: Path, relative: str) -> Path:
     return snapshot_root / "multifunctional-platform" / relative
 
 
-def _candidate_sources(snapshot_root: Path, captured: dict[str, bytes]) -> tuple[list[Path], dict]:
+def _candidate_sources(snapshot_root: Path, captured: dict[str, bytes], *,
+                       runtime_paths=RUNTIME_FILE_INPUT_PATHS) -> tuple[list[Path], dict]:
     snapshot_platform = snapshot_root / "multifunctional-platform"
     expected_compose_sources = []
     for relative in COMPOSE_SOURCE_PATHS:
@@ -402,7 +408,7 @@ def _candidate_sources(snapshot_root: Path, captured: dict[str, bytes]) -> tuple
         ],
         "runtime_file_inputs": [
             {"path": relative, "sha256": _sha256(captured[relative])}
-            for relative in RUNTIME_FILE_INPUT_PATHS
+            for relative in runtime_paths
         ],
         "source_contract_inputs": [
             {"path": relative, "sha256": _sha256(captured[relative])}
@@ -653,12 +659,13 @@ def _network_ownership_graph(config: dict, external_records: list[dict]) -> list
 
 
 def _verify_input_provenance(provenance: dict, captured: dict[str, bytes], *,
-                             alternate_hashes: dict[str, str] | None = None) -> None:
+                             alternate_hashes: dict[str, str] | None = None,
+                             runtime_paths=RUNTIME_FILE_INPUT_PATHS) -> None:
     groups = {
         "generator_inputs": GENERATOR_INPUT_PATHS,
         "contract_artifacts": CONTRACT_ARTIFACT_PATHS,
         "profile_examples": PROFILE_EXAMPLE_PATHS,
-        "runtime_file_inputs": RUNTIME_FILE_INPUT_PATHS,
+        "runtime_file_inputs": runtime_paths,
         "source_contract_inputs": SOURCE_CONTRACT_INPUT_PATHS,
         "image_evidence_inputs": IMAGE_EVIDENCE_PATHS,
         "environment_inputs": ENVIRONMENT_INPUT_PATHS,
@@ -739,7 +746,9 @@ def _preflight_toolchain(tmp_path: Path) -> tuple[dict, dict, bytes, str]:
     manifest_path = _TEST_CANDIDATE_MANIFEST_PATH or (
         DEPLOYMENT / "e8" / "a22n-canonical-input-manifest.json"
     )
-    manifest = json.loads(_read_stable(manifest_path))
+    manifest_bytes = _read_stable(manifest_path)
+    manifest = (json.loads(manifest_bytes) if _TEST_CANDIDATE_MANIFEST_PATH
+                else build_candidate(manifest_bytes, PLATFORM.parent))
     provenance = manifest["offline_full_merge_probe"]["provenance"]
     compose_plugin = _compose_plugin_bytes()
     executable = _snapshot_compose_executable(tmp_path / "toolchain-preflight", compose_plugin)
@@ -784,6 +793,30 @@ def _compose_version(docker: str, environment: dict[str, str], cwd: Path) -> str
     return result.stdout.strip()
 
 
+class _CandidateRenderReceipt:
+    def __init__(self, source_records, normalized_digest, excluded_source_id=None):
+        self.source_records = source_records
+        self.normalized_digest = normalized_digest
+        self.excluded_source_id = excluded_source_id
+
+
+def _reviewed_candidate_render_receipt(manifest, *, exclude_47news=False):
+    receipt = json.loads(_read_stable(DEPLOYMENT / "e8/a22n-v6-candidate-render-receipt.json"))
+    provenance = manifest["offline_full_merge_probe"]["provenance"]
+    assert provenance["effective_config_sha256"] == receipt["historical_effective_config_sha256"]
+    sources = [{"path": row["path"], "sha256": row["sha256"]} for row in provenance["compose_inputs_in_order"][3:]]
+    if sources == receipt["v6_and_47news_default"]["compose_sources"]:
+        key = "v6_and_47news_explicit" if exclude_47news else "v6_and_47news_default"
+        excluded = "lenobl-47news" if exclude_47news else None
+    else:
+        assert sources == receipt["v6_only"]["compose_sources"], "unreviewed candidate Compose input"
+        key, excluded = "v6_only", None
+    return _CandidateRenderReceipt(sources, receipt[key]["effective_config_sha256"], excluded)
+
+
+_TEST_CANDIDATE_RENDER_RECEIPT = None
+
+
 def test_synthetic_single_project_model_fixture_renders_but_is_not_production(tmp_path):
     """The merged render is diagnostic fixture evidence, not the two-project production topology."""
     manifest, provenance, compose_plugin, _ = _preflight_toolchain(tmp_path)
@@ -810,14 +843,15 @@ def test_synthetic_single_project_model_fixture_renders_but_is_not_production(tm
             "compose_ref": "image_id",
         }
         _verify_runtime_environment(provenance)
-        captured = _capture_inputs(temp)
-        _verify_input_provenance(provenance, captured)
+        runtime_paths = CURRENT_RUNTIME_FILE_INPUTS
+        captured = _capture_inputs(temp, runtime_paths=runtime_paths)
+        _verify_input_provenance(provenance, captured, runtime_paths=runtime_paths)
         assert "manifest_sha256" not in provenance
         for relative, content in captured.items():
             assert _read_stable(_snapshot_path(temp, relative)) == content
         compose_plugin = _compose_plugin_bytes()
         assert _sha256(compose_plugin) == provenance["compose_plugin_sha256"]
-        sources, actual_inputs = _candidate_sources(temp, captured)
+        sources, actual_inputs = _candidate_sources(temp, captured, runtime_paths=runtime_paths)
         snapshot_platform = temp / "multifunctional-platform"
         generated_docs = {}
         for record in actual_inputs["generated_artifacts"]:
@@ -907,12 +941,15 @@ def test_synthetic_single_project_model_fixture_renders_but_is_not_production(tm
         }
         _assert_no_remote_compose_includes(sources)
         envfile = temp / "synthetic.env"
+        values = _synthetic_environment(sources, temp, snapshot_platform)
+        receipt = _TEST_CANDIDATE_RENDER_RECEIPT or _reviewed_candidate_render_receipt(manifest)
+        exclusion_key = "EDITORIAL_NEWS_PREPARE_EXCLUDED_SOURCE_IDS"
+        assert actual_inputs["compose_sources"] == receipt.source_records
+        values.pop(exclusion_key, None)
+        if receipt.excluded_source_id is not None:
+            values[exclusion_key] = receipt.excluded_source_id
         envfile.write_text(
-            "".join(
-                f"{key}={value}\n"
-                for key, value in _synthetic_environment(sources, temp, snapshot_platform).items()
-            ),
-            encoding="utf-8",
+            "".join(f"{key}={value}\n" for key, value in values.items()), encoding="utf-8",
         )
         compose = str(_snapshot_compose_executable(temp, compose_plugin))
         environment = _controlled_environment(temp)
@@ -930,7 +967,14 @@ def test_synthetic_single_project_model_fixture_renders_but_is_not_production(tm
         assert rendered.returncode == 0, rendered.stderr
         config = json.loads(rendered.stdout)
         effective_hash = _normalized_config_hash(config, temp)
-        assert effective_hash == provenance["effective_config_sha256"]
+        assert effective_hash == receipt.normalized_digest
+        worker_env = config["services"]["news-prepare"]["environment"]
+        if exclusion_key in worker_env:
+            assert worker_env[exclusion_key] == (receipt.excluded_source_id or "")
+        else:
+            assert receipt.excluded_source_id is None
+        assert all(exclusion_key not in service.get("environment", {})
+                   for name, service in config["services"].items() if name != "news-prepare")
         assert all(
             record["sha256"] == _sha256((snapshot_platform / record["path"]).read_bytes())
             for record in actual_inputs["generated_artifacts"]
@@ -1192,10 +1236,20 @@ def test_snapshot_config_hash_normalizes_only_snapshot_root(tmp_path):
         _normalized_config_hash({"value": f"prefix-{tmp_path / 'run-a'}"}, tmp_path / "run-a")
 
 
-def test_vm113_bundle_provenance_checks_only_declared_alternate_bytes(tmp_path):
+def test_vm113_bundle_provenance_checks_only_declared_alternate_bytes():
     manifest = json.loads(_read_stable(DEPLOYMENT / "e8/a22n-canonical-input-manifest.json"))
     probe = manifest["vm113_source_bundle_probe"]
-    captured = _capture_inputs(tmp_path)
+    provenance = manifest["offline_full_merge_probe"]["provenance"]
+    # This unit proof uses a synthetic source archive and per-file contents.
+    # Archived digests describe the historical VM113 bundle, not this checkout.
+    input_rows = [
+        row for group in ("generator_inputs", "contract_artifacts", "profile_examples", "runtime_file_inputs",
+                          "source_contract_inputs", "image_evidence_inputs", "environment_inputs")
+        for row in provenance[group]
+    ] + provenance["compose_inputs_in_order"][3:]
+    captured = {row["path"]: f"synthetic base bytes for {row['path']}".encode() for row in input_rows}
+    for row in input_rows:
+        row["sha256"] = _sha256(captured[row["path"]])
     pinned_source = b"synthetic pinned ZIP"
     binary = b"synthetic pinned Linux Compose executable"
     probe["pinned_source_archive_sha256"] = _sha256(pinned_source)
@@ -1209,6 +1263,8 @@ def test_vm113_bundle_provenance_checks_only_declared_alternate_bytes(tmp_path):
         _verify_vm113_bundle_provenance(manifest, captured, **{**arguments, "pinned_source": b"other"})
     with pytest.raises(AssertionError, match="SHA-256 drift"):
         _verify_vm113_bundle_provenance(manifest, {**captured, "pyproject.toml": b"other"}, **arguments)
+    with pytest.raises(AssertionError, match="SHA-256 drift"):
+        _verify_vm113_bundle_provenance(manifest, {**captured, "profiles/registry.py": b"other"}, **arguments)
     with pytest.raises(AssertionError, match="SHA-256 drift"):
         _verify_vm113_bundle_provenance(
             manifest, {**captured, "profiles/prompts/NEWS_RU_VERIFY.md": b"other"}, **arguments,

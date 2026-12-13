@@ -692,7 +692,7 @@ def test_prepare_review_result_carries_sanitized_warning_receipt(monkeypatch):
     monkeypatch.setattr(registry, "get_source_polling_activation", lambda *_: {
         "state": "polling", "profile_revision": 5, "source_ids": ["source-a"],
     })
-    monkeypatch.setattr(news_store, "read_event_digest", lambda *_: {
+    monkeypatch.setattr(news_store, "read_event_digest", lambda *_, **_kwargs: {
         "events": [{"observation_id": observation_id, "source_id": "source-a"}],
     })
     monkeypatch.setattr(news_preview, "preview_news_item", lambda *_: (item, {

@@ -1,0 +1,136 @@
+{
+  "scope": "synthetic Windows Compose 5.5.1 fixture render only",
+  "historical_effective_config_sha256": "a797f28650b319f2b10e05241b092b779aaff1e5f9c6cd1ba7c5f26d94ceb0b2",
+  "v6_only": {
+    "effective_config_sha256": "693b472eb7cef53ec32f047950f2cdfecacc3cef262f2b203e9e7ba2b5c7a726",
+    "compose_sources": [
+      {
+        "path": "deployment/e1/compose.postiz-runtime.yaml",
+        "sha256": "20b48c3517ea2ee6ef157bfe246813068b783f4951ec54a8331bd51ab7d103af"
+      },
+      {
+        "path": "deployment/e1/compose.editorial-runtime.yaml",
+        "sha256": "49e4e11617cea84cd01644e6d147822999377c7cd644cd3d4f785c9577a1dd3d"
+      },
+      {
+        "path": "profiles/compose.news-poll-worker.yaml",
+        "sha256": "65a661a1bc1c54777f5c2485151bb43264aa139c61a9095e5487f0f90100b574"
+      },
+      {
+        "path": "profiles/compose.news-prepare.yaml",
+        "sha256": "bdc14e27451f3af04b4c5b90f0520cd0912dfec4eb425c9a2793a19829cd444c"
+      },
+      {
+        "path": "deployment/e2/compose.llama-router.yaml",
+        "sha256": "365627fbd6b05e2385d8c9aa182fce34b97a749bc6b4368a37ba61fdcbcc61bd"
+      },
+      {
+        "path": "deployment/e8/compose.a22n-llama-router.yaml",
+        "sha256": "822e181aa3d50dbf0f70fa644615d616ce4d11653e6b1d14adb36889efedefb6"
+      },
+      {
+        "path": "profiles/compose.news-prepare-ru.yaml",
+        "sha256": "0f1cb560d2dc1191199f7057a1ba5e54261d977ec32a3a18bfb2ac194500bf87"
+      },
+      {
+        "path": "deployment/e8/compose.news-ru-private-model-peer.yaml",
+        "sha256": "731a87499896e07f5962caa97a6e0c153801a6917b79aae9c8de5113e863a137"
+      },
+      {
+        "path": "deployment/e8/compose.news-ru-e3-profile-api.yaml",
+        "sha256": "0cd38c153f4571f089085c8b5d73a7dbe5be8c98949441f3d51aae1bf2f3394f"
+      },
+      {
+        "path": "deployment/e8/compose.news-ru-e3-postiz-image.yaml",
+        "sha256": "0176e8a5ac7352b766113b5d77d06a934e361cea85e8a15124b59ad27285860a"
+      },
+      {
+        "path": "deployment/e8/compose.news-ru-opencode-rpc.yaml",
+        "sha256": "8538bee3d47fc371da053835dbec84ac5f396b49807538af920366d1dc03d759"
+      }
+    ],
+    "deltas_from_historical": [
+      [
+        "services",
+        "news-prepare",
+        "environment",
+        "EDITORIAL_NEWS_OPENCODE_TASK_TIMEOUT_SECONDS",
+        "added",
+        "synthetic-value"
+      ]
+    ]
+  },
+  "v6_and_47news_default": {
+    "effective_config_sha256": "686dc4128424af02d1e415dca57b8e2bae2292925a8ace691b613e34ef4e26b5",
+    "compose_sources": [
+      {
+        "path": "deployment/e1/compose.postiz-runtime.yaml",
+        "sha256": "20b48c3517ea2ee6ef157bfe246813068b783f4951ec54a8331bd51ab7d103af"
+      },
+      {
+        "path": "deployment/e1/compose.editorial-runtime.yaml",
+        "sha256": "49e4e11617cea84cd01644e6d147822999377c7cd644cd3d4f785c9577a1dd3d"
+      },
+      {
+        "path": "profiles/compose.news-poll-worker.yaml",
+        "sha256": "65a661a1bc1c54777f5c2485151bb43264aa139c61a9095e5487f0f90100b574"
+      },
+      {
+        "path": "profiles/compose.news-prepare.yaml",
+        "sha256": "c11c2be694627ce5b641e0aaea6cbdaedcf992216f6284e446f4f88ebe1c58a5"
+      },
+      {
+        "path": "deployment/e2/compose.llama-router.yaml",
+        "sha256": "365627fbd6b05e2385d8c9aa182fce34b97a749bc6b4368a37ba61fdcbcc61bd"
+      },
+      {
+        "path": "deployment/e8/compose.a22n-llama-router.yaml",
+        "sha256": "822e181aa3d50dbf0f70fa644615d616ce4d11653e6b1d14adb36889efedefb6"
+      },
+      {
+        "path": "profiles/compose.news-prepare-ru.yaml",
+        "sha256": "0f1cb560d2dc1191199f7057a1ba5e54261d977ec32a3a18bfb2ac194500bf87"
+      },
+      {
+        "path": "deployment/e8/compose.news-ru-private-model-peer.yaml",
+        "sha256": "731a87499896e07f5962caa97a6e0c153801a6917b79aae9c8de5113e863a137"
+      },
+      {
+        "path": "deployment/e8/compose.news-ru-e3-profile-api.yaml",
+        "sha256": "0cd38c153f4571f089085c8b5d73a7dbe5be8c98949441f3d51aae1bf2f3394f"
+      },
+      {
+        "path": "deployment/e8/compose.news-ru-e3-postiz-image.yaml",
+        "sha256": "0176e8a5ac7352b766113b5d77d06a934e361cea85e8a15124b59ad27285860a"
+      },
+      {
+        "path": "deployment/e8/compose.news-ru-opencode-rpc.yaml",
+        "sha256": "8538bee3d47fc371da053835dbec84ac5f396b49807538af920366d1dc03d759"
+      }
+    ],
+    "deltas_from_v6": [
+      [
+        "services",
+        "news-prepare",
+        "environment",
+        "EDITORIAL_NEWS_PREPARE_EXCLUDED_SOURCE_IDS",
+        "added",
+        ""
+      ]
+    ]
+  },
+  "v6_and_47news_explicit": {
+    "effective_config_sha256": "1be43f30e3fed30420eca711ed4ce571278b497d6705dc6dadb30063786d7ad2",
+    "deltas_from_default": [
+      [
+        "services",
+        "news-prepare",
+        "environment",
+        "EDITORIAL_NEWS_PREPARE_EXCLUDED_SOURCE_IDS",
+        "changed",
+        "",
+        "lenobl-47news"
+      ]
+    ]
+  }
+}

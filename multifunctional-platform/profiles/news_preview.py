@@ -5,12 +5,12 @@ import json
 
 from max_postiz_agent.collectors import Item, detect_language
 from news_filter import evaluate_news_candidate
-from news_store import NewsStoreError, _require_terms_receipt_identity
+from news_store import TITLE_LANGUAGE_RECHECK_CONDITION_SQL, NewsStoreError, _require_terms_receipt_identity
 from source_observation import validate_source_observation
 
 
 def preview_news_item(events, profile_record, revision, observation_id, *, expected_profile="news",
-                      recheck_title=False):
+                      recheck_title=False, expected_source_id=None, auto_title_recheck=False):
     """Return a native input and reproducible provenance. This function only reads."""
     if not profile_record or profile_record["revision"] != revision:
         raise NewsStoreError("NEWS_PROFILE_REVISION_MISMATCH")
@@ -18,7 +18,8 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
     instance = profile["instance_id"]
     if expected_profile not in {"news", "finance"} or profile["profile"] != expected_profile:
         raise NewsStoreError("NEWS_PREVIEW_PROFILE_INVALID")
-    if type(recheck_title) is not bool:
+    if (type(recheck_title) is not bool or type(auto_title_recheck) is not bool
+            or auto_title_recheck and not recheck_title):
         raise NewsStoreError("NEWS_PREVIEW_PROFILE_INVALID")
     if recheck_title:
         if (expected_profile != "news" or profile.get("pipeline", {}).get("translation") != "none"
@@ -28,14 +29,11 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
         # change the intake verdict or supersede any other event member.
     with events.cursor() as cursor:
         cursor.execute(
-            "SELECT source_id, external_id, canonical_url, title, body, published_at, updated_at, "
+            "SELECT source_id, external_id, canonical_url, title, body, published_at, updated_at, "  # noqa: S608 - fixed SQL fragments, all values bound
             "event_id, received_at, extract(epoch FROM clock_timestamp()) "
             "FROM editorial_news.observations o WHERE instance_id=%s AND observation_id=%s "
-            "AND CASE WHEN %s THEN NOT gate_accepted AND gate_reason_codes='[\"LANGUAGE_NOT_ALLOWED_OR_UNKNOWN\","
-            "\"NEWS_RU_TITLE_LANGUAGE_UNCERTAIN\"]'::jsonb AND event_id IS NOT NULL "
-            "AND NOT EXISTS (SELECT 1 FROM editorial_news.observations sibling "
-            "WHERE sibling.instance_id=o.instance_id AND sibling.event_id=o.event_id "
-            "AND sibling.observation_id<>o.observation_id) ELSE gate_accepted END "
+            "AND CASE WHEN %s THEN " + TITLE_LANGUAGE_RECHECK_CONDITION_SQL + " ELSE gate_accepted END "
+            "AND (%s::text IS NULL OR source_id=%s) "
             "AND gate_requested_use='summary' AND decision='new_event' "
             "AND NOT EXISTS (SELECT 1 FROM editorial_news.observations later "
             "WHERE later.instance_id=o.instance_id AND later.event_id=o.event_id "
@@ -43,7 +41,7 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
             "AND NOT EXISTS (SELECT 1 FROM editorial_news.source_poll_events p "
             "WHERE p.instance_id=o.instance_id AND p.source_id=o.source_id AND p.created_at>=o.received_at "
             "AND p.error_code IN ('SOURCE_LICENSE_TERMS_CHANGED','SOURCE_LICENSE_URL_CHANGED'))",
-            (instance, observation_id, recheck_title),
+            (instance, observation_id, recheck_title, expected_source_id, expected_source_id),
         )
         row = cursor.fetchone()
         if not row:
@@ -127,7 +125,8 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
             raise NewsStoreError("NEWS_RU_NO_TRANSLATION_PROFILE_REQUIRED")
         # A pinned language-only refusal still requires a confirmed Russian
         # body and both model language checks before the runner can ingest it.
-        language_gate = validate_russian_material(title, body, language, allow_uncertain_title=recheck_title)
+        language_gate = validate_russian_material(title, body, language, allow_uncertain_title=recheck_title,
+                                                  strict_uncertain_title=auto_title_recheck)
         if not language_gate["accepted"]:
             raise NewsStoreError(str(language_gate["reason_code"]))
         language = "ru"
@@ -143,7 +142,8 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
                     body_sha256=sha256(body.encode()).hexdigest(), title_sha256=sha256(title.encode()).hexdigest(),
                     license_terms_sha256=rights.get("license_terms_sha256"), requested_use="summary")
     if recheck_title:
-        evidence["recheck"] = "news-ru-title-uncertain-v1"
+        evidence["recheck"] = ("news-ru-title-uncertain-auto-v1" if auto_title_recheck
+                               else "news-ru-title-uncertain-v1")
     if terms_format is not None:
         evidence.update(license_terms_format=terms_format, license_terms_raw_sha256=terms_raw_sha256)
     fingerprint = sha256(json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()).hexdigest()

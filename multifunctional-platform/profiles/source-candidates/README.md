@@ -46,3 +46,20 @@ python multifunctional-platform/profiles/source-candidates/catalog_import.py
 
 The generator only reads the bundled JSON and writes deterministic JSON files;
 it has no network client. Source admission remains a separate reviewed process.
+
+## Technical RSS screening
+
+The read-only screen verifies the pinned disabled catalog and reports exact
+HTTPS endpoint availability, RSS/Atom parsing, dated items, and unique same-origin
+links published in the previous two hours. It rejects redirects and never
+activates a source. The report stores body hashes without retaining feed text.
+
+```powershell
+python multifunctional-platform/profiles/source-candidates/catalog_probe.py --catalog multifunctional-platform/profiles/source-candidates/565_candidates.disabled.json --output data/news-rss-screen.json
+```
+
+Pass `--id <catalog_id>` more than once to limit a run. Keep the report in local
+ignored storage. Before admission, prove access from the deployed collector and
+review exact source rights, article scope, and region. Telegram, MAX, and VK
+references require their own authorized source connectors. The RSS check does
+not call those APIs or establish those permissions.

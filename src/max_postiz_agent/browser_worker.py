@@ -18,6 +18,7 @@ from .article_attribution import illustrated_presentation
 from .browser_runtime import COMPOSER, BrowserChannelError, ensure_channel, matching_posts, session
 from .config import AgentError, Settings, fingerprint, inside, parse_json
 
+MAX_BROWSER_TEXT_MAX_CHARS = 4000
 ILLUSTRATED_CONTRACT = "article-illustrated-v1"
 _PRESENTATION_FIELDS = ("presentation_contract", "illustration_proof_hash", "illustration_dimensions",
                         "title_text", "title_format")
@@ -799,7 +800,7 @@ def publish(settings, payload, *, authorize_before_click=None, publisher_invocat
             and guarded_click is None):
         raise AgentError("STORAGE_ADMISSION_CONFIGURATION_REQUIRED", 429)
     # Обрабатываем ветвь при условии: not isinstance(text, str) or not text.strip() or len(text) > 4000.
-    if not isinstance(text, str) or not text.strip() or len(text) > 4000:
+    if not isinstance(text, str) or not text.strip() or len(text) > MAX_BROWSER_TEXT_MAX_CHARS:
         raise AgentError("BROWSER_TEXT_INVALID")
     marker = payload.get("presentation_contract")
     illustrated = illustrated_presentation(marker)

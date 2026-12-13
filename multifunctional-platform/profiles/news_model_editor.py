@@ -14,8 +14,8 @@ import json
 from max_postiz_agent.adapters import OpenCode, extract_object
 from max_postiz_agent.config import AgentError, fingerprint
 from max_postiz_agent.translation import MADLAD_MODEL, configured_translator, preflight_segments
-from news_ru_draft import (NEWS_RU_CONTRACT_MARKER, RAW_CONTRACT_VERSION, RAW_CONTRACT_VERSION_V5,
-                           RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256,
+from news_ru_draft import (NEWS_RU_CONTRACT_MARKER, RAW_CONTRACT_VERSION, VERSION_BOUND_CONTRACTS,
+                           RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6,
                            news_ru_draft_model_context, project_versioned_news_ru_draft)
 
 
@@ -24,8 +24,8 @@ NEWS_OPENCODE_LOOPBACK_URL = "http://127.0.0.1:4108"
 NEWS_OPENCODE_RPC_URL = "http://news-prepare-opencode:4108"
 NEWS_RU_DRAFT_V1_PROMPT = Path(__file__).with_name("prompts") / "NEWS_RU_DRAFT.md"
 NEWS_RU_DRAFT_V2_PROMPT = Path(__file__).with_name("prompts") / "NEWS_RU_DRAFT_V2.md"
-NEWS_RU_DRAFT_PROMPT = Path(__file__).with_name("prompts") / "NEWS_RU_DRAFT_V4.md"
-NEWS_RU_VERIFY_PROMPT = Path(__file__).with_name("prompts") / "NEWS_RU_VERIFY.md"
+NEWS_RU_DRAFT_PROMPT = Path(__file__).with_name("prompts") / "NEWS_RU_DRAFT_V6.md"
+NEWS_RU_VERIFY_PROMPT = Path(__file__).with_name("prompts") / "NEWS_RU_VERIFY_V6.md"
 
 
 def expected_news_opencode_url(options):
@@ -80,7 +80,7 @@ def news_ru_model_context(context, *, contract_version=None):
     except (ValueError, OverflowError, OSError):
         raise ValueError("NEWS_RU_MODEL_CONTEXT_INVALID") from None
     model_context = {**context, NEWS_RU_PUBLICATION_TIME: published.isoformat().replace("+00:00", "Z")}
-    if contract_version == RAW_CONTRACT_VERSION_V5:
+    if contract_version in VERSION_BOUND_CONTRACTS:
         model_context[NEWS_RU_CONTRACT_MARKER] = contract_version
     return model_context
 
@@ -227,7 +227,7 @@ class NewsModelEditor:
                 instruction_sha256 = sha256(instruction.encode("utf-8")).hexdigest()
                 if task_type == "draft" and instruction_sha256 != RAW_PROMPT_SHA256:
                     raise AgentError("NEWS_RU_DRAFT_PROMPT_PIN_MISMATCH")
-                if task_type == "verify" and instruction_sha256 != RAW_VERIFY_PROMPT_SHA256:
+                if task_type == "verify" and instruction_sha256 != RAW_VERIFY_PROMPT_SHA256_V6:
                     raise AgentError("NEWS_RU_VERIFY_PROMPT_PIN_MISMATCH")
                 prompt = (instruction + f"\nTask type: {task_type}\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
                           + json.dumps(model_context, ensure_ascii=False))

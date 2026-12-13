@@ -21,6 +21,7 @@ from .config import AgentError, fingerprint
 
 
 API_ORIGIN = "https://api.telegram.org"
+TELEGRAM_TEXT_MAX_UTF16_UNITS = 4096
 PHOTO_MAX_BYTES = 10 * 1024 * 1024
 _USERNAME = re.compile(r"@[A-Za-z][A-Za-z0-9_]{4,31}\Z")
 _NUMERIC_CHAT = re.compile(r"-?[1-9][0-9]{0,15}\Z")
@@ -36,7 +37,15 @@ def _unique_object(pairs):
     return result
 
 
-def _utf16_length(value):
+def telegram_message_text(title, body):
+    """Render the exact Bot API text without contacting Telegram."""
+    if (not isinstance(title, str) or not title.strip() or "\n" in title or "\r" in title
+            or not isinstance(body, str) or not body.strip() or "\x00" in title + body):
+        raise AgentError("TELEGRAM_TEXT_INVALID")
+    return body if body == title or body.startswith(title + "\n") else title + "\n\n" + body
+
+
+def telegram_utf16_length(value):
     try:
         return len(value.encode("utf-16-le")) // 2
     except UnicodeError:
@@ -158,23 +167,19 @@ class TelegramPublisher:
         if "destination" in snapshot and snapshot["destination"] != destination:
             raise AgentError("TELEGRAM_SNAPSHOT_DESTINATION_CHANGED", 409)
         title, body = snapshot.get("title"), snapshot.get("body")
-        if (not isinstance(title, str) or not title.strip() or "\n" in title or "\r" in title
-                or not isinstance(body, str) or not body.strip() or "\x00" in title + body):
-            raise AgentError("TELEGRAM_TEXT_INVALID")
-        # Уже включённый заголовок остаётся частью exact body и не дублируется.
-        text = body if body == title or body.startswith(title + "\n") else title + "\n\n" + body
-        entities = [{"type": "bold", "offset": 0, "length": _utf16_length(title)}]
+        text = telegram_message_text(title, body)
+        entities = [{"type": "bold", "offset": 0, "length": telegram_utf16_length(title)}]
         media = snapshot.get("media", [])
         if not isinstance(media, list) or len(media) > 1:
             raise AgentError("TELEGRAM_SINGLE_PHOTO_REQUIRED")
         if media and (not isinstance(media[0], dict)
                       or not {"path", "sha256", "mime"} <= media[0].keys()):
             raise AgentError("TELEGRAM_MEDIA_INVALID")
-        length = _utf16_length(text)
+        length = telegram_utf16_length(text)
         if media and length > 1024 and self._layout == "atomic":
             # Не делим на фото и текст: второй внешний эффект требует durable journal.
             raise AgentError("TELEGRAM_PHOTO_CAPTION_ATOMIC_UNSUPPORTED")
-        if length > 4096:
+        if length > TELEGRAM_TEXT_MAX_UTF16_UNITS:
             raise AgentError("TELEGRAM_TEXT_TOO_LONG")
         image = (self._image(media[0]) if read_image else dict(media[0])) if media else None
         common = {"destination": destination, "text": text, "entities": entities,

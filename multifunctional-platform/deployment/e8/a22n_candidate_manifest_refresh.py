@@ -29,6 +29,10 @@ COMPOSE_SOURCE_PATHS = (
     "deployment/e8/compose.news-ru-e3-postiz-image.yaml",
     "deployment/e8/compose.news-ru-opencode-rpc.yaml",
 )
+V6_RUNTIME_ADDITIONS = (
+    "profiles/prompts/NEWS_RU_DRAFT_V6.md",
+    "profiles/prompts/NEWS_RU_VERIFY_V6.md",
+)
 HASH_GROUPS = {
     "generator_inputs": (
         "profiles/instance_plan.py", "profiles/compose.control-plane.yaml",
@@ -58,6 +62,7 @@ HASH_GROUPS = {
         "profiles/model_gateway_service.py", "profiles/news_opencode_native.py",
         "profiles/news_opencode_native_rpc.py", "profiles/news_prepare_runner.py",
         "profiles/news_ru_draft.py", "profiles/news_review_evidence.py",
+        *V6_RUNTIME_ADDITIONS,
     ),
     "source_contract_inputs": (
         "deployment/postiz-max/editorial.controller.ts",
@@ -66,6 +71,8 @@ HASH_GROUPS = {
     "image_evidence_inputs": ("deployment/e3/README.md",),
     "environment_inputs": ("pyproject.toml", "requirements.lock", "requirements-dev.lock"),
 }
+CURRENT_RUNTIME_FILE_INPUTS = HASH_GROUPS["runtime_file_inputs"]
+HISTORICAL_RUNTIME_FILE_INPUTS = CURRENT_RUNTIME_FILE_INPUTS[:-len(V6_RUNTIME_ADDITIONS)]
 ROOT_RELATIVE_GROUPS = {"source_contract_inputs", "environment_inputs"}
 MAX_INPUT_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_BYTES = 512 * 1024 * 1024
@@ -176,14 +183,16 @@ def _verify_declared_inventory(provenance: dict, probe: dict) -> None:
         if (
             not isinstance(records, list)
             or any(not isinstance(row, dict) for row in records)
-            or [row.get("path") for row in records] != list(paths)
+            or (tuple(row.get("path") for row in records) != paths
+                and not (name == "runtime_file_inputs" and paths == CURRENT_RUNTIME_FILE_INPUTS
+                         and tuple(row.get("path") for row in records) == HISTORICAL_RUNTIME_FILE_INPUTS))
         ):
             raise RefreshError(f"INPUT_INVENTORY_MISMATCH:{name}")
     runtime = probe.get("runtime_file_inputs")
     if (
         not isinstance(runtime, list)
         or any(not isinstance(row, dict) for row in runtime)
-        or [row.get("path") for row in runtime] != list(HASH_GROUPS["runtime_file_inputs"])
+        or [row.get("path") for row in runtime] != [row["path"] for row in provenance["runtime_file_inputs"]]
     ):
         raise RefreshError("INPUT_INVENTORY_MISMATCH:offline_runtime_file_inputs")
     compose = provenance.get("compose_inputs_in_order")
@@ -284,11 +293,15 @@ def build_candidate(manifest_bytes: bytes, repository_root: Path, *, after_read=
     candidate = copy.deepcopy(manifest)
     out_probe = candidate["offline_full_merge_probe"]
     out_provenance = out_probe["provenance"]
-    for group, _group_paths in HASH_GROUPS.items():
+    for group, group_paths in HASH_GROUPS.items():
+        if group == "runtime_file_inputs":
+            out_provenance[group] = [
+                {"path": path, "sha256": _sha(captured[path])} for path in group_paths
+            ]
+            out_probe[group] = copy.deepcopy(out_provenance[group])
+            continue
         for row in out_provenance[group]:
             row["sha256"] = _sha(captured[row["path"]])
-    for row in out_probe["runtime_file_inputs"]:
-        row["sha256"] = _sha(captured[row["path"]])
     for row in out_provenance["compose_inputs_in_order"][3:]:
         row["sha256"] = _sha(captured[row["path"]])
     # All generated/render/effective hashes and the historical VM113 alternate

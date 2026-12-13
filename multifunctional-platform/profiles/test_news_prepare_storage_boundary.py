@@ -96,7 +96,7 @@ def _install_prepare_fixture(monkeypatch, *, begin_claim):
     monkeypatch.setattr(registry, "get_source_polling_activation", lambda *_: {
         "state": "polling", "profile_revision": PROFILE_REVISION, "source_ids": ["source-a"],
     })
-    monkeypatch.setattr(news_store, "read_event_digest", lambda *_: {
+    monkeypatch.setattr(news_store, "read_event_digest", lambda *_, **_kwargs: {
         "events": [{"observation_id": OBSERVATION_ID, "source_id": "source-a"}],
     })
     item = SimpleNamespace(language="ru", title="Синтетическая новость",

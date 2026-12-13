@@ -156,15 +156,41 @@ def test_candidate_refresh_rejects_extra_group_record(tmp_path, monkeypatch):
         refresh.build_candidate(json.dumps(manifest).encode(), root)
 
 
-def test_candidate_refresh_render_test_can_use_candidate_manifest(tmp_path, monkeypatch):
+@pytest.mark.parametrize("exclude_47news", [False, True])
+def test_candidate_refresh_render_test_can_use_candidate_manifest(tmp_path, monkeypatch, exclude_47news):
     import test_news_full_merge_inventory as full_merge
 
     candidate = refresh.build_candidate(MANIFEST_PATH.read_bytes(), ROOT)
     candidate_path = tmp_path / "candidate.json"
     candidate_path.write_text(json.dumps(candidate, ensure_ascii=False), encoding="utf-8")
     monkeypatch.setattr(full_merge, "_TEST_CANDIDATE_MANIFEST_PATH", candidate_path)
+    render_receipt = full_merge._reviewed_candidate_render_receipt(candidate, exclude_47news=exclude_47news)
+    monkeypatch.setattr(full_merge, "_TEST_CANDIDATE_RENDER_RECEIPT", render_receipt)
     # This is the existing full offline render assertion, exercised against the
     # candidate before changing the checked-in manifest.
     full_merge.test_synthetic_single_project_model_fixture_renders_but_is_not_production(
         tmp_path / "full-merge"
     )
+
+
+
+def test_candidate_refresh_rejects_mixed_runtime_inventories():
+    historical = json.loads(MANIFEST_PATH.read_bytes())
+    probe = historical["offline_full_merge_probe"]
+    probe["runtime_file_inputs"].append({"path": refresh.V6_RUNTIME_ADDITIONS[0], "sha256": "0" * 64})
+    with pytest.raises(refresh.RefreshError, match="INPUT_INVENTORY_MISMATCH:offline_runtime_file_inputs"):
+        refresh.build_candidate(json.dumps(historical).encode(), ROOT)
+    probe["provenance"]["runtime_file_inputs"] = probe["runtime_file_inputs"]
+    with pytest.raises(refresh.RefreshError, match="INPUT_INVENTORY_MISMATCH:runtime_file_inputs"):
+        refresh.build_candidate(json.dumps(historical).encode(), ROOT)
+
+
+
+def test_candidate_render_receipt_rejects_unreviewed_compose_bytes():
+    import test_news_full_merge_inventory as full_merge
+
+    candidate = refresh.build_candidate(MANIFEST_PATH.read_bytes(), ROOT)
+    altered = copy.deepcopy(candidate)
+    altered["offline_full_merge_probe"]["provenance"]["compose_inputs_in_order"][-1]["sha256"] = "0" * 64
+    with pytest.raises(AssertionError, match="unreviewed candidate Compose input"):
+        full_merge._reviewed_candidate_render_receipt(altered)

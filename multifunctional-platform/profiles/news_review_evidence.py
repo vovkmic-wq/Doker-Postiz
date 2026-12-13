@@ -45,8 +45,9 @@ def _replay_generation(root, usage, task, model_id):
     text = response_value.get("data", response_value)["text"]
     raw_result = extract_object(text)
     from news_ru_draft import (BUDGETED_CONTRACT_VERSIONS, NEWS_RU_CONTRACT_MARKER,
-                               RAW_CONTRACT_VERSION_V5, RAW_PROMPT_SHA256_BY_VERSION,
-                               RAW_VERIFY_PROMPT_SHA256, news_ru_draft_model_context,
+                               RAW_PROMPT_SHA256_BY_VERSION, VERSION_BOUND_CONTRACTS,
+                               RAW_CONTRACT_VERSION_V6, RAW_VERIFY_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6,
+                               news_ru_draft_model_context,
                                project_versioned_news_ru_draft)
 
     raw_contract_version = usage.get("raw_contract_version")
@@ -74,13 +75,17 @@ def _replay_generation(root, usage, task, model_id):
             usage.get("raw_contract_prompt_sha256") != expected_draft_prompt_sha
             or sha256(preface.encode("utf-8")).hexdigest() != expected_draft_prompt_sha):
         raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
+    expected_verify_prompt_sha = (
+        RAW_VERIFY_PROMPT_SHA256_V6 if verify_contract_version == RAW_CONTRACT_VERSION_V6
+        else RAW_VERIFY_PROMPT_SHA256
+    )
     if verify_contract_version is None:
         if "ru_verify_prompt_sha256" in usage:
             raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
     elif (task != "verify" or not isinstance(verify_contract_version, str)
           or verify_contract_version not in RAW_PROMPT_SHA256_BY_VERSION
-          or usage.get("ru_verify_prompt_sha256") != RAW_VERIFY_PROMPT_SHA256
-          or sha256(preface.encode("utf-8")).hexdigest() != RAW_VERIFY_PROMPT_SHA256):
+          or usage.get("ru_verify_prompt_sha256") != expected_verify_prompt_sha
+          or sha256(preface.encode("utf-8")).hexdigest() != expected_verify_prompt_sha):
         raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
     if (not sep or not preface or intent["model"] != {"providerID":"proxmox","id":model_id}
             or intent.get("contract") != "opencode-request-v1"
@@ -104,7 +109,7 @@ def _replay_generation(root, usage, task, model_id):
 
     require_budget = task == "draft" and raw_contract_version in BUDGETED_CONTRACT_VERSIONS
     context_contract_version = raw_contract_version if task == "draft" else verify_contract_version
-    require_version = context_contract_version == RAW_CONTRACT_VERSION_V5
+    require_version = context_contract_version in VERSION_BOUND_CONTRACTS
     if (require_version and context.get(NEWS_RU_CONTRACT_MARKER) != context_contract_version
             or not require_version and NEWS_RU_CONTRACT_MARKER in context):
         raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")

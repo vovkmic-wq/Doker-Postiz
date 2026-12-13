@@ -975,20 +975,52 @@ def commit_source_poll_batch(
         raise NewsStoreError("NEWS_BATCH_COMMIT_UNKNOWN") from exc
 
 
+TITLE_LANGUAGE_RECHECK_CONDITION_SQL = (
+    "NOT gate_accepted AND gate_reason_codes='[\"LANGUAGE_NOT_ALLOWED_OR_UNKNOWN\","
+    "\"NEWS_RU_TITLE_LANGUAGE_UNCERTAIN\"]'::jsonb AND event_id IS NOT NULL "
+    "AND NOT EXISTS (SELECT 1 FROM editorial_news.observations sibling "
+    "WHERE sibling.instance_id=o.instance_id AND sibling.event_id=o.event_id "
+    "AND sibling.observation_id<>o.observation_id)"
+)
+
+
 def read_event_digest(connection, profile_record: dict[str, Any], *,
-                      observation_id: str | None = None) -> dict[str, Any]:
+                      observation_id: str | None = None,
+                      excluded_source_ids: frozenset[str] = frozenset(),
+                      prepare_title_rechecks: bool = False) -> dict[str, Any]:
     """Read the recent list or replay one still-current, eligible observation."""
     config = profile_record["config"]
     if config["profile"] not in ("finance", "news"):
         raise NewsStoreError("EVENT_DIGEST_PROFILE_INVALID")
     sources = [source["source_id"] for source in config["sources"]
-               if source["rights"]["status"] == "verified"
+               if source["source_id"] not in excluded_source_ids
+               and source["rights"]["status"] == "verified"
                and "summary" in source["rights"]["allowed_uses"]]
+    projection = ""
+    gate = "gate_accepted"
+    claim_filter = ""
+    if prepare_title_rechecks:
+        if (config["profile"] != "news" or config["topics"]["languages"] != ["ru"]
+                or config["pipeline"]["translation"] != "none"):
+            raise NewsStoreError("NEWS_RU_NO_TRANSLATION_PROFILE_REQUIRED")
+        projection = ", NOT gate_accepted AS recheck_title"
+        gate = (
+            "gate_accepted OR (" + TITLE_LANGUAGE_RECHECK_CONDITION_SQL
+            + " AND decision='new_event' AND published_at BETWEEN extract(epoch FROM now()) - %s "
+            "AND extract(epoch FROM now()))"
+        )
+        claim_filter = (
+            "AND NOT EXISTS (SELECT 1 FROM editorial_news.prepare_claims claim "
+            "WHERE claim.instance_id=o.instance_id AND claim.observation_id=o.observation_id "
+            "AND claim.state IN ('completed','review_required','duplicate','blocked_unknown')) "
+        )
+    max_age = config["freshness"]["max_publish_age_seconds"]
+    recheck_params = (max_age,) if prepare_title_rechecks else ()
     with connection.transaction(), connection.cursor() as cursor:
         cursor.execute("SET TRANSACTION READ ONLY")
         cursor.execute(
-            "SELECT * FROM (SELECT DISTINCT ON (event_id) event_id, observation_id, source_id, "
-            "canonical_url, title, COALESCE(updated_at,published_at) AS event_time, decision "
+            "SELECT * FROM (SELECT DISTINCT ON (event_id) event_id, observation_id, source_id, "  # noqa: S608 - fixed SQL fragments, all values bound
+            "canonical_url, title, COALESCE(updated_at,published_at) AS event_time, decision" + projection + " "
             "FROM editorial_news.observations AS o WHERE instance_id=%s AND source_id=ANY(%s) "
             "AND NOT EXISTS (SELECT 1 FROM editorial_news.source_poll_events AS p "
             "WHERE p.instance_id=o.instance_id AND p.source_id=o.source_id "
@@ -996,14 +1028,16 @@ def read_event_digest(connection, profile_record: dict[str, Any], *,
             "AND p.error_code IN ('SOURCE_LICENSE_TERMS_CHANGED','SOURCE_LICENSE_URL_CHANGED')) "
             "AND (%s::text IS NULL OR o.event_id=(SELECT pin.event_id FROM editorial_news.observations pin "
             "WHERE pin.instance_id=o.instance_id AND pin.observation_id=%s)) "
-            "AND event_id IS NOT NULL AND gate_accepted AND gate_requested_use='summary' "
+            "AND event_id IS NOT NULL AND (" + gate + ") " + claim_filter + "AND gate_requested_use='summary' "
             "AND COALESCE(updated_at,published_at) BETWEEN extract(epoch FROM now()) - %s "
             "AND extract(epoch FROM now()) ORDER BY event_id,event_time DESC,received_at DESC,observation_id) "
             "AS recent WHERE (%s::text IS NULL OR observation_id=%s) ORDER BY event_time DESC,event_id LIMIT 20",
             (config["instance_id"], sources, observation_id, observation_id,
-             config["freshness"]["max_publish_age_seconds"], observation_id, observation_id),
+             *recheck_params, max_age, observation_id, observation_id),
         )
         fields = ("event_id", "observation_id", "source_id", "url", "title", "event_time", "decision")
+        if prepare_title_rechecks:
+            fields += ("recheck_title",)
         events = [dict(zip(fields, row, strict=True)) for row in cursor.fetchall()]
     return {"version": "event-digest-review-v1", "instance_id": config["instance_id"],
             "profile_revision": profile_record["revision"], "events": events, "publishable": False}

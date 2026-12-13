@@ -175,7 +175,7 @@ def test_postgres_commits_attempt_before_model_and_preserves_unknown_after_failu
     monkeypatch.setattr(registry, "get_source_polling_activation", lambda *_: {
         "state": "polling", "profile_revision": revision, "source_ids": ["feed-00"],
     })
-    monkeypatch.setattr(news_store, "read_event_digest", lambda *_: {"events": [candidate]})
+    monkeypatch.setattr(news_store, "read_event_digest", lambda *_, **_kwargs: {"events": [candidate]})
     monkeypatch.setattr(news_preview, "preview_news_item", lambda *_: (
         item, {"source_id": "feed-00", "evidence_sha256": "b" * 64},
     ))
@@ -547,7 +547,7 @@ def test_duplicate_ingestion_is_terminal_without_model_retry(monkeypatch):
     monkeypatch.setattr(registry, "get_source_polling_activation",
                         lambda *_: {"state": "polling", "profile_revision": 7, "source_ids": ["source-a"]})
     monkeypatch.setattr(news_store, "read_event_digest",
-                        lambda *_: {"events": [{"observation_id": "synthetic-observation",
+                        lambda *_, **_kwargs: {"events": [{"observation_id": "synthetic-observation",
                                                  "source_id": "source-a"}]})
     from types import SimpleNamespace
     item = SimpleNamespace(language="ru", title="Тестовая новость",
@@ -608,7 +608,7 @@ def test_model_language_disagreement_fences_claim_before_ingestion(monkeypatch, 
     monkeypatch.setattr(registry, "get_source_polling_activation",
                         lambda *_: {"state": "polling", "profile_revision": 7, "source_ids": ["source-a"]})
     monkeypatch.setattr(news_store, "read_event_digest",
-                        lambda *_: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
+                        lambda *_, **_kwargs: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
     item = SimpleNamespace(language="ru", title="Смешанная лента", text="Текст с mixed English content.")
     monkeypatch.setattr(news_preview, "preview_news_item", lambda *_: (item, {
         "source_id": "source-a", "evidence_sha256": "a" * 64}))
@@ -679,7 +679,7 @@ def test_russian_worker_checks_language_confidence_boundary_before_ingestion(
     monkeypatch.setattr(registry, "get_source_polling_activation",
                         lambda *_: {"state": "polling", "profile_revision": 11, "source_ids": ["source-a"]})
     monkeypatch.setattr(news_store, "read_event_digest",
-                        lambda *_: {"events": [{"observation_id": "other-observation", "source_id": "source-a"},
+                        lambda *_, **_kwargs: {"events": [{"observation_id": "other-observation", "source_id": "source-a"},
                                                {"observation_id": observation_id, "source_id": "source-a"}]})
     previewed = []
     monkeypatch.setattr(news_preview, "preview_news_item",
@@ -810,7 +810,7 @@ def test_russian_worker_model_failure_is_unknown_and_never_retried(
     monkeypatch.setattr(registry, "get_source_polling_activation",
                         lambda *_: {"state": "polling", "profile_revision": 12, "source_ids": ["source-a"]})
     monkeypatch.setattr(news_store, "read_event_digest",
-                        lambda *_: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
+                        lambda *_, **_kwargs: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
     monkeypatch.setattr(news_preview, "preview_news_item", lambda *_: (item, proof))
     monkeypatch.setattr(news_prepare_runner, "_profile_source_binding", lambda *_: {})
     monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
@@ -903,7 +903,7 @@ def test_hub_ingest_failure_keeps_both_durable_language_receipts_and_never_repla
     monkeypatch.setattr(registry, "get_source_polling_activation",
                         lambda *_: {"state": "polling", "profile_revision": 17, "source_ids": ["source-a"]})
     monkeypatch.setattr(news_store, "read_event_digest",
-                        lambda *_: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
+                        lambda *_, **_kwargs: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
     monkeypatch.setattr(news_preview, "preview_news_item",
                         lambda *_: (item, {"source_id": "source-a", "evidence_sha256": "f" * 64}))
     monkeypatch.setattr(news_prepare_runner, "_profile_source_binding", lambda *_: {})
@@ -992,7 +992,7 @@ def test_stale_digest_entry_does_not_block_preparation_queue(monkeypatch):
     monkeypatch.setattr(registry, "get_source_polling_activation", lambda *_: {
         "state": "polling", "profile_revision": 7, "source_ids": ["source-a"],
     })
-    monkeypatch.setattr(news_store, "read_event_digest", lambda *_: {"events": [
+    monkeypatch.setattr(news_store, "read_event_digest", lambda *_, **_kwargs: {"events": [
         {"observation_id": observation_id, "source_id": "source-a"}
         for observation_id in ("superseded", "next")
     ]})
@@ -1028,7 +1028,7 @@ def test_preview_language_rejection_becomes_durable_and_is_not_retried(monkeypat
     monkeypatch.setattr(registry, "get_source_polling_activation",
                         lambda *_: {"state": "polling", "profile_revision": 7, "source_ids": ["source-a"]})
     monkeypatch.setattr(news_store, "read_event_digest",
-                        lambda *_: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
+                        lambda *_, **_kwargs: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
     claims = {}
     transitions = []
 
@@ -1091,7 +1091,7 @@ def test_storage_admission_blocks_valid_new_prepare_before_claim_or_model(monkey
                         lambda *_: {"state": "polling", "profile_revision": 7,
                                     "source_ids": ["source-a"]})
     monkeypatch.setattr(news_store, "read_event_digest",
-                        lambda *_: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
+                        lambda *_, **_kwargs: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
     item = SimpleNamespace(language="ru", title="Русская новость",
                            text="Достаточно длинный синтетический текст на русском языке для проверки.")
     monkeypatch.setattr(news_preview, "preview_news_item", lambda *_: (item, {
@@ -1130,7 +1130,7 @@ def test_active_prepare_claim_reconciliation_is_not_delayed_by_storage_gate(monk
                         lambda *_: {"state": "polling", "profile_revision": 7,
                                     "source_ids": ["source-a"]})
     monkeypatch.setattr(news_store, "read_event_digest",
-                        lambda *_: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
+                        lambda *_, **_kwargs: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
     monkeypatch.setattr(news_prepare_claims, "read_claim", lambda *_a, **_k: {
         "claim_id": "claim-active", "state": "model_started"})
     recovered = []
