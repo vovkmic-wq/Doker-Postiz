@@ -14,7 +14,8 @@ import json
 from max_postiz_agent.adapters import OpenCode, extract_object
 from max_postiz_agent.config import AgentError, fingerprint
 from max_postiz_agent.translation import MADLAD_MODEL, configured_translator, preflight_segments
-from news_ru_draft import (RAW_CONTRACT_VERSION, RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256,
+from news_ru_draft import (NEWS_RU_CONTRACT_MARKER, RAW_CONTRACT_VERSION, RAW_CONTRACT_VERSION_V5,
+                           RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256,
                            news_ru_draft_model_context, project_versioned_news_ru_draft)
 
 
@@ -64,10 +65,10 @@ def _opencode_settings(settings, options):
     return SimpleNamespace(root=settings.root, app=app)
 
 
-def news_ru_model_context(context):
-    """Render the one Russian source's publication timestamp for the model."""
+def news_ru_model_context(context, *, contract_version=None):
+    """Bind one Russian source's timestamp and, from v5, the draft contract."""
     materials = context.get("materials")
-    if (NEWS_RU_PUBLICATION_TIME in context or "translation" in context
+    if (NEWS_RU_PUBLICATION_TIME in context or NEWS_RU_CONTRACT_MARKER in context or "translation" in context
             or not isinstance(materials, list) or len(materials) != 1
             or not isinstance(materials[0], dict) or materials[0].get("language") != "ru"):
         raise ValueError("NEWS_RU_MODEL_CONTEXT_INVALID")
@@ -78,7 +79,10 @@ def news_ru_model_context(context):
         published = datetime.fromtimestamp(timestamp, timezone.utc)
     except (ValueError, OverflowError, OSError):
         raise ValueError("NEWS_RU_MODEL_CONTEXT_INVALID") from None
-    return {**context, NEWS_RU_PUBLICATION_TIME: published.isoformat().replace("+00:00", "Z")}
+    model_context = {**context, NEWS_RU_PUBLICATION_TIME: published.isoformat().replace("+00:00", "Z")}
+    if contract_version == RAW_CONTRACT_VERSION_V5:
+        model_context[NEWS_RU_CONTRACT_MARKER] = contract_version
+    return model_context
 
 
 def validate_classification(result):
@@ -207,7 +211,7 @@ class NewsModelEditor:
         if self.translation_mode == "none" and task_type in {"draft", "verify"}:
             try:
                 model_context = (news_ru_draft_model_context(context, RAW_CONTRACT_VERSION) if task_type == "draft"
-                                 else news_ru_model_context(context))
+                                 else news_ru_model_context(context, contract_version=RAW_CONTRACT_VERSION))
             except ValueError as exc:
                 code = str(exc)
                 raise AgentError(code if code == "NEWS_RU_DRAFT_BUDGET_INVALID"

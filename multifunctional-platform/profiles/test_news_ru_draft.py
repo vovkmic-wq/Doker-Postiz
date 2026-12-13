@@ -5,8 +5,9 @@ from copy import deepcopy
 import pytest
 
 from news_review_evidence import reprints_news_source
-from news_ru_draft import (RAW_CONTRACT_VERSION_V4, RAW_PROMPT_SHA256_V2, RAW_PROMPT_SHA256_V3,
-                           RAW_PROMPT_SHA256_V4, news_ru_draft_budget, news_ru_draft_v3_budget,
+from news_ru_draft import (RAW_CONTRACT_VERSION_V4, RAW_CONTRACT_VERSION_V5, RAW_PROMPT_SHA256_V2,
+                           RAW_PROMPT_SHA256_V3, RAW_PROMPT_SHA256_V4, RAW_PROMPT_SHA256_V5,
+                           news_ru_draft_budget, news_ru_draft_v3_budget,
                            project_news_ru_draft, project_versioned_news_ru_draft)
 
 
@@ -178,42 +179,79 @@ def test_v3_prompt_pin_is_exact_and_mentions_trusted_body_budget():
     assert "независимую проверку" in prompt
 
 
-def test_v4_prompt_pin_and_lead_budget():
+def test_v4_instruction_remains_pinned_and_reads_the_v5_lead_budget():
     from hashlib import sha256
 
     from news_model_editor import NEWS_RU_DRAFT_PROMPT
 
     prompt = NEWS_RU_DRAFT_PROMPT.read_text(encoding="utf-8").rstrip()
-    assert sha256(prompt.encode("utf-8")).hexdigest() == RAW_PROMPT_SHA256_V4
+    assert sha256(prompt.encode("utf-8")).hexdigest() == RAW_PROMPT_SHA256_V4 == RAW_PROMPT_SHA256_V5
     assert "aim_lead_chars" in prompt and "max_lead_chars" in prompt
     assert "независимый редактор" in prompt
 
 
 @pytest.mark.parametrize("long_url", [False, True])
-def test_v4_projects_one_lead_and_checks_exact_bound(trusted_context, valid_raw, long_url):
+@pytest.mark.parametrize("version,cap", [(RAW_CONTRACT_VERSION_V4, 180), (RAW_CONTRACT_VERSION_V5, 300)])
+def test_versioned_projection_checks_one_lead_and_exact_bound(trusted_context, valid_raw, long_url, version, cap):
     context = deepcopy(trusted_context)
     context["channel"]["publication"] = {"max_chars": 360}
     material = context["materials"][0]
     if long_url:
         material["url"] += "/" + "a" * 170
-    budget = news_ru_draft_budget(context, RAW_CONTRACT_VERSION_V4)
+    budget = news_ru_draft_budget(context, version)
     footer = "Источник: " + material["url"]
-    expected_limit = min(180, 360 - len(footer) - 2)
+    expected_limit = min(cap, 360 - len(footer) - 2)
     assert budget["max_segments"] == 1
     assert budget["max_lead_chars"] == expected_limit
     assert budget["aim_lead_chars"] == min(130, expected_limit)
     with pytest.raises(ValueError, match="NEWS_RU_DRAFT_RAW_INVALID"):
-        project_versioned_news_ru_draft(valid_raw, context, RAW_CONTRACT_VERSION_V4)
+        project_versioned_news_ru_draft(valid_raw, context, version)
     valid_raw["segments"] = valid_raw["segments"][:1]
     segment = valid_raw["segments"][0]
     segment["text"] = "я" * expected_limit
-    result = project_versioned_news_ru_draft(valid_raw, context, RAW_CONTRACT_VERSION_V4)
+    result = project_versioned_news_ru_draft(valid_raw, context, version)
     assert result["body"] == segment["text"] + "\n\n" + footer
     assert len(result["body"]) <= 360
     assert result["claims"] == [{**segment, "material_id": material["id"]}]
     segment["text"] += "я"
     with pytest.raises(ValueError, match="NEWS_RU_DRAFT_BUDGET_EXCEEDED"):
-        project_versioned_news_ru_draft(valid_raw, context, RAW_CONTRACT_VERSION_V4)
+        project_versioned_news_ru_draft(valid_raw, context, version)
+
+
+def test_265_character_lead_requires_v5_and_keeps_source_fact_lineage(trusted_context, valid_raw):
+    trusted_context["channel"]["publication"] = {"max_chars": 3500}
+    material = trusted_context["materials"][0]
+    quote = ("В Петербурге на Рябовском шоссе с 15 декабря планируют ввести временное ограничение из-за ремонта; "
+             "условие — разрешение подрядчику на специальные работы; автобусы останутся на утверждённых маршрутах.")
+    material["text"] = quote + " Схему объезда на момент сообщения не публиковали."
+    lead = ("В Санкт-Петербурге с 15 декабря планируют ограничить движение на участке Рябовского шоссе "
+            "на время ремонта, если подрядчик получит разрешение на специальные работы, при этом автобусы через данный участок "
+            "продолжат ходить по своим действующим утверждённым маршрутам.")
+    assert len(lead) == 265
+    valid_raw["title"] = "На Рябовском шоссе планируют ограничить движение"
+    valid_raw["segments"] = [{"text": lead, "quote": quote}]
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_BUDGET_EXCEEDED"):
+        project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V4)
+
+    result = project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V5)
+    assert result["body"] == f"{lead}\n\nИсточник: {material['url']}"
+    assert result["claims"] == [{"text": lead, "quote": quote, "material_id": material["id"]}]
+    assert result["source_ids"] == [material["id"]]
+    assert quote not in result["body"]
+    valid_raw["segments"][0]["quote"] = quote.replace("15 декабря", "16 декабря")
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_QUOTE_INVALID"):
+        project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V5)
+
+
+def test_v5_model_version_is_bound_even_if_platform_makes_the_two_budgets_equal(trusted_context):
+    from news_ru_draft import NEWS_RU_CONTRACT_MARKER, news_ru_draft_model_context
+
+    trusted_context["channel"]["publication"] = {"max_chars": 100}
+    trusted_context["materials"][0]["published_at"] = 1796144744.0
+    v4 = news_ru_draft_model_context(trusted_context, RAW_CONTRACT_VERSION_V4)
+    v5 = news_ru_draft_model_context(trusted_context, RAW_CONTRACT_VERSION_V5)
+    assert v4["news_ru_draft_budget"] == v5["news_ru_draft_budget"]
+    assert v5 == {**v4, NEWS_RU_CONTRACT_MARKER: RAW_CONTRACT_VERSION_V5}
 
 
 def test_v4_keeps_empty_review_at_footer_only_bound(trusted_context, valid_raw):

@@ -44,7 +44,8 @@ def _replay_generation(root, usage, task, model_id):
     response_value = _session_json(raw["response.raw"])
     text = response_value.get("data", response_value)["text"]
     raw_result = extract_object(text)
-    from news_ru_draft import (BUDGETED_CONTRACT_VERSIONS, RAW_PROMPT_SHA256_BY_VERSION,
+    from news_ru_draft import (BUDGETED_CONTRACT_VERSIONS, NEWS_RU_CONTRACT_MARKER,
+                               RAW_CONTRACT_VERSION_V5, RAW_PROMPT_SHA256_BY_VERSION,
                                RAW_VERIFY_PROMPT_SHA256, news_ru_draft_model_context,
                                project_versioned_news_ru_draft)
 
@@ -102,9 +103,16 @@ def _replay_generation(root, usage, task, model_id):
     from news_model_editor import NEWS_RU_PUBLICATION_TIME, news_ru_model_context
 
     require_budget = task == "draft" and raw_contract_version in BUDGETED_CONTRACT_VERSIONS
-    if (require_budget or "model_context_sha256" in usage
+    context_contract_version = raw_contract_version if task == "draft" else verify_contract_version
+    require_version = context_contract_version == RAW_CONTRACT_VERSION_V5
+    if (require_version and context.get(NEWS_RU_CONTRACT_MARKER) != context_contract_version
+            or not require_version and NEWS_RU_CONTRACT_MARKER in context):
+        raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+    if (require_budget or require_version or "model_context_sha256" in usage
             or NEWS_RU_PUBLICATION_TIME in context):
         strip_keys = {NEWS_RU_PUBLICATION_TIME}
+        if require_version:
+            strip_keys.add(NEWS_RU_CONTRACT_MARKER)
         if require_budget:
             strip_keys.add("news_ru_draft_budget")
         original = {key: value for key, value in context.items() if key not in strip_keys}
@@ -116,7 +124,7 @@ def _replay_generation(root, usage, task, model_id):
         try:
             expected = (news_ru_draft_model_context(original, raw_contract_version)
                         if require_budget
-                        else news_ru_model_context(original))
+                        else news_ru_model_context(original, contract_version=context_contract_version))
         except ValueError:
             raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH") from None
         if context != expected:

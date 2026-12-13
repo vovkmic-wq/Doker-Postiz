@@ -22,20 +22,26 @@ RAW_CONTRACT_VERSION_V3 = "news-ru-draft-segments-v3"
 RAW_PROMPT_SHA256_V3 = "29e0548ff901f5dfded5952d0d2f9ddbd789c891ac62e8c77412bce66a306266"
 RAW_CONTRACT_VERSION_V4 = "news-ru-draft-segments-v4"
 RAW_PROMPT_SHA256_V4 = "8b7805e5bc26aaa4936519d3d7cb17d36e79a7d9598b31ed7bc87b3d3741df53"
+RAW_CONTRACT_VERSION_V5 = "news-ru-draft-segments-v5"
+# The v4 instruction already reads the trusted, versioned budget from JSON.
+RAW_PROMPT_SHA256_V5 = RAW_PROMPT_SHA256_V4
 RAW_PROMPT_SHA256_BY_VERSION = {
     RAW_CONTRACT_VERSION_V1: RAW_PROMPT_SHA256_V1,
     RAW_CONTRACT_VERSION_V2: RAW_PROMPT_SHA256_V2,
     RAW_CONTRACT_VERSION_V3: RAW_PROMPT_SHA256_V3,
     RAW_CONTRACT_VERSION_V4: RAW_PROMPT_SHA256_V4,
+    RAW_CONTRACT_VERSION_V5: RAW_PROMPT_SHA256_V5,
 }
 # Unqualified constants refer only to the active path for new generations.
-RAW_CONTRACT_VERSION = RAW_CONTRACT_VERSION_V4
-RAW_PROMPT_SHA256 = RAW_PROMPT_SHA256_V4
+RAW_CONTRACT_VERSION = RAW_CONTRACT_VERSION_V5
+RAW_PROMPT_SHA256 = RAW_PROMPT_SHA256_V5
 RAW_VERIFY_PROMPT_SHA256 = "e7fd9af3fa7a66bcf6ec370b3cee69dfebcaaa2dc90c8fe914e82bf0b3d1cb0e"
+NEWS_RU_CONTRACT_MARKER = "news_ru_draft_contract_version"
 V3_MAX_SEGMENTS = 4
 V4_MAX_LEAD_CHARS = 180
 V4_AIM_LEAD_CHARS = 130
-BUDGETED_CONTRACT_VERSIONS = (RAW_CONTRACT_VERSION_V3, RAW_CONTRACT_VERSION_V4)
+V5_MAX_LEAD_CHARS = 300
+BUDGETED_CONTRACT_VERSIONS = (RAW_CONTRACT_VERSION_V3, RAW_CONTRACT_VERSION_V4, RAW_CONTRACT_VERSION_V5)
 _CODE = re.compile(r"[A-Z][A-Z0-9_]{0,63}\Z")
 _URL = re.compile(r"(?:https?://|ftp://|www\.)", re.IGNORECASE)
 _SOURCE_LINE = re.compile(r"Источник\s*:", re.IGNORECASE)
@@ -81,9 +87,15 @@ def news_ru_draft_budget(context: Any, contract_version: str) -> dict[str, int]:
     budget = news_ru_draft_v3_budget(context)
     if contract_version == RAW_CONTRACT_VERSION_V3:
         return budget
+    lead_limit = {
+        RAW_CONTRACT_VERSION_V4: V4_MAX_LEAD_CHARS,
+        RAW_CONTRACT_VERSION_V5: V5_MAX_LEAD_CHARS,
+    }.get(contract_version)
+    if lead_limit is None:
+        raise ValueError("NEWS_RU_DRAFT_BUDGET_INVALID")
     available = budget["max_content_chars"]
     separator = budget["paragraph_separator_chars"]
-    max_lead_chars = max(0, min(V4_MAX_LEAD_CHARS, available - separator))
+    max_lead_chars = max(0, min(lead_limit, available - separator))
     return {**budget, "max_segments": 1,
             "max_content_chars": min(available, max_lead_chars + separator),
             "max_lead_chars": max_lead_chars,
@@ -95,7 +107,7 @@ def news_ru_draft_model_context(context: Any, contract_version: str) -> dict[str
 
     budget = news_ru_draft_budget(context, contract_version)
     try:
-        base = news_ru_model_context(context)
+        base = news_ru_model_context(context, contract_version=contract_version)
     except ValueError:
         raise ValueError("NEWS_RU_DRAFT_BUDGET_INVALID") from None
     return {**base, "news_ru_draft_budget": budget}

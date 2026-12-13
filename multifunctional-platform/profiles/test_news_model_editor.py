@@ -66,6 +66,9 @@ def _tamper_draft_budget_context(root, usage):
 
 
 def _rebind_generation_version(root, usage, *, task, version, prompt_prefix):
+    from news_ru_draft import (BUDGETED_CONTRACT_VERSIONS, NEWS_RU_CONTRACT_MARKER,
+                               news_ru_draft_model_context)
+
     altered_usage = deepcopy(usage)
     completion = altered_usage["native_completion"]
     directory = root / completion["directory"]
@@ -74,14 +77,13 @@ def _rebind_generation_version(root, usage, *, task, version, prompt_prefix):
     marker = f"\nTask type: {task}\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
     _preface, separator, context = intent["prompt"].partition(marker)
     assert separator
-    model_context = json.loads(context)
-    if task == "draft":
-        from news_ru_draft import RAW_CONTRACT_VERSION_V3, news_ru_draft_v3_budget
-
-        model_context.pop("news_ru_draft_budget", None)
-        if version == RAW_CONTRACT_VERSION_V3:
-            model_context["news_ru_draft_budget"] = news_ru_draft_v3_budget(model_context)
-        altered_usage["model_context_sha256"] = fingerprint(model_context)
+    trusted_context = json.loads(context)
+    for key in (module.NEWS_RU_PUBLICATION_TIME, NEWS_RU_CONTRACT_MARKER, "news_ru_draft_budget"):
+        trusted_context.pop(key, None)
+    model_context = (news_ru_draft_model_context(trusted_context, version)
+                     if task == "draft" and version in BUDGETED_CONTRACT_VERSIONS
+                     else module.news_ru_model_context(trusted_context, contract_version=version))
+    altered_usage["model_context_sha256"] = fingerprint(model_context)
     context = json.dumps(model_context, ensure_ascii=False)
     intent["prompt"] = prompt_prefix + marker + context
     prompt_hash = module.sha256(intent["prompt"].encode("utf-8")).hexdigest()
@@ -451,7 +453,7 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
         original = {"channel": channel, "materials": [material]}
         _, classify_usage = editor.run("classify", original)
         candidate, draft_usage = editor.run("draft", original)
-        assert draft_usage["raw_contract_version"] == "news-ru-draft-segments-v4"
+        assert draft_usage["raw_contract_version"] == "news-ru-draft-segments-v5"
         draft_completion = draft_usage["native_completion"]
         response_path = settings.root / draft_completion["directory"] / "response.raw"
         raw_response_text = json.loads(response_path.read_bytes())["data"]["text"]
@@ -525,6 +527,19 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
             )
         finally:
             _restore_prompt_prefix(settings.root, v3_draft_usage, v3_draft_files)
+        from news_ru_draft import RAW_CONTRACT_VERSION_V4, RAW_PROMPT_SHA256_V4
+        v4_instruction = module.NEWS_RU_DRAFT_PROMPT.read_text(encoding="utf-8").rstrip()
+        assert module.sha256(v4_instruction.encode("utf-8")).hexdigest() == RAW_PROMPT_SHA256_V4
+        v4_draft_usage, v4_draft_files = _rebind_generation_version(
+            settings.root, draft_usage, task="draft", version=RAW_CONTRACT_VERSION_V4,
+            prompt_prefix=v4_instruction,
+        )
+        try:
+            assert _replay_generation(settings.root, v4_draft_usage, "draft", "qwen35-9b") == (
+                original, candidate,
+            )
+        finally:
+            _restore_prompt_prefix(settings.root, v4_draft_usage, v4_draft_files)
         with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
             _replay_generation(
                 settings.root, {**draft_usage, "raw_result_sha256": "0" * 64},
@@ -560,12 +575,13 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
         draft_wire = json.loads(draft_intent["prompt"].split(
             "UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1
         )[1])
-        from news_ru_draft import RAW_CONTRACT_VERSION_V4, news_ru_draft_model_context
-        assert draft_wire == news_ru_draft_model_context(original, RAW_CONTRACT_VERSION_V4)
+        from news_ru_draft import NEWS_RU_CONTRACT_MARKER, RAW_CONTRACT_VERSION_V5, news_ru_draft_model_context
+        assert draft_wire == news_ru_draft_model_context(original, RAW_CONTRACT_VERSION_V5)
         assert draft_wire["news_ru_draft_budget"]["max_body_chars"] == 4000
         assert draft_wire["news_ru_draft_budget"]["max_segments"] == 1
-        assert draft_wire["news_ru_draft_budget"]["max_lead_chars"] == 180
+        assert draft_wire["news_ru_draft_budget"]["max_lead_chars"] == 300
         assert draft_wire["news_ru_draft_budget"]["aim_lead_chars"] == 130
+        assert draft_wire[NEWS_RU_CONTRACT_MARKER] == RAW_CONTRACT_VERSION_V5
         assert candidate["claims"][0]["text"] in candidate["body"]
         assert candidate["claims"][0]["quote"] in material["text"]
         assert len(candidate["claims"][0]["quote"]) < len(material["text"])
@@ -592,18 +608,27 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
             verify_instruction + "\nTask type: verify\n"
         )
         wire = json.loads(intent["prompt"].split("UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1)[1])
-        assert wire == {**review_context, "source_publication_time_utc": "2026-12-01T17:05:44Z"}
+        assert wire == {**review_context, "source_publication_time_utc": "2026-12-01T17:05:44Z",
+                        NEWS_RU_CONTRACT_MARKER: RAW_CONTRACT_VERSION_V5}
         assert review_usage["context_sha256"] == fingerprint(review_context)
         assert review_usage["model_context_sha256"] == fingerprint(wire)
         assert "translation" not in replay_review(editor.reviewer.root, review_usage,
                                                    candidate, material, channel,
                                                    require_verified=not declined)
-        from news_ru_draft import RAW_CONTRACT_VERSION_V1
-        v1_review_usage = {**review_usage, "ru_draft_contract_version": RAW_CONTRACT_VERSION_V1}
-        assert "translation" not in replay_review(
-            editor.reviewer.root, v1_review_usage, candidate, material, channel,
-            require_verified=not declined,
-        )
+        for historical_version in (RAW_CONTRACT_VERSION_V1, RAW_CONTRACT_VERSION_V2,
+                                   RAW_CONTRACT_VERSION_V3, RAW_CONTRACT_VERSION_V4):
+            with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
+                replay_review(editor.reviewer.root, {**review_usage, "ru_draft_contract_version": historical_version},
+                              candidate, material, channel, require_verified=not declined)
+            historical_review, historical_files = _rebind_generation_version(
+                editor.reviewer.root, review_usage, task="verify", version=historical_version,
+                prompt_prefix=verify_instruction,
+            )
+            try:
+                assert replay_review(editor.reviewer.root, historical_review, candidate, material, channel,
+                                     require_verified=not declined) == review_context
+            finally:
+                _restore_prompt_prefix(editor.reviewer.root, historical_review, historical_files)
         with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
             replay_review(
                 editor.reviewer.root,
@@ -649,7 +674,7 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
                         "ru_draft_contract_version": RAW_CONTRACT_VERSION_V1,
                     }
                     session.flush()
-                    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
+                    with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
                         check_generation_rows(session, settings, candidate, material, channel)
                     review_row.usage = original_review_usage
                     session.flush()
