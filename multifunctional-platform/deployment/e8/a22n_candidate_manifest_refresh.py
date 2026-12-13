@@ -63,6 +63,7 @@ HASH_GROUPS = {
         "profiles/news_opencode_native_rpc.py", "profiles/news_prepare_runner.py",
         "profiles/news_ru_draft.py", "profiles/news_review_evidence.py",
         *V6_RUNTIME_ADDITIONS,
+        "profiles/prompts/NEWS_RU_DRAFT_V7.md",
     ),
     "source_contract_inputs": (
         "deployment/postiz-max/editorial.controller.ts",
@@ -72,7 +73,8 @@ HASH_GROUPS = {
     "environment_inputs": ("pyproject.toml", "requirements.lock", "requirements-dev.lock"),
 }
 CURRENT_RUNTIME_FILE_INPUTS = HASH_GROUPS["runtime_file_inputs"]
-HISTORICAL_RUNTIME_FILE_INPUTS = CURRENT_RUNTIME_FILE_INPUTS[:-len(V6_RUNTIME_ADDITIONS)]
+V6_RUNTIME_FILE_INPUTS = CURRENT_RUNTIME_FILE_INPUTS[:-1]
+HISTORICAL_RUNTIME_FILE_INPUTS = V6_RUNTIME_FILE_INPUTS[:-len(V6_RUNTIME_ADDITIONS)]
 ROOT_RELATIVE_GROUPS = {"source_contract_inputs", "environment_inputs"}
 MAX_INPUT_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_BYTES = 512 * 1024 * 1024
@@ -185,7 +187,7 @@ def _verify_declared_inventory(provenance: dict, probe: dict) -> None:
             or any(not isinstance(row, dict) for row in records)
             or (tuple(row.get("path") for row in records) != paths
                 and not (name == "runtime_file_inputs" and paths == CURRENT_RUNTIME_FILE_INPUTS
-                         and tuple(row.get("path") for row in records) == HISTORICAL_RUNTIME_FILE_INPUTS))
+                         and tuple(row.get("path") for row in records) in (HISTORICAL_RUNTIME_FILE_INPUTS, V6_RUNTIME_FILE_INPUTS)))
         ):
             raise RefreshError(f"INPUT_INVENTORY_MISMATCH:{name}")
     runtime = probe.get("runtime_file_inputs")

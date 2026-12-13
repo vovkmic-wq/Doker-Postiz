@@ -14,6 +14,7 @@ COPY multifunctional-platform/profiles/prompts/NEWS_RU_DRAFT_V2.md ./prompts/
 COPY multifunctional-platform/profiles/prompts/NEWS_RU_DRAFT_V3.md ./prompts/
 COPY multifunctional-platform/profiles/prompts/NEWS_RU_DRAFT_V4.md ./prompts/
 COPY multifunctional-platform/profiles/prompts/NEWS_RU_DRAFT_V6.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_DRAFT_V7.md ./prompts/
 COPY multifunctional-platform/profiles/prompts/NEWS_RU_VERIFY.md ./prompts/
 COPY multifunctional-platform/profiles/prompts/NEWS_RU_VERIFY_V6.md ./prompts/
 COPY multifunctional-platform/profiles/news_opencode_native.py ./
@@ -48,6 +49,7 @@ RUN chmod 0444 /opt/news-prepare/*.py /opt/news-prepare/*.json \
     /opt/news-prepare/prompts/NEWS_RU_DRAFT_V2.md \
     /opt/news-prepare/prompts/NEWS_RU_DRAFT_V3.md \
     /opt/news-prepare/prompts/NEWS_RU_DRAFT_V6.md \
+    /opt/news-prepare/prompts/NEWS_RU_DRAFT_V7.md \
     /opt/news-prepare/prompts/NEWS_RU_DRAFT_V4.md \
     /opt/news-prepare/prompts/NEWS_RU_VERIFY_V6.md \
     /opt/news-prepare/prompts/NEWS_RU_VERIFY.md \

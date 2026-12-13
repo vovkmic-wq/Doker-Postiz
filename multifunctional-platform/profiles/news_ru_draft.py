@@ -33,7 +33,10 @@ RAW_CONTRACT_VERSION_V5 = "news-ru-draft-segments-v5"
 RAW_PROMPT_SHA256_V5 = RAW_PROMPT_SHA256_V4
 RAW_CONTRACT_VERSION_V6 = "news-ru-draft-segments-v6"
 RAW_PROMPT_SHA256_V6 = "f1f93065de0a87cea6dc05ecd6509827c65fb2cfbf808dacec4b676adb64b558"
-VERSION_BOUND_CONTRACTS = (RAW_CONTRACT_VERSION_V5, RAW_CONTRACT_VERSION_V6)
+RAW_CONTRACT_VERSION_V7 = "news-ru-draft-segments-v7"
+RAW_PROMPT_SHA256_V7 = "61103b07e23acb802e6452453b0c450b6b72890e2d968409883a4354493bd29c"
+FULL_DRAFT_CONTRACTS = (RAW_CONTRACT_VERSION_V6, RAW_CONTRACT_VERSION_V7)
+VERSION_BOUND_CONTRACTS = (RAW_CONTRACT_VERSION_V5, *FULL_DRAFT_CONTRACTS)
 RAW_PROMPT_SHA256_BY_VERSION = {
     RAW_CONTRACT_VERSION_V1: RAW_PROMPT_SHA256_V1,
     RAW_CONTRACT_VERSION_V2: RAW_PROMPT_SHA256_V2,
@@ -41,10 +44,11 @@ RAW_PROMPT_SHA256_BY_VERSION = {
     RAW_CONTRACT_VERSION_V4: RAW_PROMPT_SHA256_V4,
     RAW_CONTRACT_VERSION_V5: RAW_PROMPT_SHA256_V5,
     RAW_CONTRACT_VERSION_V6: RAW_PROMPT_SHA256_V6,
+    RAW_CONTRACT_VERSION_V7: RAW_PROMPT_SHA256_V7,
 }
 # Unqualified constants refer only to the active path for new generations.
-RAW_CONTRACT_VERSION = RAW_CONTRACT_VERSION_V6
-RAW_PROMPT_SHA256 = RAW_PROMPT_SHA256_V6
+RAW_CONTRACT_VERSION = RAW_CONTRACT_VERSION_V7
+RAW_PROMPT_SHA256 = RAW_PROMPT_SHA256_V7
 RAW_VERIFY_PROMPT_SHA256 = "e7fd9af3fa7a66bcf6ec370b3cee69dfebcaaa2dc90c8fe914e82bf0b3d1cb0e"
 RAW_VERIFY_PROMPT_SHA256_V6 = "9e17cc542a5880e70b5e1f0c051194ff90dc5d93f620c0ffa28afea924cb1a56"
 NEWS_RU_CONTRACT_MARKER = "news_ru_draft_contract_version"
@@ -53,7 +57,7 @@ V4_MAX_LEAD_CHARS = 180
 V4_AIM_LEAD_CHARS = 130
 V5_MAX_LEAD_CHARS = 300
 BUDGETED_CONTRACT_VERSIONS = (
-    RAW_CONTRACT_VERSION_V3, RAW_CONTRACT_VERSION_V4, RAW_CONTRACT_VERSION_V5, RAW_CONTRACT_VERSION_V6,
+    RAW_CONTRACT_VERSION_V3, RAW_CONTRACT_VERSION_V4, RAW_CONTRACT_VERSION_V5, *FULL_DRAFT_CONTRACTS,
 )
 V6_MAX_SEGMENTS = 16
 V6_MAX_SEGMENT_CHARS = 40000
@@ -102,10 +106,10 @@ def news_ru_draft_v3_budget(trusted_context: Any, *, allow_footer_overflow: bool
 
 
 def news_ru_draft_budget(context: Any, contract_version: str) -> dict[str, int]:
-    budget = news_ru_draft_v3_budget(context, allow_footer_overflow=contract_version == RAW_CONTRACT_VERSION_V6)
+    budget = news_ru_draft_v3_budget(context, allow_footer_overflow=contract_version in FULL_DRAFT_CONTRACTS)
     if contract_version == RAW_CONTRACT_VERSION_V3:
         return budget
-    if contract_version == RAW_CONTRACT_VERSION_V6:
+    if contract_version in FULL_DRAFT_CONTRACTS:
         return {**budget, "max_segments": V6_MAX_SEGMENTS, "aim_lead_chars": V4_AIM_LEAD_CHARS,
                 "max_max_body_chars": MAX_BROWSER_TEXT_MAX_CHARS,
                 "max_telegram_utf16_units": TELEGRAM_TEXT_MAX_UTF16_UNITS}
@@ -132,11 +136,17 @@ def news_ru_draft_model_context(context: Any, contract_version: str) -> dict[str
         base = news_ru_model_context(context, contract_version=contract_version)
     except ValueError:
         raise ValueError("NEWS_RU_DRAFT_BUDGET_INVALID") from None
+    if contract_version == RAW_CONTRACT_VERSION_V7:
+        # Keep the original channel in classification and review evidence.
+        channel = {k: v for k, v in base["channel"].items() if k not in {"growth", "budget", "monetization"}}
+        if isinstance(channel.get("include_topics"), list) and channel["include_topics"] == channel.get("geography"):
+            channel.pop("include_topics")
+        base["channel"] = channel
     return {**base, "news_ru_draft_budget": budget}
 
 
 def project_versioned_news_ru_draft(raw: Any, context: Any, contract_version: str) -> dict[str, Any]:
-    if contract_version == RAW_CONTRACT_VERSION_V6:
+    if contract_version in FULL_DRAFT_CONTRACTS:
         return _project_news_ru_v6(raw, context)
     if contract_version not in BUDGETED_CONTRACT_VERSIONS:
         return project_news_ru_draft(raw, context)

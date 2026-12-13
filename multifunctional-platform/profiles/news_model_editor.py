@@ -24,7 +24,7 @@ NEWS_OPENCODE_LOOPBACK_URL = "http://127.0.0.1:4108"
 NEWS_OPENCODE_RPC_URL = "http://news-prepare-opencode:4108"
 NEWS_RU_DRAFT_V1_PROMPT = Path(__file__).with_name("prompts") / "NEWS_RU_DRAFT.md"
 NEWS_RU_DRAFT_V2_PROMPT = Path(__file__).with_name("prompts") / "NEWS_RU_DRAFT_V2.md"
-NEWS_RU_DRAFT_PROMPT = Path(__file__).with_name("prompts") / "NEWS_RU_DRAFT_V6.md"
+NEWS_RU_DRAFT_PROMPT = Path(__file__).with_name("prompts") / "NEWS_RU_DRAFT_V7.md"
 NEWS_RU_VERIFY_PROMPT = Path(__file__).with_name("prompts") / "NEWS_RU_VERIFY_V6.md"
 
 
@@ -230,7 +230,8 @@ class NewsModelEditor:
                 if task_type == "verify" and instruction_sha256 != RAW_VERIFY_PROMPT_SHA256_V6:
                     raise AgentError("NEWS_RU_VERIFY_PROMPT_PIN_MISMATCH")
                 prompt = (instruction + f"\nTask type: {task_type}\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
-                          + json.dumps(model_context, ensure_ascii=False))
+                          + json.dumps(model_context, ensure_ascii=False,
+                                       separators=(",", ":") if task_type == "draft" else None))
                 raw_text, usage = backend.generate_text(prompt)
                 raw_result = extract_object(raw_text)
                 if task_type == "draft":

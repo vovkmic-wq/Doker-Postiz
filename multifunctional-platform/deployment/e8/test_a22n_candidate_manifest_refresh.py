@@ -174,6 +174,17 @@ def test_candidate_refresh_render_test_can_use_candidate_manifest(tmp_path, monk
 
 
 
+def test_refresh_v6_inventory_pins_the_v7_prompt():
+    candidate = refresh.build_candidate(MANIFEST_PATH.read_bytes(), ROOT)
+    probe = candidate["offline_full_merge_probe"]
+    current = probe["runtime_file_inputs"]
+    assert current[-1]["path"] == "profiles/prompts/NEWS_RU_DRAFT_V7.md"
+    assert current[-1]["sha256"] == _sha((PLATFORM / current[-1]["path"]).read_bytes())
+    probe["runtime_file_inputs"] = probe["provenance"]["runtime_file_inputs"] = current[:-1]
+    restored = refresh.build_candidate(json.dumps(candidate).encode(), ROOT)
+    assert restored["offline_full_merge_probe"]["runtime_file_inputs"] == current
+
+
 def test_candidate_refresh_rejects_mixed_runtime_inventories():
     historical = json.loads(MANIFEST_PATH.read_bytes())
     probe = historical["offline_full_merge_probe"]

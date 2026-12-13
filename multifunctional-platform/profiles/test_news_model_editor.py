@@ -435,8 +435,14 @@ def test_ru_draft_prompt_missing_fails_closed_before_generation(model_clients, m
 
 
 @pytest.mark.parametrize("declined", [False, True])
+@pytest.mark.parametrize("version", ["news-ru-draft-segments-v6", "news-ru-draft-segments-v7"])
 def test_ru_classify_draft_and_independent_review_have_no_translation_generation(
-        model_clients, monkeypatch, declined):
+        model_clients, monkeypatch, declined, version):
+    from news_ru_draft import RAW_PROMPT_SHA256_BY_VERSION
+    if version == "news-ru-draft-segments-v6":
+        monkeypatch.setattr(module, "RAW_CONTRACT_VERSION", version)
+        monkeypatch.setattr(module, "RAW_PROMPT_SHA256", RAW_PROMPT_SHA256_BY_VERSION[version])
+        module.NEWS_RU_DRAFT_PROMPT.write_bytes(module.NEWS_RU_DRAFT_V2_PROMPT.with_name("NEWS_RU_DRAFT_V6.md").read_bytes())
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Session
     from max_postiz_agent.db import Generation
@@ -464,7 +470,7 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
         original = {"channel": channel, "materials": [material]}
         _, classify_usage = editor.run("classify", original)
         candidate, draft_usage = editor.run("draft", original)
-        assert draft_usage["raw_contract_version"] == "news-ru-draft-segments-v6"
+        assert draft_usage["raw_contract_version"] == version
         draft_completion = draft_usage["native_completion"]
         response_path = settings.root / draft_completion["directory"] / "response.raw"
         raw_response_text = json.loads(response_path.read_bytes())["data"]["text"]
@@ -598,13 +604,13 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
         draft_wire = json.loads(draft_intent["prompt"].split(
             "UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1
         )[1])
-        from news_ru_draft import NEWS_RU_CONTRACT_MARKER, RAW_CONTRACT_VERSION_V6, news_ru_draft_model_context
-        assert draft_wire == news_ru_draft_model_context(original, RAW_CONTRACT_VERSION_V6)
+        from news_ru_draft import NEWS_RU_CONTRACT_MARKER, news_ru_draft_model_context
+        assert draft_wire == news_ru_draft_model_context(original, version)
         assert draft_wire["news_ru_draft_budget"]["max_body_chars"] == 4000
         assert draft_wire["news_ru_draft_budget"]["max_segments"] == 16
         assert "max_lead_chars" not in draft_wire["news_ru_draft_budget"]
         assert draft_wire["news_ru_draft_budget"]["aim_lead_chars"] == 130
-        assert draft_wire[NEWS_RU_CONTRACT_MARKER] == RAW_CONTRACT_VERSION_V6
+        assert draft_wire[NEWS_RU_CONTRACT_MARKER] == version
         assert candidate["claims"][0]["text"] in candidate["body"]
         assert candidate["claims"][0]["quote"] in material["text"]
         assert len(candidate["claims"][0]["quote"]) < len(material["text"])
@@ -620,11 +626,11 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
         review_context = {**original, "draft": candidate}
         _, review_usage = editor.run("verify", review_context)
         from news_review_evidence import replay_review
-        from news_ru_draft import RAW_CONTRACT_VERSION, RAW_VERIFY_PROMPT_SHA256_V6
+        from news_ru_draft import RAW_VERIFY_PROMPT_SHA256_V6
         completion = review_usage["native_completion"]
         intent = json.loads((settings.root / completion["directory"] / "intent.json").read_bytes())
         verify_instruction = module.NEWS_RU_VERIFY_PROMPT.read_text(encoding="utf-8").rstrip()
-        assert review_usage["ru_draft_contract_version"] == RAW_CONTRACT_VERSION
+        assert review_usage["ru_draft_contract_version"] == version
         assert review_usage["ru_verify_prompt_sha256"] == RAW_VERIFY_PROMPT_SHA256_V6
         assert module.sha256(verify_instruction.encode("utf-8")).hexdigest() == RAW_VERIFY_PROMPT_SHA256_V6
         assert intent["prompt"].startswith(
@@ -632,7 +638,7 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
         )
         wire = json.loads(intent["prompt"].split("UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1)[1])
         assert wire == {**review_context, "source_publication_time_utc": "2026-12-01T17:05:44Z",
-                        NEWS_RU_CONTRACT_MARKER: RAW_CONTRACT_VERSION_V6}
+                        NEWS_RU_CONTRACT_MARKER: version}
         assert review_usage["context_sha256"] == fingerprint(review_context)
         assert review_usage["model_context_sha256"] == fingerprint(wire)
         assert "translation" not in replay_review(editor.reviewer.root, review_usage,
@@ -831,5 +837,43 @@ def test_v6_shortened_candidate_and_full_original_are_bound_in_review(model_clie
         assert replay_review(settings.root, review_usage, candidate, material, channel) == review_input
         with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
             replay_review(settings.root, review_usage, full, material, channel)
+    finally:
+        editor.client.close()
+
+def test_compact_draft_replay_requires_original_channel(model_clients):
+    from news_review_evidence import _replay_generation
+    from news_ru_draft import RAW_CONTRACT_VERSION_V7
+
+    base, _ = model_clients
+    base.client.close()
+    settings = SimpleNamespace(root=base.writer.root, app={"opencode": base.writer.options}, hash="a" * 64)
+    editor = module.NewsModelEditor(settings, translation_mode="none")
+    channel = {"id": "main", "publication": {"max_chars": 4000}, "quality": {"min_relevance": 0.65},
+               "geography": ["Петербург"], "include_topics": ["Петербург"], "exclude_topics": ["спорт"],
+               "growth": {"test": 1}, "budget": {}, "monetization": {}}
+    material = {"language": "ru", "published_at": 1796144744.0, "id": "fixture-news-ru",
+                "url": "https://example.invalid/news/1", "title": "Российская команда изучила атмосферу далёкой планеты",
+                "text": ("Российская команда обсерватории несколько месяцев изучала атмосферу далёкой планеты. "
+                         "По итогам наблюдений спектр планеты показывает признаки водяного пара. "
+                         "Учёные подчеркнули, что результаты пока не подтверждают наличие жизни "
+                         "и требуют дальнейших наблюдений.")}
+    original = {"channel": channel, "materials": [material]}
+    saved = deepcopy(original)
+    try:
+        candidate, usage = editor.run("draft", original)
+        assert usage["raw_contract_version"] == RAW_CONTRACT_VERSION_V7
+        intent = json.loads((settings.root / usage["native_completion"]["directory"] / "intent.json").read_bytes())
+        payload = intent["prompt"].split("UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1)[1]
+        wire = json.loads(payload)
+        assert payload == json.dumps(wire, ensure_ascii=False, separators=(",", ":"))
+        assert original == saved and wire["materials"] == saved["materials"]
+        assert wire["channel"] == {k: v for k, v in channel.items()
+                                   if k not in {"growth", "budget", "monetization", "include_topics"}}
+        args = (settings.root, usage, "draft", "qwen35-9b")
+        assert _replay_generation(*args, trusted_channel=channel) == (saved, candidate)
+        with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
+            _replay_generation(*args, trusted_channel={**channel, "growth": {"test": 2}})
+        different = {**original, "channel": {**channel, "include_topics": ["транспорт"]}}
+        assert module.news_ru_draft_model_context(different, RAW_CONTRACT_VERSION_V7)["channel"]["include_topics"] == ["транспорт"]
     finally:
         editor.client.close()
