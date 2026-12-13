@@ -17,6 +17,6 @@ COPY multifunctional-platform/profiles/profile.schema.json ./
 
 ENV PYTHONPATH=/opt/news-poll-admission-issuer PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
 USER 10001:10001
-RUN /opt/venv/bin/python -B -c "from registry import SCHEMA_VERSION; assert SCHEMA_VERSION == 8"
+RUN /opt/venv/bin/python -B -c "from registry import SCHEMA_VERSION; assert SCHEMA_VERSION == 9"
 EXPOSE 8091
 ENTRYPOINT ["/opt/venv/bin/python", "-m", "platform_entry", "news-poll-admission-issuer"]

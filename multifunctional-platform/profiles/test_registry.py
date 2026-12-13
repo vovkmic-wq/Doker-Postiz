@@ -22,7 +22,7 @@ from registry import (DDL, SCHEMA_META_DDL, SCHEMA_VERSION, RegistryError, apply
                       poll_admission_issuer_role_name,
                       INSTANCE_RLS_DDL, POLL_LEASE_DDL, POLL_LEASE_RLS_DDL,
                       POLL_METRICS_ROLE_DDL, POLL_ADMISSION_RECEIPT_DDL,
-                      POLL_ADMISSION_ASSERTION_DDL, POLL_ADMISSION_RECEIPT_DDL_V8,
+                      POLL_ADMISSION_ASSERTION_DDL, POLL_ADMISSION_ASSERTION_DDL_V9, POLL_ADMISSION_RECEIPT_DDL_V8,
                       POLL_ADMISSION_ASSERTION_DDL_V8,
                       _schema_v8_digest,
                       SCHEMA_V7_DDL_SHA256,
@@ -166,7 +166,7 @@ def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
         (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
          + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
          + POLL_METRICS_ROLE_DDL + "\n" + POLL_ADMISSION_RECEIPT_DDL_V8 + "\n"
-         + POLL_ADMISSION_ASSERTION_DDL_V8).encode("utf-8")
+         + POLL_ADMISSION_ASSERTION_DDL_V9).encode("utf-8")
     ).hexdigest()
     assert connection.meta == (SCHEMA_VERSION, expected_digest)
     inserts = sum(statement.startswith("INSERT INTO editorial_control.schema_meta")
@@ -178,7 +178,7 @@ def test_schema_initializer_is_idempotent_and_refuses_implicit_upgrade():
     assert sum(statement == INSTANCE_RLS_DDL for statement in connection.statements) == 2
     assert sum(statement == POLL_METRICS_ROLE_DDL for statement in connection.statements) == 2
     assert sum(statement == POLL_ADMISSION_RECEIPT_DDL_V8 for statement in connection.statements) == 2
-    assert sum(statement == POLL_ADMISSION_ASSERTION_DDL_V8 for statement in connection.statements) == 2
+    assert sum(statement == POLL_ADMISSION_ASSERTION_DDL_V9 for statement in connection.statements) == 2
 
     incompatible = SchemaMetaConnection((SCHEMA_VERSION, "old-digest"))
     with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_REQUIRED"):
@@ -1042,6 +1042,7 @@ def test_pg_poll_activation_is_revision_bound_idempotent_and_append_only(pg_conn
     config["sources"] = [{
         "source_id": "source-one", "kind": "rss", "url": "https://example.org/feed.xml",
         "enabled": False,
+        "article_url_policy": {"origin": "https://example.org", "path_prefixes": ["/news"]},
         "collector": {"max_items_per_run": 20, "language_hint": "auto", "full_text": True},
         "rights": {"status": "verified", "basis": "synthetic test rights",
                    "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},
@@ -1105,6 +1106,7 @@ def test_pg_pause_waits_for_short_news_commit_fence(pg_connection, scoped_login)
     config["sources"] = [{
         "source_id": "source-one", "kind": "rss", "url": "https://example.org/feed.xml",
         "enabled": False,
+        "article_url_policy": {"origin": "https://example.org", "path_prefixes": ["/news"]},
         "collector": {"max_items_per_run": 20, "language_hint": "auto", "full_text": True},
         "rights": {"status": "verified", "basis": "synthetic test rights",
                    "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},
@@ -1193,6 +1195,7 @@ def test_pg_pause_pending_blocks_new_leases_until_confirmed_poll_commit(pg_conne
     config["sources"] = [{
         "source_id": "source-one", "kind": "rss", "url": "https://example.org/feed.xml",
         "enabled": False,
+        "article_url_policy": {"origin": "https://example.org", "path_prefixes": ["/news"]},
         "collector": {"max_items_per_run": 20, "language_hint": "auto", "full_text": True},
         "rights": {"status": "verified", "basis": "synthetic test rights",
                    "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},

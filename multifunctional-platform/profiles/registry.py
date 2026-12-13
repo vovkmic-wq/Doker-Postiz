@@ -327,7 +327,7 @@ REVOKE ALL ON FUNCTION editorial_control.finish_source_poll_lease(uuid,text,uuid
 REVOKE ALL ON FUNCTION editorial_control.request_source_poll_pause(uuid,uuid,text,text,bigint,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION editorial_control.complete_source_poll_pause(uuid,uuid,text,bigint) FROM PUBLIC;
 """
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 SCHEMA_V1_DDL_SHA256 = "aab68fee9018c137d77ca1c7eaf6bd32938673308d420074b1a78ae86d637fd2"
 SCHEMA_V2_DDL_SHA256 = "fa9514cec9c0f97d1282516c3cda803b503193ac97240c0bd5cebc1a8d583d8b"
 SCHEMA_V3_DDL_SHA256 = "8413962609051ba9344e3d57f0b99a4cc19e8c8726c75b61777dca608486779f"
@@ -940,6 +940,50 @@ POLL_ADMISSION_ASSERTION_DDL_V8 = _replace_contract_fragments(
     ),
 )
 
+_ISSUE_ASSERTION_SIGNATURE = (
+    "editorial_control.issue_source_poll_admission_assertion(uuid,uuid,text,bigint,text,jsonb,uuid)"
+)
+_ISSUE_ASSERTION_HEADER = (
+    "CREATE OR REPLACE FUNCTION editorial_control.issue_source_poll_admission_assertion("
+)
+_ISSUE_ASSERTION_SQL_V8 = (
+    _ISSUE_ASSERTION_HEADER
+    + POLL_ADMISSION_ASSERTION_DDL_V8.split(_ISSUE_ASSERTION_HEADER, 1)[1].split("\n$$;", 1)[0]
+    + "\n$$;"
+)
+_ISSUE_ASSERTION_SQL_V9 = _replace_contract_fragments(
+    _ISSUE_ASSERTION_SQL_V8,
+    (
+        ("    new_id uuid;\n", "    new_id uuid;\n    orphan_cutoff timestamptz;\n"),
+        (
+            "    IF EXISTS (SELECT 1 FROM editorial_control.source_poll_leases l\n"
+            "               WHERE l.instance_id=scoped_instance AND l.source_id=p_source_id AND l.state='active')\n",
+            """    orphan_cutoff := clock_timestamp();
+    -- A previous activation can no longer consume its expired assertion.
+    -- Preserve every assertion for audit and preserve any exact lease state.
+    UPDATE editorial_control.poll_admission_assertions AS assertion
+       SET expired_at=orphan_cutoff
+     WHERE assertion.instance_id=scoped_instance AND assertion.source_id=p_source_id
+       AND assertion.activation_revision<p_activation_revision
+       AND assertion.consumed_at IS NULL AND assertion.expired_at IS NULL
+       AND assertion.expires_at<=orphan_cutoff
+       AND NOT EXISTS (SELECT 1 FROM editorial_control.source_poll_leases AS lease
+                       WHERE lease.instance_id=assertion.instance_id AND lease.poll_id=assertion.poll_id)
+       AND EXISTS (SELECT 1 FROM editorial_control.profile_activation_state AS activation
+                   WHERE activation.instance_id=scoped_instance AND activation.state='polling'
+                     AND activation.activation_revision=p_activation_revision
+                     AND activation.profile_revision=p_profile_revision
+                     AND activation.source_ids @> jsonb_build_array(p_source_id));
+    IF EXISTS (SELECT 1 FROM editorial_control.source_poll_leases l
+               WHERE l.instance_id=scoped_instance AND l.source_id=p_source_id AND l.state='active')
+""",
+        ),
+    ),
+)
+POLL_ADMISSION_ASSERTION_DDL_V9 = _replace_contract_fragment(
+    POLL_ADMISSION_ASSERTION_DDL_V8, _ISSUE_ASSERTION_SQL_V8, _ISSUE_ASSERTION_SQL_V9,
+)
+
 class RegistryError(ValueError):
     """A rejected registry command with a stable machine-readable code."""
 
@@ -993,12 +1037,7 @@ def canonical_config(config: dict[str, Any]) -> tuple[bytes, str]:
 
 def initialize(connection) -> None:
     """Initialize or verify the pinned control schema; never upgrade implicitly."""
-    ddl_digest = hashlib.sha256(
-        (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
-         + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
-         + POLL_METRICS_ROLE_DDL + "\n" + POLL_ADMISSION_RECEIPT_DDL_V8 + "\n"
-         + POLL_ADMISSION_ASSERTION_DDL_V8).encode("utf-8")
-    ).hexdigest()
+    ddl_digest = _schema_v9_digest()
     with connection.transaction():
         with connection.cursor() as cursor:
             cursor.execute(SCHEMA_META_DDL)
@@ -1017,7 +1056,7 @@ def initialize(connection) -> None:
             cursor.execute(POLL_LEASE_RLS_DDL)
             cursor.execute(POLL_METRICS_ROLE_DDL)
             cursor.execute(POLL_ADMISSION_RECEIPT_DDL_V8)
-            cursor.execute(POLL_ADMISSION_ASSERTION_DDL_V8)
+            cursor.execute(POLL_ADMISSION_ASSERTION_DDL_V9)
             if existing is None:
                 cursor.execute("INSERT INTO editorial_control.schema_meta(singleton, version, ddl_sha256) "
                                "VALUES (true, %s, %s)", (SCHEMA_VERSION, ddl_digest))
@@ -1273,13 +1312,21 @@ def migrate_v6_to_v7(connection) -> None:
                 raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
 
 
-def _schema_v8_digest() -> str:
+def _schema_digest(assertion_ddl: str) -> str:
     return hashlib.sha256(
         (SCHEMA_META_DDL + "\n" + DDL + "\n" + INSTANCE_RLS_DDL + "\n"
          + POLL_LEASE_DDL + "\n" + POLL_LEASE_RLS_DDL + "\n"
          + POLL_METRICS_ROLE_DDL + "\n" + POLL_ADMISSION_RECEIPT_DDL_V8 + "\n"
-         + POLL_ADMISSION_ASSERTION_DDL_V8).encode("utf-8")
+         + assertion_ddl).encode("utf-8")
     ).hexdigest()
+
+
+def _schema_v8_digest() -> str:
+    return _schema_digest(POLL_ADMISSION_ASSERTION_DDL_V8)
+
+
+def _schema_v9_digest() -> str:
+    return _schema_digest(POLL_ADMISSION_ASSERTION_DDL_V9)
 
 
 def _validate_function_execute_scope(cursor, signature: str, expected_roles: set[str]) -> None:
@@ -1321,7 +1368,7 @@ def _validate_v8_function_execute_scopes(cursor, poll_roles: set[str], issuer_ro
         poll_roles,
     )
     _validate_function_execute_scope(
-        cursor, "editorial_control.issue_source_poll_admission_assertion(uuid,uuid,text,bigint,text,jsonb,uuid)",
+        cursor, _ISSUE_ASSERTION_SIGNATURE,
         issuer_roles,
     )
     for legacy_signature in (
@@ -1428,6 +1475,42 @@ def migrate_v7_to_v8(connection) -> None:
     _migrate_registry_to_v8(
         connection, expected_version=7, expected_digest=SCHEMA_V7_DDL_SHA256,
     )
+
+
+def migrate_v8_to_v9(connection) -> None:
+    """Patch only the pinned issuer function and retain the original ACL."""
+    previous_digest, current_digest = _schema_v8_digest(), _schema_v9_digest()
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('editorial_control_schema', 0))")
+        cursor.execute("SELECT to_regclass('editorial_control.schema_meta')")
+        if cursor.fetchone()[0] is None:
+            raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+        cursor.execute("SELECT version, ddl_sha256 FROM editorial_control.schema_meta "
+                       "WHERE singleton=true FOR UPDATE")
+        current = cursor.fetchone()
+        if current not in {(8, previous_digest), (9, current_digest)}:
+            raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+        expected_sql = _ISSUE_ASSERTION_SQL_V8 if current[0] == 8 else _ISSUE_ASSERTION_SQL_V9
+        cursor.execute(
+            "SELECT prosrc,prosecdef,proconfig FROM pg_proc WHERE oid=to_regprocedure(%s)",
+            (_ISSUE_ASSERTION_SIGNATURE,),
+        )
+        expected_body = expected_sql.split("$$", 2)[1]
+        if cursor.fetchone() != (expected_body, True, ["search_path=pg_catalog, editorial_control"]):
+            raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
+        poll_roles, issuer_roles = _poll_function_roles(cursor)
+        _validate_v8_function_execute_scopes(cursor, poll_roles, issuer_roles)
+        if current[0] == 9:
+            return
+        cursor.execute(_ISSUE_ASSERTION_SQL_V9)
+        _validate_v8_function_execute_scopes(cursor, poll_roles, issuer_roles)
+        cursor.execute(
+            "UPDATE editorial_control.schema_meta SET version=9,ddl_sha256=%s "
+            "WHERE singleton=true AND version=8 AND ddl_sha256=%s",
+            (current_digest, previous_digest),
+        )
+        if cursor.rowcount != 1:
+            raise RegistryError("SCHEMA_MIGRATION_SOURCE_MISMATCH")
 
 
 def api_role_name(instance_id: str) -> str:

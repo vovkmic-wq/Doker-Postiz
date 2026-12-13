@@ -21,9 +21,14 @@ from registry import (
     SCHEMA_META_DDL,
     RegistryError,
     SCHEMA_V6_DDL_SHA256,
+    _ISSUE_ASSERTION_SIGNATURE,
+    _ISSUE_ASSERTION_SQL_V8,
+    _schema_v8_digest,
+    _schema_v9_digest,
     apply_profile_command,
     begin_source_poll_lease,
     migrate_v6_to_v8,
+    migrate_v8_to_v9,
     issue_source_poll_admission_assertion,
     set_source_polling_activation,
 )
@@ -40,6 +45,7 @@ def _configured(instance_id: str) -> dict:
     config["sources"] = [{
         "source_id": "source-one", "kind": "rss", "url": "https://example.org/feed.xml",
         "enabled": False,
+        "article_url_policy": {"origin": "https://example.org", "path_prefixes": ["/news"]},
         "collector": {"max_items_per_run": 20, "language_hint": "auto", "full_text": True},
         "rights": {"status": "verified", "basis": "synthetic test rights",
                    "evidence_hashes": ["a" * 64], "allowed_uses": ["summary"]},
@@ -282,6 +288,113 @@ def test_pg_activation_change_rejects_lease_without_consuming_assertion(pg_conne
                 (instance_id,),
             )
             assert cursor.fetchone()[0] == 0
+
+
+def test_pg_registry_v9_replaces_only_exact_issuer_body(pg_connection, scoped_login):
+    import psycopg
+
+    instance_id = "news-migrate-v9-" + uuid.uuid4().hex[:10]
+    original = _activate(pg_connection, _configured(instance_id))
+    issuer_dsn = scoped_login(instance_id, issuer=True)
+    scoped_login(instance_id, worker=True)
+    function_identity = (
+        "SELECT oid,proowner,proacl::text,prosecdef,proconfig FROM pg_proc WHERE oid=to_regprocedure(%s)"
+    )
+    with pg_connection.transaction(), pg_connection.cursor() as cursor:
+        cursor.execute(_ISSUE_ASSERTION_SQL_V8)
+        cursor.execute("UPDATE editorial_control.schema_meta SET version=8,ddl_sha256=%s WHERE singleton",
+                       (_schema_v8_digest(),))
+        cursor.execute(function_identity, (_ISSUE_ASSERTION_SIGNATURE,))
+        original_function = cursor.fetchone()
+        cursor.execute(_ISSUE_ASSERTION_SQL_V8.replace("DECLARE", "DECLARE\n    -- incompatible body", 1))
+    with pytest.raises(RegistryError, match="SCHEMA_MIGRATION_SOURCE_MISMATCH"):
+        migrate_v8_to_v9(pg_connection)
+    with pg_connection.transaction(), pg_connection.cursor() as cursor:
+        cursor.execute("SELECT version,ddl_sha256 FROM editorial_control.schema_meta WHERE singleton")
+        assert cursor.fetchone() == (8, _schema_v8_digest())
+        cursor.execute(_ISSUE_ASSERTION_SQL_V8)
+    with psycopg.connect(issuer_dsn, autocommit=True) as issuer:
+        existing = _issue(issuer, instance_id, original)
+        assert existing["status"] == "issued"
+        migrate_v8_to_v9(pg_connection)
+        migrate_v8_to_v9(pg_connection)
+        assert _issue(issuer, instance_id, original, existing["poll_id"]) == existing
+    with pg_connection.cursor() as cursor:
+        cursor.execute(function_identity, (_ISSUE_ASSERTION_SIGNATURE,))
+        assert cursor.fetchone() == original_function
+        cursor.execute("SELECT version,ddl_sha256 FROM editorial_control.schema_meta WHERE singleton")
+        assert cursor.fetchone() == (9, _schema_v9_digest())
+
+
+@pytest.mark.parametrize("old_state", ["expired", "expired_with_lease", "fresh"])
+def test_pg_new_activation_retires_only_expired_orphan_poll_assertion(
+    pg_connection, scoped_login, old_state,
+):
+    import psycopg
+
+    instance_id = "news-orphan-" + uuid.uuid4().hex[:10]
+    original = _activate(pg_connection, _configured(instance_id))
+    issuer_dsn = scoped_login(instance_id, issuer=True)
+    api_dsn = scoped_login(instance_id)
+    with (psycopg.connect(issuer_dsn, autocommit=True) as issuer,
+          psycopg.connect(api_dsn, autocommit=True) as api):
+        old = _issue(issuer, instance_id, original)
+        assert old["status"] == "issued"
+        paused = set_source_polling_activation(
+            api, command_id=str(uuid.uuid4()), actor="test-owner",
+            instance_id=instance_id, expected_profile_revision=original["profile_revision"],
+            expected_activation_revision=original["activation_revision"],
+            state="paused", source_ids=[],
+        )
+        current = set_source_polling_activation(
+            api, command_id=str(uuid.uuid4()), actor="test-owner",
+            instance_id=instance_id, expected_profile_revision=original["profile_revision"],
+            expected_activation_revision=paused["activation_revision"],
+            state="polling", source_ids=["source-one"],
+        )
+        assert current["activation_revision"] > original["activation_revision"]
+        with pg_connection.transaction(), pg_connection.cursor() as cursor:
+            if old_state != "fresh":
+                cursor.execute(
+                    "ALTER TABLE editorial_control.poll_admission_assertions "
+                    "DISABLE TRIGGER poll_admission_assertions_immutable"
+                )
+                cursor.execute(
+                    "UPDATE editorial_control.poll_admission_assertions "
+                    "SET issued_at=clock_timestamp()-interval '3 minutes', "
+                    "expires_at=clock_timestamp()-interval '2 minutes' WHERE assertion_id=%s",
+                    (old["assertion_id"],),
+                )
+                cursor.execute(
+                    "ALTER TABLE editorial_control.poll_admission_assertions "
+                    "ENABLE TRIGGER poll_admission_assertions_immutable"
+                )
+            if old_state == "expired_with_lease":
+                cursor.execute(
+                    "INSERT INTO editorial_control.source_poll_leases "
+                    "(instance_id,poll_id,source_id,activation_revision,profile_revision,state,outcome,completed_at) "
+                    "VALUES (%s,%s,'source-one',%s,%s,'committed','success',clock_timestamp())",
+                    (instance_id, old["poll_id"], original["activation_revision"], original["profile_revision"]),
+                )
+            cursor.execute(
+                "SELECT to_jsonb(a) - 'expired_at' FROM editorial_control.poll_admission_assertions a "
+                "WHERE assertion_id=%s", (old["assertion_id"],),
+            )
+            original_evidence = cursor.fetchone()[0]
+
+        fresh = _issue(issuer, instance_id, current)
+        assert fresh["status"] == ("issued" if old_state == "expired" else "source_busy")
+        with pg_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT expired_at,to_jsonb(a) - 'expired_at' FROM editorial_control.poll_admission_assertions a "
+                "WHERE assertion_id=%s", (old["assertion_id"],),
+            )
+            expired_at, retained_evidence = cursor.fetchone()
+            assert (expired_at is not None) == (old_state == "expired")
+            assert retained_evidence == original_evidence
+        if old_state == "expired_with_lease":
+            result = _issue(issuer, instance_id, original, old["poll_id"])
+            assert (result["status"], result["assertion_id"]) == ("lease_unknown", old["assertion_id"])
 
 
 def test_pg_expired_assertion_reissues_only_after_proven_no_lease(pg_connection, scoped_login):
