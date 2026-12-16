@@ -1,5 +1,9 @@
 # Многофункциональная редакционная платформа
 
+## NEWS RU на VM113
+
+При STORAGE_ADMISSION_CLASS_BUDGET_EXCEEDED проверь data_class_bytes и max_hot_bytes для указанного класса. На томе при этом может оставаться свободное место. Для RSS см. [порядок восстановления](docs/D10_D12_STORAGE_GOVERNANCE.md#news-ru-vm113-rss).
+
 ## NEWS RU от 13 декабря 2026 года
 
 [Техническое задание](docs/NEWS_RU_MULTISOURCE_SPEC.md) и [промпт выполнения](prompts/NEWS_RU_MULTISOURCE_PROMPT.md)
