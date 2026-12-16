@@ -335,6 +335,7 @@ def _excluded_source_ids(config: dict[str, Any]) -> frozenset[str]:
 def prepare_one(core, control, events, *, instance_id: str,
                 observation_id: str | None = None) -> dict[str, Any]:
     """Prepare one current observation, optionally binding a fixture to its exact ID."""
+    from max_postiz_agent.config import AgentError
     from psycopg.pq import TransactionStatus
 
     from news_preview import preview_news_item
@@ -396,6 +397,7 @@ def prepare_one(core, control, events, *, instance_id: str,
             digest["events"] = [row for row in digest["events"] if row["observation_id"] != recheck_id]
             digest["events"].append({"observation_id": recheck_id, "source_id": pinned[0], "manual_title_recheck": True})
     requested_observation_id = observation_id
+    missing_binding = None
     admission_warning = None
     for candidate in digest["events"]:
         observation_id = candidate["observation_id"]
@@ -464,7 +466,18 @@ def prepare_one(core, control, events, *, instance_id: str,
             raise NewsStoreError("NEWS_PREPARE_SOURCE_PROOF_MISMATCH")
         if proof["source_id"] not in activation.get("source_ids", []):
             continue
-        _profile_source_binding(core, profile_record, proof["source_id"])
+        try:
+            _profile_source_binding(core, profile_record, proof["source_id"])
+        except AgentError as exc:
+            # A newly activated feed may precede the Hub settings rollout.
+            # Leave it unclaimed and keep all other sources' guards intact.
+            if requested_observation_id is not None or exc.code != "UNKNOWN_SOURCE":
+                raise
+            if missing_binding is None:
+                print(json.dumps({"state": "source_binding_missing", "code": exc.code}),
+                      file=sys.stderr, flush=True)
+                missing_binding = exc
+            continue
         admission = _check_new_prepare_admission(instance_id, config)
         if not admission["allowed"]:
             return {"state": "storage_blocked", "observation_id": observation_id,
@@ -634,6 +647,8 @@ def prepare_one(core, control, events, *, instance_id: str,
             except Exception:
                 raise RuntimeError("NEWS_PREPARE_RECONCILIATION_FAILED") from None
             raise
+    if missing_binding is not None:
+        raise missing_binding
     return _with_admission_warning(
         {"state": "no_candidate", "instance_id": instance_id, "profile_revision": profile_record["revision"]},
         admission_warning,

@@ -1178,3 +1178,42 @@ def test_topic_binding_mismatch_reports_configuration_conflict():
             SimpleNamespace(settings=settings), {"config": profile, "revision": "fixture"}, "feed-00",
         )
     assert runner._error_code(caught.value) == "NEWS_PREPARE_PROFILE_BINDING_MISMATCH"
+
+
+def test_unknown_hub_source_does_not_starve_other_sources(monkeypatch, capsys):
+    import news_prepare_claims
+    import news_prepare_runner as runner
+    import news_preview
+    import news_store
+    import registry
+
+    record = {"config": {"instance_id": "e3-news", "profile": "news",
+                         "topics": {"languages": ["ru"]},
+                         "pipeline": {"translation": "none", "independent_review": "required"}},
+              "revision": 7}
+    monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
+    monkeypatch.delenv("EDITORIAL_NEWS_RECHECK_TITLE_ID", raising=False)
+    monkeypatch.setattr(registry, "get_current_profile", lambda *_: record)
+    monkeypatch.setattr(registry, "get_source_polling_activation", lambda *_: {
+        "state": "polling", "profile_revision": 7, "source_ids": ["missing", "ready"]})
+    rows = [{"observation_id": sid, "source_id": sid} for sid in ("missing", "ready")]
+    monkeypatch.setattr(news_store, "read_event_digest", lambda *a, **kw: {"events": rows})
+    monkeypatch.setattr(news_prepare_claims, "read_claim", lambda *a, **kw: None)
+    monkeypatch.setattr(news_prepare_claims, "begin_claim", lambda *a, **kw: pytest.fail("unexpected claim"))
+    monkeypatch.setattr(news_preview, "preview_news_item", lambda *a: (object(), {"source_id": a[3]}))
+    monkeypatch.setattr(runner, "_check_new_prepare_admission",
+                        lambda *_: {"allowed": False, "reason_code": "STORAGE_LIMIT"})
+
+    def binding(_, __, source):
+        if source == "missing":
+            raise AgentError("UNKNOWN_SOURCE", 404)
+
+    monkeypatch.setattr(runner, "_profile_source_binding", binding)
+    result = prepare_one(object(), object(), EVENT_CONNECTION, instance_id="e3-news")
+    assert result["state"] == "storage_blocked" and result["observation_id"] == "ready"
+    assert "UNKNOWN_SOURCE" in capsys.readouterr().err
+    rows.pop()
+    for requested in (None, "missing"):
+        with pytest.raises(AgentError) as err:
+            prepare_one(object(), object(), EVENT_CONNECTION, instance_id="e3-news", observation_id=requested)
+        assert err.value.code == "UNKNOWN_SOURCE"
