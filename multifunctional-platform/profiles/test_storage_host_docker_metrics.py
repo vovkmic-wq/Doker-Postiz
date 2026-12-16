@@ -38,6 +38,54 @@ def test_scan_classifies_disappearing_entry_as_changed(tmp_path, monkeypatch):
         metrics._scan(config(), path=str(root), owner_mount_path=str(root), expected_device=device)
 
 
+@pytest.mark.skipif(not hasattr(os, "O_PATH"), reason="requires Linux descriptor traversal")
+@pytest.mark.parametrize("kind", [
+    "overlay", "tmpfs", "absent", "wrong_path", "forbidden", "wrong_device", "root_changed",
+])
+def test_nested_mount_created_during_scan(tmp_path, monkeypatch, kind):
+    root = tmp_path.resolve()
+    child = root / "merged"
+    child.mkdir()
+    inode = child.stat().st_ino
+    dev = root.stat().st_dev
+    device = f"{os.major(dev)}:{os.minor(dev)}"
+    rows = {b"27": {"device": device, "target": str(root), "mount_root": "/"}}
+    calls = []
+
+    def mount_rows():
+        calls.append(True)
+        if len(calls) == 1 or kind == "absent":
+            return rows
+        updated = {} if kind == "root_changed" else rows
+        return {**updated, b"99": {
+            "device": "0:5" if kind == "wrong_device" else other_device,
+            "mount_id": "99", "mount_root": "/",
+            "target": str(root if kind == "wrong_path" else child),
+            "fstype": "tmpfs" if kind == "tmpfs" else "overlay",
+        }}
+
+    monkeypatch.setattr(metrics, "_mount_rows", mount_rows)
+    monkeypatch.setattr(metrics, "_scan_mount_id", lambda fd: lambda f: (
+        b"99" if os.fstat(f).st_ino == inode else b"27"
+    ))
+    other = os.makedev(0, 3) if dev != os.makedev(0, 3) else os.makedev(0, 4)
+    other_device = f"{os.major(other)}:{os.minor(other)}"
+    real_fstat = os.fstat
+
+    def fstat(fd):
+        result = real_fstat(fd)
+        if result.st_ino == inode:
+            return os.stat_result((*result[:2], other, *result[3:]))
+        return result
+
+    monkeypatch.setattr(os, "fstat", fstat)
+    error = "STORAGE_HOST_SCAN_CHANGED" if kind == "overlay" else "STORAGE_HOST_NESTED_MOUNT_REJECTED"
+    with pytest.raises(ValueError, match=f"^{error}$"):
+        metrics._scan(config(), path=str(root), owner_mount_path=str(root), expected_device=device,
+                      excluded_mount_policy=None if kind == "forbidden" else config()["allowed_excluded_mounts"])
+    assert len(calls) == (1 if kind == "forbidden" else 2)
+
+
 @pytest.mark.parametrize("root_statx_id", [27, 99])
 def test_scan_statx_requires_fdinfo_agreement_and_falls_back_per_descriptor(
     monkeypatch, root_statx_id,

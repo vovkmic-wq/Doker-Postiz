@@ -337,6 +337,20 @@ def _scan(
         if observed_mount_id != root_mount_id:
             if excluded_mount_policy is None:
                 raise ValueError("STORAGE_HOST_NESTED_MOUNT_REJECTED")
+            if observed_mount_id not in rows:
+                # Docker мог создать overlay после чтения mountinfo. Не смешиваем
+                # два снимка: только подтверждённое изменение допускает повтор обхода.
+                current = _mount_rows()
+                added = _require_excludable_nested_mount(
+                    current.get(observed_mount_id), expected_device, excluded_mount_policy
+                )
+                if (
+                    current.get(root_mount_id) != rows[root_mount_id]
+                    or added["target"] != display_path
+                    or added["device"] != f"{os.major(metadata.st_dev)}:{os.minor(metadata.st_dev)}"
+                ):
+                    raise ValueError("STORAGE_HOST_NESTED_MOUNT_REJECTED")
+                raise ValueError("STORAGE_HOST_SCAN_CHANGED")
             mount = _require_excludable_nested_mount(
                 rows.get(observed_mount_id), expected_device, excluded_mount_policy
             )
