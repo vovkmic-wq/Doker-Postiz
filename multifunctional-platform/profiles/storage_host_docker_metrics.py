@@ -710,7 +710,7 @@ def collect_host_docker_metrics(
         raise ValueError("STORAGE_HOST_POLICY_INVALID") from exc
     if (
         not isinstance(policy, dict)
-        or policy.get("schema") not in {"storage-policy-v2", "storage-policy-v3"}
+        or policy.get("schema") not in {"storage-policy-v2", "storage-policy-v3", "storage-policy-v4"}
         or policy.get("instance_id") != config["instance_id"]
         or policy.get("profile") != config["profile"]
         or not isinstance(policy.get("volumes"), list)

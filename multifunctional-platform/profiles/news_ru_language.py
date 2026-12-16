@@ -8,6 +8,7 @@ from max_postiz_agent.collectors import (
     NON_RUSSIAN_CYRILLIC_CHARS,
     detect_language_evidence,
     normalize_language_tag,
+    recheck_news_ru_language,
 )
 
 
@@ -48,6 +49,16 @@ def validate_russian_material(
         min_bulgarian_markers=1,
         marker_profile="news_ru",
     )
+    body_evidence = detect_language_evidence(
+        text,
+        parser_language=parser_language,
+        min_russian_markers=1,
+        min_bulgarian_markers=1,
+        marker_profile="news_ru",
+    )
+    if recheck_news_ru_language(title, text, title_evidence, body_evidence):
+        return {"accepted": True, "language": "ru", "title_cyrillic_ratio": title_ratio,
+                "body_cyrillic_ratio": body_ratio}
     title_language = title_evidence["language"]
     title_recheck = (allow_uncertain_title and title_language == "und"
                      and not title_evidence["bulgarian_markers"])
@@ -63,13 +74,6 @@ def validate_russian_material(
             else "NEWS_RU_TITLE_NOT_RUSSIAN"
         )
         return {"accepted": False, "reason_code": reason}
-    body_evidence = detect_language_evidence(
-        text,
-        parser_language=parser_language,
-        min_russian_markers=1,
-        min_bulgarian_markers=1,
-        marker_profile="news_ru",
-    )
     if body_evidence["language"] == "und" and not body_evidence["bulgarian_markers"]:
         return {"accepted": False, "reason_code": "NEWS_RU_BODY_LANGUAGE_UNCERTAIN"}
     if (body_evidence["language"] != "ru" or strict_uncertain_title and (

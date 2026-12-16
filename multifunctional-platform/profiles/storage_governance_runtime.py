@@ -8,7 +8,11 @@ This module performs no collection, retention apply, or purge.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import base64
+import json
 import math
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 import re
 from typing import Any
 
@@ -107,14 +111,78 @@ def validate_signature_envelope(value: Any) -> dict[str, str]:
     return value
 
 
+def canonical_json(value: dict) -> bytes:
+    """Encode the UTF-8 bytes used by the existing D11 signature verifier."""
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def _verify(document: dict, key: Ed25519PublicKey, key_id: str, reason: str) -> None:
+    if not isinstance(document, dict) or not isinstance(key, Ed25519PublicKey):
+        raise ValueError(reason)
+    try:
+        signature = validate_signature_envelope(document.get("signature"))
+        if signature["key_id"] != key_id:
+            raise ValueError(reason)
+        key.verify(base64.b64decode(signature["value"], validate=True), canonical_json(
+            {name: value for name, value in document.items() if name != "signature"},
+        ))
+    except (InvalidSignature, ValueError):
+        raise ValueError(reason) from None
+
+
+def _validate_news_mandate(policy):
+    """The consumer must additionally verify the outer key and deployment pin."""
+    from hashlib import sha256
+
+    error = "STORAGE_RUNTIME_MANDATE_INVALID"
+    if set(policy) != _POLICY_V3_BASE_FIELDS | {"mandate", "owner_public_key_hex"}:
+        raise ValueError(error)
+    try:
+        owner = Ed25519PublicKey.from_public_bytes(bytes.fromhex(policy["owner_public_key_hex"]))
+        _verify(policy, owner, "vm113-news-ru-storage-policy", error)
+        mandate = policy["mandate"]
+        _verify(mandate, owner, "news-storage-owner", error)
+        rules = mandate["rules"]
+        evidence = policy["measurement_evidence"]
+        if (policy["continuity_mode"] != "verified_news_renewals"
+                or mandate["schema"] != "news-storage-mandate-v1"
+                or mandate["instance_id"] != "news-ru-production-vm113"
+                or policy["instance_id"] != mandate["instance_id"] or policy["profile"] != "news"
+                or policy["allowed_operations"] != ["new_collection", "new_preparation", "new_send"]
+                or rules["publication_authority"] is not False
+                or "bootstrap" in policy["approval"]
+                or not _SHA256.fullmatch(rules["baseline_manifest_sha256"])
+                or not isinstance(mandate["components"], list)
+                or len(mandate["components"]) != len(set(mandate["components"])) or not mandate["components"]
+                or not isinstance(rules["expected_writers"], list) or not rules["expected_writers"]
+                or len(set(rules["expected_writers"])) != len(rules["expected_writers"])
+                or policy["approval"]["approval_record_sha256"] != sha256(canonical_json(mandate)).hexdigest()
+                or policy["approval"].get("window_exception") != _VM113_SHORT_CONTROL_EXCEPTION
+                or not _SHA256.fullmatch(mandate["verifier_sha256"])
+                or mandate["verifier_sha256"] == sha256(owner.public_bytes_raw()).hexdigest()
+                or type(mandate["interval_seconds"]) is not int
+                or not 0 < mandate["interval_seconds"] < min(
+                    rules["backup_max_age_seconds"], rules["restore_max_age_seconds"])
+                or any(canonical_json(rules[k]) != canonical_json(policy[k]) for k in (
+                    "instance_id", "profile", "allowed_operations", "volumes", "data_classes",
+                    "metric_max_age_seconds", "backup_max_age_seconds", "restore_max_age_seconds"))
+                or any(rules[k] != evidence[k] for k in ("observer_image_digest", "observer_config_sha256"))):
+            raise ValueError(error)
+    except (TypeError, KeyError, AttributeError, ValueError) as exc:
+        raise ValueError(error) from exc
+
+
 def validate_runtime_policy(policy: Any, *, now: datetime | None = None) -> dict[str, Any]:
     """Validate a production policy bound to complete, approved D12 evidence."""
     if not isinstance(policy, dict):
         raise ValueError("STORAGE_RUNTIME_POLICY_SHAPE_INVALID")
 
     schema = policy.get("schema")
+    delegated = schema == "storage-policy-v4"
     continuous_collection = False
-    if schema == "storage-policy-v2":
+    if delegated:
+        _validate_news_mandate(policy)
+    elif schema == "storage-policy-v2":
         if set(policy) != _POLICY_FIELDS:
             raise ValueError("STORAGE_RUNTIME_POLICY_SHAPE_INVALID")
     elif schema == "storage-policy-v3":
@@ -194,7 +262,7 @@ def validate_runtime_policy(policy: Any, *, now: datetime | None = None) -> dict
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("STORAGE_RUNTIME_POLICY_TIME_INVALID")
     now = now.astimezone(timezone.utc)
-    if not continuous_collection:
+    if not continuous_collection and not delegated:
         valid_from = _time(policy["valid_from"], "STORAGE_RUNTIME_POLICY_VALIDITY_INVALID")
         valid_until = _time(policy["valid_until"], "STORAGE_RUNTIME_POLICY_VALIDITY_INVALID")
         if not valid_from < valid_until or not valid_from <= now < valid_until:
@@ -219,7 +287,7 @@ def validate_runtime_policy(policy: Any, *, now: datetime | None = None) -> dict
     evidence_age = (now - ended).total_seconds()
     if evidence_age < 0:
         raise ValueError("STORAGE_RUNTIME_POLICY_WINDOW_INVALID")
-    if evidence_age > _MAX_D12_EVIDENCE_AGE_SECONDS and not continuous_collection:
+    if evidence_age > _MAX_D12_EVIDENCE_AGE_SECONDS and not continuous_collection and not delegated:
         raise ValueError("STORAGE_RUNTIME_POLICY_EVIDENCE_STALE")
     if bootstrap and (approval["bootstrap"] != _VM113_COLLECTION_BOOTSTRAP
                       or instance_id != "news-ru-production-vm113" or policy["profile"] != "news"
@@ -232,11 +300,12 @@ def validate_runtime_policy(policy: Any, *, now: datetime | None = None) -> dict
     minimum_samples = 2
     if short_control:
         journal_sha = _sha(approval.get("window_journal_sha256"), "STORAGE_RUNTIME_POLICY_WINDOW_EXCEPTION_INVALID")
-        if (schema != "storage-policy-v3" or policy.get("continuity_mode") != "bounded" or bootstrap
+        if ((not delegated and (schema != "storage-policy-v3" or policy.get("continuity_mode") != "bounded"))
+                or bootstrap
                 or instance_id != "news-ru-production-vm113" or policy["profile"] != "news"
                 or set(policy["allowed_operations"]) != _VM113_SHORT_CONTROL_OPERATIONS
                 or evidence["window_id"] != _VM113_SHORT_CONTROL_WINDOW_PREFIX + journal_sha
-                or (valid_until - valid_from).total_seconds() > _VM113_SHORT_CONTROL_MAX_VALIDITY_SECONDS):
+                or (not delegated and (valid_until - valid_from).total_seconds() > _VM113_SHORT_CONTROL_MAX_VALIDITY_SECONDS)):
             raise ValueError("STORAGE_RUNTIME_POLICY_WINDOW_EXCEPTION_INVALID")
         minimum_window = _VM113_SHORT_CONTROL_MIN_SECONDS
         minimum_samples = 3
@@ -358,7 +427,7 @@ def evaluate_runtime_storage(snapshot: Any, policy: Any, *, now: datetime | None
     if "bootstrap" in policy["approval"]:
         for operation in ("new_preparation", "new_generation", "new_send"):
             report["gates"][operation] = "blocked"
-    if policy["schema"] == "storage-policy-v3":
+    if policy["schema"] in {"storage-policy-v3", "storage-policy-v4"}:
         for operation in _RUNTIME_OPERATIONS - set(policy["allowed_operations"]):
             report["gates"][operation] = "blocked"
     report["policy_schema"] = policy["schema"]

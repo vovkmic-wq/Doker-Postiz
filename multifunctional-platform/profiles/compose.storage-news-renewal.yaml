@@ -1,0 +1,5 @@
+# Use only with delegated v3 pins. The v2 reader needs no archive access.
+services:
+  storage-observation-pins:
+    volumes:
+      - ${STORAGE_ISSUER_ARCHIVE:?Set the verified read-only checkpoint archive}:/run/archive:ro

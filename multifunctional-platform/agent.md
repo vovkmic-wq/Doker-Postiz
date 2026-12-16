@@ -1,5 +1,11 @@
 # Основные положения проекта
 
+## NEWS RU на VM113 от 15 декабря 2026 года
+
+Политику подписывает владелец при настройке и изменении правил. Плановые замеры, автоматические backup и изолированный restore, обновление снимка и проверку целостности выполняет сервис без повторных ручных согласований. При ошибке сообщи владельцу причину и необходимые действия. Применяй критерии D10–D12 из TECHNICAL_SPEC.md. Сохраняй ручные паузы и отдельное согласование публикаций.
+
+Переход с v2 выполняется через параллельную проверку без второго писателя. Сверить доверие, последнюю принятую последовательность и решения обеих схем, затем атомарно переключить единственного издателя. До проверенного перехода действуют проверки v2. При откате запрещены возврат к просроченному снимку и сброс истории. Это требование заменяет прежний порядок регулярного ручного продления только для NEWS RU на VM113 после миграции.
+
 ## NEWS RU от 13 декабря 2026 года
 
 [Техническое задание](docs/NEWS_RU_MULTISOURCE_SPEC.md) и [промпт выполнения](prompts/NEWS_RU_MULTISOURCE_PROMPT.md)
@@ -1139,3 +1145,10 @@ exact inputs remains an E8 blocker; keep executor and create allowlists closed.
 ### E8 replay lookup implementation — 10 December 2026
 
 The 0.15.28 evidence replay path checks the candidate nonce and canonical envelope digest through existing SQLite UNIQUE indexes and reads latest scope sequence by its primary key. Database validation compares per-scope latest sequence/request ID in SQL without retaining the complete receipt history in Python. Full integrity and row-count checks remain; end-to-end work is O(n) to the 100,000 receipt / 256 scope limits. Preserve replay history, fail-closed boundaries and schema. This is not an anti-rollback anchor, restore proof, observer transport, execution authorization or Linux/VM113 acceptance.
+
+## NEWS RU, 16 декабря 2026
+
+Проверяй паузу RSS и отсутствие активных операций перед общей копией.
+Снимай только собственную паузу по CAS. Не переноси утверждения о тестах
+постоянной политики в статус рабочего контура без чтения результата
+у потребителя. Подпись правил хранилища не разрешает публикации.

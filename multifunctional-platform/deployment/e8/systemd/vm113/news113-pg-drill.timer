@@ -1,0 +1,10 @@
+[Unit]
+Description=VM113 NEWS RU twice daily verified database backup
+
+[Timer]
+OnCalendar=*-*-* 02,14:20:00 Europe/Moscow
+Persistent=true
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

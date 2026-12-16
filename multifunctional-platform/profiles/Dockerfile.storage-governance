@@ -22,6 +22,8 @@ COPY multifunctional-platform/profiles/storage_support_issue.py ./
 COPY multifunctional-platform/profiles/storage_class_metrics.py ./
 COPY multifunctional-platform/profiles/storage_application_evidence.py ./
 COPY multifunctional-platform/profiles/storage_cycle_pins.py ./
+COPY multifunctional-platform/profiles/storage_news_delegation.py ./
+COPY multifunctional-platform/profiles/storage_news_renewal.py ./
 COPY multifunctional-platform/profiles/storage_backup_rotation.py ./
 COPY multifunctional-platform/profiles/storage_backup_rotation_apply.py ./
 COPY multifunctional-platform/profiles/storage_backup_rotation_publish.py ./

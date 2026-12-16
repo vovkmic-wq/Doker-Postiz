@@ -16,6 +16,7 @@ from .collectors import (
     collect_web,
     detect_language,
     detect_language_evidence,
+    recheck_news_ru_language,
     messenger_items,
     validate_item_source_url,
 )
@@ -316,7 +317,10 @@ class Service:
                     or title_evidence["non_russian_cyrillic"]
                     or (title_letters >= 6 and title_evidence["cyrillic_share"] < 0.8)
                 )
-                if body_evidence["language"] != "ru":
+                if recheck_news_ru_language(item.title, item.text, title_evidence, body_evidence):
+                    evidence["language"] = "ru"
+                    evidence["joint_news_ru_recheck"] = True
+                elif body_evidence["language"] != "ru":
                     reason = ("SOURCE_LANGUAGE_UNCERTAIN" if body_evidence["language"] == "und"
                               else "SOURCE_LANGUAGE_NOT_RU")
                 elif title_invalid:

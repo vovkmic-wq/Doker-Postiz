@@ -3,6 +3,7 @@
 
 import calendar
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from urllib.parse import unquote, urlsplit
@@ -85,6 +86,12 @@ _NEWS_RU_BG_MARKERS = frozenset(
         "преглед", "местните",
     }
 )
+_NEWS_RU_RECHECK_PHRASES = (
+    re.compile(r"\bпри тушении\b"),
+    re.compile(r"\bнашли погибшего\b"),
+    re.compile(r"\bпроизошла в деревне\b"),
+)
+_RUSSIAN_ALPHABET = frozenset("абвгдеёжзийклмнопрстуфхцчшщъыьэюя")
 
 
 def normalize_language_tag(value):
@@ -167,6 +174,27 @@ def detect_language_evidence(
         "bulgarian_markers": bg_markers,
         "non_russian_cyrillic": distinctive,
     }
+
+
+def recheck_news_ru_language(title, body, title_evidence, body_evidence):
+    """Recheck ambiguous NEWS fields using independently attested Russian phrases."""
+    evidence = (title_evidence, body_evidence)
+    if "und" not in {assessment["language"] for assessment in evidence}:
+        return False
+    for text, assessment, minimum in zip((title, body), evidence, (6, 30), strict=True):
+        if not isinstance(text, str) or assessment["language"] not in {"ru", "und"}:
+            return False
+        if (assessment["parser_language"] not in {"", "ru"} or assessment["bulgarian_markers"]
+                or assessment["non_russian_cyrillic"] or assessment["letter_count"] < minimum):
+            return False
+        normalized = " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+        if any(char.isalpha() and char not in _RUSSIAN_ALPHABET for char in normalized):
+            return False
+        if assessment["language"] == "und" and not any(
+            phrase.search(normalized) for phrase in _NEWS_RU_RECHECK_PHRASES
+        ):
+            return False
+    return True
 
 
 def validate_item_source_url(source, url):

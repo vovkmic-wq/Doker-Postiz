@@ -397,3 +397,10 @@ PostgreSQL gated tests пропущены без отдельного disposable
 5 декабря: после synthetic root-context regression на VM102 все 259 выбранных E8 Linux проверок прошли; затем полный локальный `scripts/check.py` на 0.15.28 прошёл (8,470 passed / 216 skipped / 0 failed). Docker Compose выполнял только `version/config`, контейнеров нет. Linux-only тестовая фикстура path-swap исправлена и независимо проверена. Отчёт и receipts находятся в `data/check-runs/20261204T195236Z-cf323950` и `data/check-runs/20261204T194500Z-e8linux-0.15.28`. PostgreSQL gate, VM113 A22-N, D12 full acceptance, backup/restore и production runtime остаются открыты; рабочих серверов и VM112 не касались.
 
 5 декабря: на VM102 отдельно проверен pinned Compose 5.5.1 (SHA `db1889184726840f75c4f9c001048430d4f25b3be3cb084d3ddd762bc0aed576`) с синтетическим YAML в sealed memfd, унаследованным CLI как `/proc/self/fd/3`; `config --format json` вернул ожидаемую службу. Контейнеров до и после 0, временные файлы удалены. Квитанция `data/check-runs/a22n-compose-fd-probe-20261205/receipt.json`. Это закрывает только вопрос передачи immutable Compose bytes; Docker socket/daemon ещё не привязан, create-only и A22-N остаются fail-closed.
+
+## NEWS RU, 16 декабря 2026
+
+Правила хранилища и результаты проверки очередной копии разделены.
+Условия перехода и ограничения описаны в
+[журнале развёртывания VM113](deployment/e8/VM113_NEWS_RU_PRODUCTION.md).
+Включение RSS не снимает паузу с каналов.

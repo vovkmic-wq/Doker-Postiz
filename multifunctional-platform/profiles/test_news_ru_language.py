@@ -5,6 +5,22 @@ import pytest
 from news_ru_language import validate_russian_material
 
 
+_VSEVOLOZHSK_TITLE = "Во Всеволожском районе при тушении пожара нашли погибшего"
+_VSEVOLOZHSK_BODY = "Трагедия произошла в деревне Новосергиевка."
+
+
+def test_joint_recheck_recognizes_exact_vsevolozhsk_rss_pair():
+    title = _VSEVOLOZHSK_TITLE
+    body = _VSEVOLOZHSK_BODY
+    assert validate_russian_material(title, body, "")["accepted"] is True
+    assert not validate_russian_material(title, body, "bg")["accepted"]
+    assert not validate_russian_material(title + " EU", body, "ru")["accepted"]
+    assert not validate_russian_material(title, body + " Днес.", "ru")["accepted"]
+    assert not validate_russian_material(title, body + " Їхня новина.", "ru")["accepted"]
+    assert not validate_russian_material(title, "Краткий заголовок новости. Заголовок новости.", "ru")["accepted"]
+    assert not validate_russian_material("Краткий заголовок новости", body, "ru")["accepted"]
+
+
 def test_weather_rss_headline_and_summary_have_russian_evidence_without_feed_tag():
     title = "Неужели полноценная зима? Ленобласть в воскресенье заметет"
     body = (
@@ -368,7 +384,8 @@ def test_non_russian_or_ambiguous_material_is_quarantined_before_preparation(tit
     assert evidence["title"]["language"] != "ru" or evidence["body"]["language"] != "ru"
 
 
-def test_hub_ingest_honors_pinned_title_review_only_on_prepare_path(tmp_path):
+@pytest.mark.parametrize("joint_recheck", [False, True])
+def test_hub_ingest_verifies_joint_language_or_prepare_only_pinned_review(tmp_path, joint_recheck):
     from types import SimpleNamespace
 
     from sqlalchemy import create_engine, select
@@ -393,18 +410,25 @@ def test_hub_ingest_honors_pinned_title_review_only_on_prepare_path(tmp_path):
     service.settings = SimpleNamespace(source=lambda _: source)
     service.db = db
     service.editor = SimpleNamespace(mode="dry_run")
-    item = Item("pinned", "Краткий заголовок новости", "В Петербурге открыли новый музей для посетителей.",
-                "https://news.example.test/spb/event-1", 1_798_000_000, "ru")
+    title, body = (
+        (_VSEVOLOZHSK_TITLE, _VSEVOLOZHSK_BODY) if joint_recheck
+        else ("Краткий заголовок новости", "В Петербурге открыли новый музей для посетителей.")
+    )
+    item = Item("pinned", title, body, "https://news.example.test/spb/event-1", 1_798_000_000, "ru")
     with db.session.begin() as conn:
         conn.add(Cursor(id="spb-feed"))
     try:
-        assert service.ingest("spb-feed", [item], pinned_title_review=True) == 0
-        assert service.ingest("spb-feed", [item], record_poll_cursor=False) == 0
-        assert service.ingest("spb-feed", [item], record_poll_cursor=False, pinned_title_review=True) == 1
+        if joint_recheck:
+            assert service.ingest("spb-feed", [item]) == 1
+        else:
+            assert service.ingest("spb-feed", [item], pinned_title_review=True) == 0
+            assert service.ingest("spb-feed", [item], record_poll_cursor=False) == 0
+            assert service.ingest("spb-feed", [item], record_poll_cursor=False, pinned_title_review=True) == 1
         with db.session() as conn:
             assert conn.scalars(select(Material)).one().title == item.title
             audit = conn.scalars(select(Audit).where(Audit.action == "source_language_verified")).one()
-            assert audit.details["language_evidence"]["pinned_title_review"] is True
+            field = "joint_news_ru_recheck" if joint_recheck else "pinned_title_review"
+            assert audit.details["language_evidence"][field] is True
     finally:
         engine.dispose()
 

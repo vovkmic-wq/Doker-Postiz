@@ -275,6 +275,43 @@ def short_control_policy():
     return signed(policy, key_id=POLICY_KEY_ID, private_key=POLICY_PRIVATE_KEY)
 
 
+def test_standing_mandate_validates_after_expiry_without_extending_original():
+    from hashlib import sha256
+    from storage_snapshot_producer import canonical_json
+
+    original = short_control_policy()
+    later = NOW + timedelta(days=12)
+    with pytest.raises(ValueError, match="POLICY_EXPIRED"):
+        validate_runtime_policy(original, now=later)
+    policy = deepcopy(original)
+    for k in ("valid_from", "valid_until"):
+        del policy[k]
+    rules = {k: deepcopy(policy[k]) for k in (
+        "instance_id", "profile", "allowed_operations", "volumes", "data_classes",
+        "metric_max_age_seconds", "backup_max_age_seconds", "restore_max_age_seconds")}
+    for k in ("observer_image_digest", "observer_config_sha256"):
+        rules[k] = policy["measurement_evidence"][k]
+    rules.update(publication_authority=False, baseline_manifest_sha256="b" * 64, expected_writers=["poll"])
+    mandate = signed(dict(schema="news-storage-mandate-v1", instance_id=policy["instance_id"],
+                          components=["news"], rules=rules, verifier_sha256="a" * 64, interval_seconds=60),
+                     key_id="news-storage-owner", private_key=POLICY_PRIVATE_KEY)
+    policy.update(schema="storage-policy-v4", continuity_mode="verified_news_renewals",
+                  mandate=mandate, owner_public_key_hex=POLICY_PRIVATE_KEY.public_key().public_bytes_raw().hex())
+    policy["approval"]["approval_record_sha256"] = sha256(canonical_json(mandate)).hexdigest()
+
+    def seal():
+        return signed(policy, key_id="vm113-news-ru-storage-policy", private_key=POLICY_PRIVATE_KEY)
+
+    validate_runtime_policy(seal(), now=later)
+    policy["volumes"][0]["hard_free_bytes"] -= 1
+    with pytest.raises(ValueError, match="MANDATE_INVALID"):
+        validate_runtime_policy(seal(), now=later)
+    policy["volumes"][0]["hard_free_bytes"] += 1
+    mandate["rules"]["publication_authority"] = True
+    with pytest.raises(ValueError, match="MANDATE_INVALID"):
+        validate_runtime_policy(seal(), now=later)
+
+
 def test_vm113_short_control_opens_only_news_cycle_and_keeps_capacity_gate():
     policy = short_control_policy()
     schema = json.loads(Path(__file__).with_name("storage-policy-v3.schema.json").read_text(encoding="utf-8"))

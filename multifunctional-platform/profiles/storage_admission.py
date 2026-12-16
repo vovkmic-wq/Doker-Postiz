@@ -617,7 +617,7 @@ def check_storage_admission(
         if policy.get("mode") != "dry_run" or policy.get("synthetic_only") is not True:
             return _blocked("STORAGE_ADMISSION_SYNTHETIC_POLICY_REQUIRED")
     else:
-        if (policy.get("schema") not in {"storage-policy-v2", "storage-policy-v3"}
+        if (policy.get("schema") not in {"storage-policy-v2", "storage-policy-v3", "storage-policy-v4"}
                 or policy.get("mode") != "runtime"
                 or policy.get("synthetic_only") is not False):
             return _blocked("STORAGE_ADMISSION_RUNTIME_POLICY_REQUIRED")

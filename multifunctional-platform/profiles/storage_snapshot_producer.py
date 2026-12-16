@@ -9,11 +9,10 @@ import hashlib
 import json
 import re
 
-from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 from storage_governance import _REQUIRED_COMPONENTS, _SHA256
-from storage_governance_runtime import _time, evaluate_runtime_storage, validate_runtime_policy, validate_signature_envelope
+from storage_governance_runtime import _time, evaluate_runtime_storage, validate_runtime_policy, _verify, canonical_json
 from storage_host_docker_metrics import validate_host_docker_receipt
 
 
@@ -47,25 +46,6 @@ _UNSAFE_ISSUES = {
     "COMPONENT_METRIC_UNAVAILABLE", "COMPONENT_METRIC_MISSING",
     "VERIFIED_BACKUP_MISSING_OR_STALE", "RESTORE_TEST_MISSING_OR_STALE",
 }
-
-
-def canonical_json(value: dict) -> bytes:
-    """Encode the UTF-8 bytes used by the existing D11 signature verifier."""
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
-
-
-def _verify(document: dict, key: Ed25519PublicKey, key_id: str, reason: str) -> None:
-    if not isinstance(document, dict) or not isinstance(key, Ed25519PublicKey):
-        raise ValueError(reason)
-    try:
-        signature = validate_signature_envelope(document.get("signature"))
-        if signature["key_id"] != key_id:
-            raise ValueError(reason)
-        key.verify(base64.b64decode(signature["value"], validate=True), canonical_json(
-            {name: value for name, value in document.items() if name != "signature"},
-        ))
-    except (InvalidSignature, ValueError):
-        raise ValueError(reason) from None
 
 
 def _unique_pairs(pairs: list[tuple]) -> dict:
