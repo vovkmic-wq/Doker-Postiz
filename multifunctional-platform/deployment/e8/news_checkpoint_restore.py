@@ -98,13 +98,13 @@ def _container(docker, image, flags, command, *, memory):
 
 def _read_capture(archive, expected_sha, instance_id):
     receipt = archive / "capture.json"
-    if receipt.is_symlink() or not receipt.is_file() or receipt.stat().st_size > 1024 * 1024:
+    if receipt.is_symlink() or not receipt.is_file() or receipt.stat().st_size > 4 * 1024 * 1024:
         raise ValueError("STORAGE_RESTORE_CAPTURE_PIN_MISMATCH")
     raw = receipt.read_bytes()
     if sha256(raw).hexdigest() != expected_sha:
         raise ValueError("STORAGE_RESTORE_CAPTURE_PIN_MISMATCH")
     capture = json.loads(raw)
-    if (capture["schema"] != "storage-checkpoint-capture-evidence-v1"
+    if (capture["schema"] != "storage-checkpoint-capture-evidence-v2"
             or capture["state"] != "captured_unsigned" or capture["profile"] != "news"
             or capture["checkpoint_id"] != archive.name or capture["instance_id"] != instance_id):
         raise ValueError("STORAGE_RESTORE_CAPTURE_SCOPE_MISMATCH")
@@ -112,6 +112,14 @@ def _read_capture(archive, expected_sha, instance_id):
     facts = {row["component_id"]: row["facts"]["facts"] for row in rows}
     if set(facts) != COMPONENTS or len(rows) != len(COMPONENTS):
         raise ValueError("STORAGE_RESTORE_COMPONENT_SCOPE_MISMATCH")
+    expected_checks = [
+        {"component_id": row["component_id"], "phase": phase, "checked_at": row[key]}
+        for row in rows
+        for phase, key in (("before", "started_at"), ("after", "finished_at"))
+    ]
+    if (not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}", capture["fence_id"])
+            or capture["quiescence_checks"] != expected_checks):
+        raise ValueError("STORAGE_RESTORE_CAPTURE_FENCE_MISMATCH")
     paths = {}
     for component, detail in facts.items():
         name = detail["artifact"]

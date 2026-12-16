@@ -7,7 +7,8 @@ coordinator has established its approved writer window.
 
 from __future__ import annotations
 
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
+from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
 import io
@@ -18,6 +19,7 @@ import re
 import stat
 import subprocess
 import tempfile
+import time
 
 from checkpoint_docker_binding import build_local_docker_cli
 from volume_checkpoint import inventory, make_archive
@@ -327,3 +329,207 @@ def file_volume_capture_callback(target: FileVolumeTarget, checkpoint_id: str):
     _validate_component_id(target.component_id)
     _archive_path(target.archive_directory, checkpoint_id, target.component_id, "tar")
     return lambda: _capture_file(target, checkpoint_id)
+
+
+@dataclass(frozen=True)
+class ObserverLockPin:
+    directory: Path
+    directory_identity: tuple[int, int]
+    lock_identity: tuple[int, int]
+    owner_uid: int
+
+
+@dataclass(frozen=True)
+class ScheduledCapture:
+    archive: Path
+    capture_sha256: str
+    checkpoint_id: str
+
+
+@contextmanager
+def _hold_observer_lock(pin: ObserverLockPin, *, check_stop):
+    """Keep the live D11 lock inode pinned through writer compensation."""
+    import fcntl
+
+    directory = pin.directory
+    if not directory.is_absolute() or directory.resolve(strict=True) != directory:
+        raise ValueError("NEWS_CAPTURE_OBSERVER_DIRECTORY_INVALID")
+    flags = os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    directory_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | flags)
+    lock_fd = None
+
+    def verify():
+        opened = os.fstat(directory_fd)
+        current = directory.stat(follow_symlinks=False)
+        lock = os.fstat(lock_fd)
+        visible = os.stat(".observation-cycle.lock", dir_fd=directory_fd, follow_symlinks=False)
+        if (not os.path.samestat(opened, current) or (opened.st_dev, opened.st_ino) != pin.directory_identity
+                or opened.st_uid != pin.owner_uid or stat.S_IMODE(opened.st_mode) != 0o700
+                or not stat.S_ISREG(lock.st_mode) or not os.path.samestat(lock, visible)
+                or (lock.st_dev, lock.st_ino) != pin.lock_identity or lock.st_nlink != 1
+                or lock.st_uid != pin.owner_uid or stat.S_IMODE(lock.st_mode) != 0o600):
+            raise ValueError("NEWS_CAPTURE_OBSERVER_LOCK_BINDING_CHANGED")
+
+    try:
+        lock_fd = os.open(".observation-cycle.lock", os.O_RDWR | flags, dir_fd=directory_fd)
+        deadline = time.monotonic() + 25
+        while True:
+            check_stop()
+            verify()
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise ValueError("NEWS_CAPTURE_OBSERVER_LOCK_BUSY") from None
+                time.sleep(min(1, remaining))
+        verify()
+        yield
+        verify()
+    finally:
+        if lock_fd is not None:
+            os.close(lock_fd)
+        os.close(directory_fd)
+
+
+def build_scheduled_capture(
+    *, template: dict, template_sha256: str, approved_projects: list[dict], postgres_targets: tuple,
+    writer_backend, archive_uuid: str, observer_lock: ObserverLockPin, check_hold, check_stop,
+    minimum_free_bytes: int, minimum_free_inodes: int, capture_budget_seconds: int = 54,
+):
+    """Build the VM-local `capture_once(identity, *, release_fence)` callback.
+
+    The caller supplies owner-approved template and independent writer/database
+    identities. `check_hold` confirms the current exact RSS pause, dispatch and
+    preparation state. The first coordinator quiescence check releases the
+    caller's admission session only after the writer fence has stopped writers.
+    """
+    from checkpoint_capture_coordinator import _capture_roster
+    from checkpoint_capture_supervisor import PinnedCaptureSupervisor, read_linux_boot_id
+    from news_checkpoint_driver import (
+        REQUIRED_COMPONENTS,
+        _json_bytes,
+        _unique_pairs,
+        capture_from_plan,
+        validate_plan,
+        write_unsigned_evidence,
+    )
+    from postgres_quiescence_probe import build_docker_exec_psql_quiescence_probe
+
+    template = deepcopy(template)
+    validate_plan(template)
+    if (hashlib.sha256(_json_bytes(template)).hexdigest() != template_sha256
+            or template["profile"] != "news"
+            or template["instance_id"] != "news-ru-production-vm113"):
+        raise ValueError("NEWS_CAPTURE_TEMPLATE_PIN_MISMATCH")
+    if (not isinstance(archive_uuid, str) or not re.fullmatch(r"[a-f0-9-]{36}", archive_uuid)
+            or type(minimum_free_bytes) is not int or minimum_free_bytes < 1
+            or type(minimum_free_inodes) is not int or minimum_free_inodes < 1
+            or type(capture_budget_seconds) is not int or not 1 <= capture_budget_seconds <= 300
+            or not callable(check_hold) or not callable(check_stop)):
+        raise ValueError("NEWS_CAPTURE_SCHEDULE_SCOPE_INVALID")
+    known_writers = deepcopy(approved_projects)
+    supervisor = PinnedCaptureSupervisor(approved_projects=known_writers, backend=writer_backend)
+    supervisor.assert_projects(template["projects"])
+    expected_roster = _capture_roster(known_writers)
+    components = {row["component_id"]: row for row in template["components"]}
+    databases = {(components[key]["container_id"], components[key]["database"])
+                 for key in ("news-0", "control-0", "postiz-0")}
+    if (len(databases) != 3 or len(postgres_targets) != 3
+            or {(pin.container_id, pin.database) for pin in postgres_targets} != databases
+            or any(components[f"{group}-roles"]["container_id"] != components[f"{group}-0"]["container_id"]
+                   for group in ("news", "control", "postiz"))
+            or components["postiz-0"]["container_id"] != components["postiz-1"]["container_id"]):
+        raise ValueError("NEWS_CAPTURE_DATABASE_PIN_MISMATCH")
+    archive_root = Path(template["archive_directory"]).parent
+    build_local_docker_cli()
+
+    def capture_once(identity, *, release_fence):
+        if not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{64}", identity) or not callable(release_fence):
+            raise ValueError("NEWS_CAPTURE_CYCLE_IDENTITY_INVALID")
+        checkpoint = "news-vm113-" + identity[:12]
+        archive = archive_root / checkpoint
+        if (archive_root.resolve(strict=True) != archive_root or not archive_root.is_mount()
+                or archive.resolve() != archive):
+            raise ValueError("NEWS_CAPTURE_ARCHIVE_MOUNT_INVALID")
+        mount = subprocess.run(
+            ["findmnt", "--json", "--mountpoint", str(archive_root), "--output", "TARGET,UUID,FSTYPE"],
+            capture_output=True, check=True, timeout=8,
+        )
+        entries = json.loads(mount.stdout)["filesystems"]
+        if entries != [{"target": str(archive_root), "uuid": archive_uuid, "fstype": "ext4"}]:
+            raise ValueError("NEWS_CAPTURE_ARCHIVE_MOUNT_INVALID")
+        boot = read_linux_boot_id()
+        plan = deepcopy(template)
+        plan.update(checkpoint_id=checkpoint, archive_directory=str(archive), fence_id="news-renewal-" + identity)
+        next(row for row in plan["components"] if row["component_id"] == "elastic-repo")["snapshot"] = checkpoint
+        validate_plan(plan)
+        plan_bytes = _json_bytes(plan)
+        plan_path, evidence_path = archive / "plan.json", archive / "capture.json"
+
+        def verify_hold():
+            check_stop()
+            if read_linux_boot_id() != boot or check_hold() is not True:
+                raise ValueError("NEWS_CAPTURE_PAUSE_OR_WORK_CHANGED")
+
+        with _hold_observer_lock(observer_lock, check_stop=check_stop):
+            verify_hold()
+            if archive.exists():
+                _private_directory(archive)
+                if (plan_path.is_symlink() or evidence_path.is_symlink() or not plan_path.is_file()
+                        or not evidence_path.is_file() or plan_path.stat().st_size != len(plan_bytes)
+                        or evidence_path.stat().st_size > 4 * 1024 * 1024 or plan_path.read_bytes() != plan_bytes):
+                    raise ValueError("NEWS_CAPTURE_RECOVERY_REQUIRED")
+                raw = evidence_path.read_bytes()
+                existing = json.loads(raw, object_pairs_hook=_unique_pairs)
+                if (existing.get("schema") != "storage-checkpoint-capture-evidence-v2"
+                        or existing.get("checkpoint_id") != checkpoint or existing.get("fence_id") != plan["fence_id"]
+                        or existing.get("instance_id") != plan["instance_id"] or existing.get("profile") != "news"
+                        or existing.get("state") != "captured_unsigned" or existing.get("writer_roster") != expected_roster
+                        or len(existing.get("captures", ())) != len(REQUIRED_COMPONENTS)
+                        or len(existing.get("quiescence_checks", ())) != 2 * len(REQUIRED_COMPONENTS)
+                        or {row["component_id"] for row in existing["captures"]} != REQUIRED_COMPONENTS):
+                    raise ValueError("NEWS_CAPTURE_RECOVERY_REQUIRED")
+                return ScheduledCapture(archive, hashlib.sha256(raw).hexdigest(), checkpoint)
+
+            capacity = os.statvfs(archive_root)
+            if (capacity.f_bavail * capacity.f_frsize < minimum_free_bytes
+                    or capacity.f_favail < minimum_free_inodes):
+                raise ValueError("NEWS_CAPTURE_ARCHIVE_RESERVE_LOW")
+            for writer in expected_roster:
+                [row] = json.loads(supervisor.docker("inspect", writer["container_id"]))
+                if row["Id"] != writer["container_id"] or row["State"]["Running"] is not True:
+                    raise ValueError("NEWS_CAPTURE_WRITER_NOT_RUNNING")
+            probe = build_docker_exec_psql_quiescence_probe(targets=postgres_targets)
+            archive.mkdir(mode=0o700)
+            write_unsigned_evidence(plan_path, plan)
+            deadline = time.monotonic() + capture_budget_seconds
+            fence_released = False
+
+            def quiescent():
+                nonlocal fence_released
+                check_stop()
+                if time.monotonic() >= deadline:
+                    raise ValueError("NEWS_CAPTURE_WRITER_WINDOW_DEADLINE")
+                if not fence_released:
+                    release_fence()
+                    fence_released = True
+                    verify_hold()
+                return probe() is True and time.monotonic() < deadline
+
+            captured = capture_from_plan(
+                plan=plan, approved_plan_sha256=hashlib.sha256(plan_bytes).hexdigest(),
+                supervisor=supervisor, read_boot_id=read_linux_boot_id, check_quiescence=quiescent,
+            )
+            verify_hold()
+            for writer in expected_roster:
+                [row] = json.loads(supervisor.docker("inspect", writer["container_id"]))
+                if row["Id"] != writer["container_id"] or row["State"]["Running"] is not True:
+                    raise ValueError("NEWS_CAPTURE_WRITER_RECOVERY_FAILED")
+            if not fence_released:
+                raise ValueError("NEWS_CAPTURE_FENCE_NOT_EXERCISED")
+            digest = write_unsigned_evidence(evidence_path, captured)
+            return ScheduledCapture(archive, digest, checkpoint)
+
+    return capture_once

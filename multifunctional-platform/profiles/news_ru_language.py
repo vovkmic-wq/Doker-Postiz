@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
 
 from max_postiz_agent.collectors import (
@@ -13,6 +14,9 @@ from max_postiz_agent.collectors import (
 
 
 _NON_RUSSIAN_CYRILLIC = NON_RUSSIAN_CYRILLIC_CHARS
+# Only canonical centuries I–XXI before an explicit Russian century noun.
+# Remove them from the strict script check, never from the stored source.
+_CENTURY = re.compile(r"\b(?:XXI?|X?(?:IX|IV|V?I{1,3}|V)|X)\b(?=\s+век(?:а|е|у|ом)?\b)")
 
 
 def _script_ratio(text: str) -> tuple[int, float]:
@@ -77,7 +81,9 @@ def validate_russian_material(
     if body_evidence["language"] == "und" and not body_evidence["bulgarian_markers"]:
         return {"accepted": False, "reason_code": "NEWS_RU_BODY_LANGUAGE_UNCERTAIN"}
     if (body_evidence["language"] != "ru" or strict_uncertain_title and (
-            body_evidence["latin_chars"] or body_evidence["other_letters"]
+            body_evidence["other_letters"] or body_evidence["latin_chars"]
+            and any(char.isalpha() and char.casefold() not in "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
+                    for char in _CENTURY.sub("", text))
     )):
         return {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}
     return {"accepted": True, "language": "ru", "title_cyrillic_ratio": title_ratio,

@@ -11,15 +11,22 @@ def test_capture_rejects_modified_and_missing_artifacts(tmp_path):
     archive = tmp_path / "news-checkpoint"
     archive.mkdir()
     captures = []
-    for key in restore.COMPONENTS:
+    for key in sorted(restore.COMPONENTS):
         artifact = archive / (key + ".fixture")
         artifact.write_bytes(key.encode())
-        captures.append({"component_id": key, "facts": {"facts": {
+        captures.append({"component_id": key, "started_at": "2026-12-16T00:00:00Z",
+                         "finished_at": "2026-12-16T00:00:01Z", "facts": {"facts": {
             "artifact": artifact.name, "byte_length": len(key),
             "artifact_sha256": hashlib.sha256(key.encode()).hexdigest(),
         }}})
-    capture = dict(schema="storage-checkpoint-capture-evidence-v1", state="captured_unsigned",
-                   checkpoint_id=archive.name, instance_id="news-fixture", profile="news", captures=captures)
+    checks = [
+        dict(component_id=row["component_id"], phase=phase, checked_at=row[key])
+        for row in captures
+        for phase, key in (("before", "started_at"), ("after", "finished_at"))
+    ]
+    capture = dict(schema="storage-checkpoint-capture-evidence-v2", state="captured_unsigned", fence_id="fixture-fence",
+                   checkpoint_id=archive.name, instance_id="news-fixture", profile="news", captures=captures,
+                   quiescence_checks=checks)
     receipt = restore._encoded(capture)
     (archive / "capture.json").write_bytes(receipt)
     digest = hashlib.sha256(receipt).hexdigest()
@@ -27,6 +34,13 @@ def test_capture_rejects_modified_and_missing_artifacts(tmp_path):
     assert set(facts) == set(paths) == restore.COMPONENTS
     with pytest.raises(ValueError, match="CAPTURE_PIN_MISMATCH"):
         restore._read_capture(archive, "0" * 64, "news-fixture")
+    capture["quiescence_checks"] = checks[:-1]
+    changed = restore._encoded(capture)
+    (archive / "capture.json").write_bytes(changed)
+    with pytest.raises(ValueError, match="CAPTURE_FENCE_MISMATCH"):
+        restore._read_capture(archive, hashlib.sha256(changed).hexdigest(), "news-fixture")
+    capture["quiescence_checks"] = checks
+    (archive / "capture.json").write_bytes(receipt)
     paths["redis"].write_bytes(b"other")
     with pytest.raises(ValueError, match="ARTIFACT_MISMATCH"):
         restore._read_capture(archive, digest, "news-fixture")

@@ -1,9 +1,14 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
+import sys
+from contextlib import contextmanager, nullcontext
+from copy import deepcopy
+from types import SimpleNamespace
 
 import pytest
 
@@ -14,6 +19,123 @@ def _private(path: Path) -> Path:
     path.mkdir(mode=0o700)
     os.chmod(path, 0o700)
     return path
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="D11 uses the native Linux filesystem lock")
+def test_scheduled_capture_observer_lock_refuses_a_replaced_inode(tmp_path):
+    directory = _private(tmp_path / "observer")
+    path = directory / ".observation-cycle.lock"
+    path.touch(mode=0o600)
+    directory_stat, file_stat = directory.stat(), path.stat()
+    pin = capture.ObserverLockPin(
+        directory, (directory_stat.st_dev, directory_stat.st_ino),
+        (file_stat.st_dev, file_stat.st_ino), os.geteuid(),
+    )
+    with capture._hold_observer_lock(pin, check_stop=lambda: None):
+        assert path.stat().st_ino == file_stat.st_ino
+    with pytest.raises(ValueError, match="OBSERVER_LOCK_BINDING_CHANGED"):
+        with capture._hold_observer_lock(pin, check_stop=lambda: None):
+            path.rename(directory / "prior.lock")
+            path.touch(mode=0o600)
+
+
+@pytest.mark.parametrize("case", ["success", "foreign_client", "bad_template"])
+def test_scheduled_capture_releases_registry_fence_only_under_writer_fence(tmp_path, monkeypatch, case):
+    import checkpoint_capture_coordinator as coordinator
+    import checkpoint_capture_supervisor as supervisor
+    import news_checkpoint_driver as driver
+    import postgres_quiescence_probe as quiescence
+    from test_news_checkpoint_driver import _plan
+
+    template = _plan(tmp_path)
+    template["instance_id"] = "news-ru-production-vm113"
+    root = Path(template["archive_directory"])
+    template["archive_directory"] = str(root / "old-checkpoint")
+    postgres = []
+    for group, container in zip(("news", "control", "postiz"), "abc", strict=True):
+        for component in template["components"]:
+            if component["component_id"].startswith(group + "-"):
+                component["container_id"] = container * 64
+                if "database" in component:
+                    component["database"] = component["component_id"].replace("-", "_")
+        postgres.append(quiescence.DockerPostgreSQLTargetPin(group, container * 64, group, group + "_0", "123"))
+    approved = deepcopy(template["projects"])
+    writer_id = approved[0]["writers"][0]["container_id"]
+    actions = []
+
+    @contextmanager
+    def writer_fence(**_):
+        actions.append("stopped")
+        try:
+            yield lambda: "2026-12-16T00:00:00Z"
+        finally:
+            actions.append("restarted")
+
+    def probe():
+        assert actions[:2] == ["stopped", "released"]
+        assert actions[-1] != "restarted"
+        actions.append("postgres")
+        return case != "foreign_client"
+
+    def release():
+        assert actions == ["stopped"]
+        actions.append("released")
+
+    uuid = "00000000-0000-0000-0000-000000000001"
+
+    def docker(command, target):
+        assert command == "inspect" and target == writer_id
+        return json.dumps([{"Id": target, "State": {"Running": True}}])
+
+    backend = SimpleNamespace(
+        docker=docker, _engine=lambda *_: None, cgroup=lambda *_: None, check_drained=lambda *_: None,
+        DOCKER_HOST="unix:///var/run/docker.sock",
+    )
+    monkeypatch.setattr(capture, "_hold_observer_lock", lambda *_args, **_kwargs: nullcontext())
+    monkeypatch.setattr(Path, "is_mount", lambda path: path == root)
+    monkeypatch.setattr(capture.os, "statvfs", lambda _: SimpleNamespace(
+        f_bavail=100, f_frsize=1024, f_favail=20,
+    ), raising=False)
+    monkeypatch.setattr(capture.subprocess, "run", lambda *_args, **_kwargs: SimpleNamespace(
+        stdout=json.dumps({"filesystems": [{"target": str(root), "uuid": uuid, "fstype": "ext4"}]}).encode(),
+    ))
+    monkeypatch.setattr(supervisor, "read_linux_boot_id", lambda: "boot-fixture")
+    monkeypatch.setattr(coordinator, "hold_cooperative_checkpoint_capture", writer_fence)
+    monkeypatch.setattr(quiescence, "build_docker_exec_psql_quiescence_probe", lambda **_: probe)
+    monkeypatch.setattr(driver, "build_callbacks", lambda _: {
+        component: (lambda key=component: {"component_id": key}) for component in driver.REQUIRED_COMPONENTS
+    })
+    template_sha = hashlib.sha256(driver._json_bytes(template)).hexdigest()
+
+    def prepare():
+        return capture.build_scheduled_capture(
+            template=template, template_sha256=template_sha, approved_projects=approved,
+            postgres_targets=tuple(postgres), writer_backend=backend, archive_uuid=uuid, observer_lock=None,
+            check_hold=lambda: True, check_stop=lambda: None, minimum_free_bytes=1024, minimum_free_inodes=10,
+        )
+
+    if case == "bad_template":
+        template["fence_id"] = "wrong"
+        with pytest.raises(ValueError, match="TEMPLATE_PIN_MISMATCH"):
+            prepare()
+        assert not actions
+        return
+    execute = prepare()
+    identity = "a" * 64
+    if case == "foreign_client":
+        with pytest.raises(ValueError, match="WRITERS_NOT_QUIESCENT"):
+            execute(identity, release_fence=release)
+        assert actions == ["stopped", "released", "postgres", "restarted"]
+        with pytest.raises(ValueError, match="RECOVERY_REQUIRED"):
+            execute(identity, release_fence=release)
+        return
+    result = execute(identity, release_fence=release)
+    assert actions == ["stopped", "released", *(["postgres"] * 28), "restarted"]
+    assert result.archive.parent == root and result.checkpoint_id == "news-vm113-" + identity[:12]
+    archive_receipt = (result.archive / "capture.json").read_bytes()
+    assert result.capture_sha256 == hashlib.sha256(archive_receipt).hexdigest()
+    assert json.loads(archive_receipt)["schema"] == "storage-checkpoint-capture-evidence-v2"
+    assert execute(identity, release_fence=lambda: pytest.fail("completed ID must not take another capture")) == result
 
 
 def _separate_devices(monkeypatch, archive: Path):

@@ -447,6 +447,10 @@ def main() -> int:
                 "--project-name", project, "--file", str(compose)]
         if multicluster:
             base.extend(("--file", str(compose.with_name("compose.storage-observer.multicluster.yaml"))))
+        if key_id == "news-storage-verifier":
+            if (instance, profile) != ("news-ru-production-vm113", "news"):
+                raise ValueError("STORAGE_DELEGATION_SCOPE_INVALID")
+            base.extend(("--file", str(compose.with_name("compose.storage-news-renewal.yaml"))))
         base.extend(("--profile", "storage-observation"))
         suspend_base = base.copy()
         invocation = uuid.uuid4().hex[:12]

@@ -9,6 +9,17 @@ _VSEVOLOZHSK_TITLE = "Во Всеволожском районе при туше
 _VSEVOLOZHSK_BODY = "Трагедия произошла в деревне Новосергиевка."
 
 
+@pytest.mark.parametrize("numeral,accepted", [("XIX", True), ("XXI", True), ("XIX News", False),
+                                             ("IIII", False), ("Mix", False), ("XIXa", False)])
+def test_strict_title_review_century_context(numeral, accepted):
+    title = 'Сгоревший корпус "Невской мануфактуры" займут офисы и жильё'
+    result = validate_russian_material(
+        title, f"В Петербурге сохранились кронштейны середины {numeral} века, а на фасадах виден декор.",
+        "ru", allow_uncertain_title=True, strict_uncertain_title=True,
+    )
+    assert result["accepted"] is accepted
+
+
 def test_joint_recheck_recognizes_exact_vsevolozhsk_rss_pair():
     title = _VSEVOLOZHSK_TITLE
     body = _VSEVOLOZHSK_BODY

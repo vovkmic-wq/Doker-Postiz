@@ -135,9 +135,11 @@ def test_renewal(monkeypatch, case):
             rules=rules,
         )
         backend.capture_once.return_value = SimpleNamespace(
-            archive=PurePosixPath("/archive"), receipt=backup
+            archive=PurePosixPath("/archive")
         )
-        backend.restore_isolated_once.return_value = SimpleNamespace(receipt=restore)
+        backend.restore_isolated_once.return_value = SimpleNamespace(
+            archive=PurePosixPath("/archive"), backup=backup, receipt=restore
+        )
         backend.verify_and_attest.return_value = evidence
         backend.clock.return_value = now - timedelta(hours=12)
         assert run_scheduled_cycle(backend=backend, now=backend.clock()) == "updated"

@@ -4,7 +4,7 @@
 """
 
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -124,14 +124,17 @@ def rss_barrier(control, identity, *, timeout=120, clock=time.monotonic, sleep=t
         sleep(1)
     capturing = False
     try:
-        with control() as conn:
+        with ExitStack() as fence:
+            conn = fence.enter_context(control())
             conn.autocommit = True
-            with source_polling_commit_fence(conn, INSTANCE) as current:
-                configured = get_current_profile(conn, INSTANCE)
-                if current != row or not configured or configured["revision"] != profile:
-                    raise ValueError("STORAGE_RSS_PAUSE_CHANGED")
-                capturing = True
-                yield
+            current = fence.enter_context(source_polling_commit_fence(conn, INSTANCE))
+            configured = get_current_profile(conn, INSTANCE)
+            if current != row or not configured or configured["revision"] != profile:
+                raise ValueError("STORAGE_RSS_PAUSE_CHANGED")
+            capturing = True
+            # After all pinned writers stop, close our own session before
+            # the strict zero-client probe. The persisted pause remains.
+            yield fence.close
     finally:
         if owned and capturing:
             current = read()
@@ -264,9 +267,11 @@ def run_scheduled_cycle(*, backend, now: datetime) -> str:
                     }
                 )
             ).hexdigest()
-            with rss_barrier(backend.control_connection, identity):
-                captured = backend.capture_once(identity)
+            with rss_barrier(backend.control_connection, identity) as release_fence:
+                captured = backend.capture_once(identity, release_fence=release_fence)
             restored = backend.restore_isolated_once(identity, captured, paused=True)
+            if restored.archive != captured.archive:
+                raise ValueError("STORAGE_RESTORE_ARCHIVE_CHANGED")
             signed = backend.verify_and_attest(identity, captured, restored)
             proof = next_checkpoint(
                 state["mandate"],
@@ -277,7 +282,7 @@ def run_scheduled_cycle(*, backend, now: datetime) -> str:
                 previous_sequence=state["sequence"],
                 previous_digest=state["digest"],
                 archive=captured.archive,
-                backup=captured.receipt,
+                backup=restored.backup,
                 restore=restored.receipt,
                 now=backend.clock(),
             )
