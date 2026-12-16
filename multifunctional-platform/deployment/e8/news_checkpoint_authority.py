@@ -162,3 +162,48 @@ def issue_mandated_checkpoint(
     )
     return {**boundary, "owner_pair_bytes": pair_bytes, "renewal_sequence": proof["sequence"],
             "renewal_sha256": proof["digest"]}
+
+
+def prepare_generation_request(*, pins, checkpoint_id, fence_id, authority_key_id,
+                               authority_public_key_bytes, authority_public_key_sha256,
+                               expected_ledger_head_sha256, sequence_floor, restore_bytes):
+    """Render the offline issuer inputs deterministically from the controller's trusted pins."""
+    if (set(pins) != _HASHED_INPUTS - {"request", "owner_lock"}
+            or sha256(restore_bytes).hexdigest() != pins["restore"]
+            or type(sequence_floor) is not int or sequence_floor < 1):
+        raise ValueError("STORAGE_CHECKPOINT_AUTHORITY_INPUT_PIN_MISMATCH")
+    import re
+    if (not re.fullmatch(r"news-vm113-[a-f0-9]{12}", checkpoint_id)
+            or any(not isinstance(value, str) or not re.fullmatch("[a-f0-9]{64}", value)
+                   for value in pins.values())):
+        raise ValueError("STORAGE_CHECKPOINT_AUTHORITY_SCOPE_INVALID")
+    scope = dict(instance_id=INSTANCE, profile="news", checkpoint_id=checkpoint_id,
+                 fence_id=fence_id, deployment_sha256=pins["deployment"])
+    lock = dict(**scope, schema="news-rss-recovery-owner-lock-v1", state="candidate",
+                operation="new_collection", publication_authority=False,
+                source_sequence=sequence_floor, restored_sequence=sequence_floor + 1,
+                authority_public_key_sha256=authority_public_key_sha256,
+                expected_ledger_head_sha256=expected_ledger_head_sha256,
+                capture_evidence_sha256=pins["capture"],
+                **{name + "_sha256": pins[name] for name in (
+                    "policy", "capture_plan", "backup", "restore", "source_runtime", "restored_runtime")})
+    lock_bytes = canonical_json(lock)
+    scope["owner_lock_sha256"] = sha256(lock_bytes).hexdigest()
+    common = dict(**scope, schema="storage-owner-generation-receipt-v1", source_receipt_sha256=None)
+    request = dict(
+        request_id="vm113-news-" + checkpoint_id.removeprefix("news-vm113-") + "-ownerpair-v1",
+        authority_key_id=authority_key_id, authority_public_key_sha256=authority_public_key_sha256,
+        expected_ledger_head_sha256=expected_ledger_head_sha256, sequence_floor=sequence_floor,
+        expected_source_runtime_sha256=pins["source_runtime"],
+        expected_restored_runtime_sha256=pins["restored_runtime"],
+        source_payload=dict(**common, role="source", sequence=sequence_floor,
+                            runtime_sha256=pins["source_runtime"], restore_receipt_sha256=None),
+        restored_payload_template=dict(**common, role="restored", sequence=sequence_floor + 1,
+                                       runtime_sha256=pins["restored_runtime"], restore_receipt_sha256=pins["restore"]),
+        **{"expected_" + name: value for name, value in scope.items()})
+    _normalize_request(**request, authority_public_key_bytes=authority_public_key_bytes,
+                       restore_receipt_bytes=restore_bytes)
+    return lock_bytes, canonical_json(dict(
+        **request, schema="storage-owner-generation-issue-request-v1",
+        authority_public_key_pem_b64=base64.b64encode(authority_public_key_bytes).decode("ascii"),
+        restore_receipt_b64=base64.b64encode(restore_bytes).decode("ascii")))

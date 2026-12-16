@@ -127,3 +127,26 @@ def test_exact_retry_uses_the_previously_issued_pair(issuance, monkeypatch):
     ))
     assert authority.issue_mandated_checkpoint(**args)["owner_pair_bytes"] == pair
     assert calls[-2:] == ["reserve", ("boundary", b"a")]
+
+
+def test_generation_request_stable_and_bound():
+    import json
+
+    key = Ed25519PrivateKey.generate()
+    pins = {k: _sha(k.encode()) for k in authority._HASHED_INPUTS - {"request", "owner_lock"}}
+    args = dict(pins=pins, checkpoint_id="news-vm113-111122223333", fence_id="fence-1",
+                authority_key_id="owner-generation", authority_public_key_bytes=_pem(key),
+                authority_public_key_sha256=_sha(key.public_key().public_bytes_raw()),
+                expected_ledger_head_sha256="b" * 64, sequence_floor=15, restore_bytes=b"restore")
+    lock, request = authority.prepare_generation_request(**args)
+    assert authority.prepare_generation_request(**args) == (lock, request)
+    assert json.loads(lock)["publication_authority"] is False
+    parsed = json.loads(request)
+    assert parsed["expected_owner_lock_sha256"] == _sha(lock)
+    assert parsed["source_payload"]["sequence"] == 15
+    assert parsed["restored_payload_template"]["sequence"] == 16
+    assert parsed["restored_payload_template"]["restore_receipt_sha256"] == pins["restore"]
+    for change in (dict(restore_bytes=b"wrong"), dict(checkpoint_id="foreign"),
+                   dict(sequence_floor=True), dict(pins=dict(pins, policy=""))):
+        with pytest.raises(ValueError):
+            authority.prepare_generation_request(**(args | change))
