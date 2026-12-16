@@ -361,10 +361,18 @@ def test_exact_01528_rss_parser_persists_raw_through_c05_and_synthetic_transport
         "E8-news-mchs-rss-01528-2026-12-13",
         "E8-news-multisource-01528-2026-12-13",
         "E8-news-recovery-01528-2026-12-13",
+        "E8-news-rss-sections-01528-2026-12-17",
     ):
         entry = addenda[addendum_id]
         assert entry["package_version"] == "0.15.28"
-        current_files.update(entry["files"])
+        if addendum_id == "E8-news-rss-sections-01528-2026-12-17":
+            # Verify the live checkout separately from the immutable E0 parser below.
+            for path, digest in entry["files"].items():
+                assert hashlib.sha256((ROOT / path).read_bytes().replace(b"\r\n", b"\n")).hexdigest() == digest, path
+            current_files.update({k: v for k, v in entry["files"].items()
+                                  if k.startswith("multifunctional-platform/")})
+        else:
+            current_files.update(entry["files"])
     for relative, historical in ingestion["source"].items():
         root = ROOT if relative.startswith("multifunctional-platform/") else PINNED_SOURCE
         expected = current_files.get(

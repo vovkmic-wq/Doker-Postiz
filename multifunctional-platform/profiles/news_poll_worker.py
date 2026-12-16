@@ -397,11 +397,16 @@ def poll_activated_source(
             feed_response_start = len(capture_http.responses)
             feed_started = True
             compiled = compile_collector_source(source)
+            regional_rss = (profile["profile"] == "news" and source["kind"] == "rss"
+                            and profile["pipeline"].get("translation") == "none"
+                            and profile["topics"]["languages"] == ["ru"])
+            excluded_sections = []
+            options = {"excluded_sections": excluded_sections} if regional_rss and collector is None else {}
             recovering = (profile["profile"] == "news" and source["kind"] in {"html", "rss"}
                           and parked(snapshot["poll_state"]))
             try:
                 items, next_cursor = parse(
-                    compiled, {} if recovering else snapshot["cursor"] or {}, capture_http, root
+                    compiled, {} if recovering else snapshot["cursor"] or {}, capture_http, root, **options
                 )
             except Exception as exc:
                 if (getattr(exc, "code", None) != "ARTICLE_SELECTOR_NO_MATCH"
@@ -429,10 +434,16 @@ def poll_activated_source(
                 from legacy_collector_adapter import candidates_from_legacy_items, partition_rss_items
                 items_seen = len(items) if isinstance(items, list) else 0
                 rejected = {}
-                if (profile["profile"] == "news" and source["kind"] == "rss"
-                        and profile["pipeline"].get("translation") == "none"
-                        and profile["topics"]["languages"] == ["ru"]):
+                if regional_rss:
                     items, rejected = partition_rss_items(source_id, items)
+                    if excluded_sections:
+                        # Сохраняем исходную нумерацию и для последующих ошибок записи в БД.
+                        items_seen += len(excluded_sections)
+                        excluded = set(excluded_sections)
+                        positions = [i for i in range(1, items_seen + 1) if i not in excluded]
+                        rejected = {key: [positions[i - 1] for i in group]
+                                    for key, group in rejected.items()}
+                        rejected["SOURCE_ARTICLE_URL_OUTSIDE_POLICY"] = excluded_sections
                 else:
                     candidates_from_legacy_items(source_id, items)
         except Exception as exc:

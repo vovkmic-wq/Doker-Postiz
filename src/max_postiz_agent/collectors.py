@@ -209,6 +209,10 @@ def recheck_news_ru_language(title, body, title_evidence, body_evidence):
     return True
 
 
+class _OutsideArticleSection(AgentError):
+    """URL прошёл проверку адреса и пути, но раздел не включён в сбор."""
+
+
 def validate_item_source_url(source, url):
     """Bind a collected article URL to its source's explicit origin/path allowlist."""
     policy = source.get("article_url_policy") if isinstance(source, dict) else None
@@ -253,14 +257,14 @@ def validate_item_source_url(source, url):
         if not any(decoded_path == prefix.rstrip("/")
                    or decoded_path.startswith(prefix.rstrip("/") + "/")
                    for prefix in prefixes):
-            raise ValueError
+            raise _OutsideArticleSection("SOURCE_ARTICLE_URL_OUTSIDE_POLICY", 409)
         return canonical_url(url)
     except (ValueError, TypeError, AttributeError) as exc:
         raise AgentError("SOURCE_ARTICLE_URL_OUTSIDE_POLICY", 409) from exc
 
 
 # Собираем материалы разрешённого веб-источника.
-def collect_web(source, cursor, http, root):
+def collect_web(source, cursor, http, root, *, excluded_sections=None):
     # Этот профиль обслуживает строгий серверный сборщик с доказательствами
     # лицензии и полными ссылками. Общий HTML-парсер не может заменить его.
     if source.get("extraction_profile") == "server_science":
@@ -301,7 +305,13 @@ def collect_web(source, cursor, http, root):
             if time is None:
                 time = entry.get("updated_parsed")
             published = calendar.timegm(time) if time else None
-            article_url = validate_item_source_url(source, canonical_url(link))
+            try:
+                article_url = validate_item_source_url(source, canonical_url(link))
+            except _OutsideArticleSection:
+                if excluded_sections is None:
+                    raise
+                excluded_sections.append(len(items) + len(excluded_sections) + 1)
+                continue
             parser_language = entry.get("language") or feed.feed.get("language") or "auto"
             items.append(
                 Item(
@@ -319,6 +329,8 @@ def collect_web(source, cursor, http, root):
                     {"source_language_hint": source.get("language_hint", "auto")},
                 )
             )
+        if excluded_sections and not items:
+            raise AgentError("SOURCE_ARTICLE_URL_OUTSIDE_POLICY", 409)
     # Обрабатываем ветвь при условии: source['type'] == 'html'.
     elif source["type"] == "html":
         from .config import inside, parse_json

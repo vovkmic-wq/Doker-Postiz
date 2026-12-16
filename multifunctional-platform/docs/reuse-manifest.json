@@ -7719,6 +7719,20 @@
         "No legacy runtime import or automatic source activation",
         "Preparation limited to 20000 characters"
       ]
+    },
+    {
+      "id": "E8-news-rss-sections-01528-2026-12-17",
+      "baseline_commit": "d89941cc2070653d9205567052022eea9e8533f4",
+      "package_version": "0.15.28",
+      "classification": "news_ru_rss_section_isolation",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/profiles/legacy_collector_adapter.py": "d354d0899c573a606f3fb7e926919c429dea30d04563319c033f37e7d9d5c496",
+        "multifunctional-platform/profiles/news_poll_worker.py": "5e48b38153c55f5d4af644d196ca6f867268298b300e1b364cda8a833de65c2f",
+        "multifunctional-platform/profiles/test_legacy_collector_runtime.py": "31a2cd1716d714056f1a64facaab02b39ae0b81ea6c4697cf1e8fb1d359a0036",
+        "multifunctional-platform/profiles/test_news_poll_worker.py": "8077a090ac78bcdb8b61804159d706f5b226e287a426f3aaae4cdf9519100647",
+        "src/max_postiz_agent/collectors.py": "cc820a9102aeece8cbb9b6e8c65f48564a38e055d8d57c63a1995f648a1958f7"
+      }
     }
   ]
 }

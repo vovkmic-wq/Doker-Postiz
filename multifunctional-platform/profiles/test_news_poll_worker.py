@@ -1080,3 +1080,57 @@ def test_parked_feed_uses_unconditional_poll_and_keeps_good_neighbours(monkeypat
     assert result["items_seen"] == 3 and result["candidates"] == 2
     assert seen["poll_state"]["item_rejected"] == {"LEGACY_ITEM_TEXT_INVALID": [2]}
     assert seen["poll_state"]["consecutive_failures"] == 0
+
+
+@pytest.mark.parametrize("section,keep,ru,success", [
+    (b"/video/story", True, True, True),
+    (b"/video/story", False, True, False),
+    (b"/video/story", True, False, False),
+    (b"/1/%2e%2e/story", True, True, False),
+    (b"https://other.example.test/story", True, True, False),
+])
+def test_rss_section_isolation(monkeypatch, tmp_path, section, keep, ru, success):
+    import news_poll_worker as worker
+
+    record = profile_record()
+    config = record["config"]
+    if ru:
+        config["topics"]["languages"] = ["ru"]
+        config["pipeline"] = {"translation": "none", "independent_review": "required"}
+        config["sources"][0]["collector"]["language_hint"] = "ru"
+        _, record["revision"] = canonical_config(config)
+    activation = activation_for(record)
+    url = section if section.startswith(b"https:") else b"https://news.example.test" + section
+    skipped = b"<item><title>Other</title><link>" + url + b"</link></item>"
+    bad = b"<item><guid>short</guid><title>Short</title><link>https://news.example.test/1/b</link></item>"
+    body = FEED.replace(b"<item>", skipped + bad + b"<item>") if keep else (
+        FEED.split(b"<item>")[0] + skipped + b"</channel></rss>")
+    _, http = make_http(body=body)
+    raw = C05RawAssetAdapter(VolumeAssetStore(tmp_path / "c05"), principal={
+        "subject": "news-worker", "write_scopes": ["source"], "read_scopes": ["source"]})
+    seen = {}
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: snapshot())
+    monkeypatch.setattr(worker, "commit_source_poll_outcome", lambda *a, **kw: {"revision": 1})
+
+    def commit(connection, **kwargs):
+        seen.update(kwargs)
+        return {"page": {"cursor_revision": 1}, "candidates": kwargs["items"], "poll": {"revision": 1}}
+
+    monkeypatch.setattr(worker, "commit_legacy_poll_batch", commit)
+    try:
+        result = poll_activated_source(
+            profile_record=record, activation=activation, source_id="feed-one",
+            activation_reader=lambda: activation, activation_fence=lambda: nullcontext(activation),
+            connection=LockConnection(), http=http, raw_store=raw, root=ROOT, now=lambda: NOW,
+        )
+    finally:
+        http.close()
+    if not success:
+        assert not seen and result["error_code"] == "SOURCE_ARTICLE_URL_OUTSIDE_POLICY"
+        return
+    assert result["status"] == "success"
+    assert result["items_seen"] == 3 and result["candidates"] == 1
+    assert seen["poll_state"]["item_rejected"] == {
+        "SOURCE_ARTICLE_URL_OUTSIDE_POLICY": [1], "LEGACY_ITEM_TEXT_INVALID": [2],
+    }
+    assert seen["items"][0].url == "https://news.example.test/1"
