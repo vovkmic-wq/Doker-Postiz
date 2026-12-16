@@ -40,7 +40,25 @@ class C05RawAssetAdapter:
                 },
             },
         }
-        started = self.store.begin(self.principal, request)
+        try:
+            started = self.store.begin(self.principal, request)
+        except AssetError as error:
+            # У старых текстовых RSS граница пробы могла пройти внутри символа.
+            # Повторно сверяем всю спецификацию только для завершённой операции.
+            if (error.code != "INPUT_CONFLICT" or media_type != "application/octet-stream"
+                    or len(content) <= 8192 or b"\x00" in content):
+                raise
+            try:
+                content.decode("utf-8")
+            except UnicodeDecodeError:
+                raise error from None
+            prior = self.store.inspect_upload(self.principal, operation_id)
+            if prior["state"] != "finalized":
+                raise
+            legacy = {**request, "spec": {**request["spec"], "media_type": "text/plain"}}
+            started = self.store.begin(self.principal, legacy)
+            if started != prior:
+                raise
         if started["state"] == "finalized":
             return self._verified_receipt(started["record"], digest, len(content))
         upload = started["upload"]

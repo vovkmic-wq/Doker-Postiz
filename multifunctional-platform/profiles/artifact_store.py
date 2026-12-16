@@ -1420,7 +1420,8 @@ class VolumeAssetStore:
             }
 
     def reclaim_finalized_staging(
-        self, principal: dict[str, Any], request: dict[str, Any]
+        self, principal: dict[str, Any], request: dict[str, Any], *,
+        rss_receipt_sha256: str | None = None,
     ) -> dict[str, Any]:
         """Remove temporary chunks for one finalized upload with a verified object."""
         if not isinstance(request, dict) or set(request) != {"upload_id", "asset"}:
@@ -1437,6 +1438,18 @@ class VolumeAssetStore:
             if upload["state"] != "finalized":
                 raise AssetError("STAGING_RECLAIM_NOT_FINALIZED")
             record = json.loads(upload["record"])
+            if rss_receipt_sha256 is not None:
+                # Повторная сверка под блокировкой SQLite непосредственно перед очисткой.
+                finalized = datetime.fromisoformat(record["finalized_at"].replace("Z", "+00:00"))
+                if (
+                    upload["scope"] != "source" or upload["mode"] != "create"
+                    or upload["operation_id"] != "raw-" + asset["sha256"][:48]
+                    or upload["trace_id"] != "source-raw-" + asset["sha256"][:32]
+                    or finalized.tzinfo is None
+                    or finalized > datetime.now(timezone.utc) - timedelta(days=1)
+                    or hashlib.sha256(upload["record"].encode()).hexdigest() != rss_receipt_sha256
+                ):
+                    raise AssetError("STAGING_RECLAIM_RSS_INELIGIBLE")
             if record["asset"] != asset:
                 raise AssetError("INPUT_CONFLICT")
             object_name = f"{asset['asset_id']}-{asset['revision']}-{asset['sha256']}"
