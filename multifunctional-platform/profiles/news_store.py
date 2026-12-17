@@ -1028,6 +1028,7 @@ def read_event_digest(connection, profile_record: dict[str, Any], *,
                and source["rights"]["status"] == "verified"
                and "summary" in source["rights"]["allowed_uses"]]
     projection = ""
+    priority = ""
     gate = "gate_accepted"
     claim_filter = ""
     if prepare_title_rechecks:
@@ -1035,6 +1036,9 @@ def read_event_digest(connection, profile_record: dict[str, Any], *,
                 or config["pipeline"]["translation"] != "none"):
             raise NewsStoreError("NEWS_RU_NO_TRANSLATION_PROFILE_REQUIRED")
         projection = ", NOT gate_accepted AS recheck_title"
+        # Отбор до LIMIT оставляет место прошедшим фильтр новостям даже при
+        # наплыве заголовков, которым нужна дополнительная языковая проверка.
+        priority = "recheck_title ASC, "
         gate = (
             "gate_accepted OR (" + TITLE_LANGUAGE_RECHECK_CONDITION_SQL
             + " AND decision='new_event' AND published_at BETWEEN extract(epoch FROM now()) - %s "
@@ -1062,7 +1066,8 @@ def read_event_digest(connection, profile_record: dict[str, Any], *,
             "AND event_id IS NOT NULL AND (" + gate + ") " + claim_filter + "AND gate_requested_use='summary' "
             "AND COALESCE(updated_at,published_at) BETWEEN extract(epoch FROM now()) - %s "
             "AND extract(epoch FROM now()) ORDER BY event_id,event_time DESC,received_at DESC,observation_id) "
-            "AS recent WHERE (%s::text IS NULL OR observation_id=%s) ORDER BY event_time DESC,event_id LIMIT 20",
+            "AS recent WHERE (%s::text IS NULL OR observation_id=%s) ORDER BY "
+            + priority + "event_time DESC,event_id LIMIT 20",
             (config["instance_id"], sources, observation_id, observation_id,
              *recheck_params, max_age, observation_id, observation_id),
         )

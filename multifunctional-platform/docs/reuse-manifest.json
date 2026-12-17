@@ -7733,6 +7733,17 @@
         "multifunctional-platform/profiles/test_news_poll_worker.py": "8077a090ac78bcdb8b61804159d706f5b226e287a426f3aaae4cdf9519100647",
         "src/max_postiz_agent/collectors.py": "cc820a9102aeece8cbb9b6e8c65f48564a38e055d8d57c63a1995f648a1958f7"
       }
+    },
+    {
+      "id": "E8-news-ready-priority-01528-2026-12-17",
+      "baseline_commit": "2b46de3ee0c7f0dc4239b03433f8ad6158e31088",
+      "package_version": "0.15.28",
+      "classification": "news_ru_prepare_priority",
+      "hash_algorithm": "sha256-lf-normalized",
+      "files": {
+        "multifunctional-platform/profiles/news_store.py": "1a75aec3e86c89b653e50066d0c1483bf58d0c5fe01deae938a59972e4bc66e3",
+        "multifunctional-platform/profiles/test_news_store.py": "ba2c7509a1190200e4dc3e49c9d0669cfbbfb8be30031ef09065bbf743891622"
+      }
     }
   ]
 }

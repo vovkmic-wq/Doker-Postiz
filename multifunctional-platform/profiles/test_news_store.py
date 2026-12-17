@@ -380,6 +380,33 @@ class _RollbackFixture(Exception):
     pass
 
 
+def test_postgres_news_ready_before_newer_title_recheck(pg_connection):
+    from news_store import read_event_digest
+
+    config = profile("news-priority-fixture")
+    config["topics"].update(include=["транспорт", "свалка"], languages=["ru"])
+    config["pipeline"] = {"translation": "none", "independent_review": "required"}
+    config["sources"][0]["collector"]["language_hint"] = "ru"
+    record = {"config": config, "revision": 7}
+    now = time.time()
+    for i, (title, body) in enumerate((
+        ("В Петербурге открыли новый маршрут", "В Петербурге общественный транспорт вышел на новый маршрут для жителей города."),
+        ("Свалка рядом с дачным посёлком", "Внезапная свалка строительного мусора появилась в Ломоносовском районе Ленобласти."),
+    )):
+        item = candidate(url=f"https://article.example.test/story-{i}", external_id=f"story-{i}",
+                         title=title, text=body, language="ru", requested_use="summary", published_at=now - 90 + i)
+        if i:
+            item.update(language="und", language_gate_reason="NEWS_RU_TITLE_LANGUAGE_UNCERTAIN")
+        result = record_candidate(pg_connection, profile=config, candidate=item)
+        assert result["persisted"]
+        if i:
+            assert result["gate"]["reason_codes"] == ["LANGUAGE_NOT_ALLOWED_OR_UNKNOWN", "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN"]
+    events = read_event_digest(pg_connection, record, prepare_title_rechecks=True)["events"]
+    assert [row["recheck_title"] for row in events] == [False, True]
+    assert events[0]["event_time"] < events[1]["event_time"]
+    assert [row["url"] for row in read_event_digest(pg_connection, record)["events"]] == [events[0]["url"]]
+
+
 def test_postgres_long_russian_original_replay(pg_connection):
     config = profile("news-long-fixture")
     config["topics"].update(include=["транспорт"], languages=["ru"])
