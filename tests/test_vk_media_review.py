@@ -296,13 +296,20 @@ def change_authority(case, change):
             case.consent_path.write_text("{}", encoding="utf8")
 
 
-@pytest.mark.parametrize("change", [None, "revoked", "changed", "deleted", "consent"])
+@pytest.mark.parametrize("change", [None, "revoked", "changed", "deleted", "consent", "stale"])
 def test_final_locked_db_promotion_revalidates_acceptance_in_same_session(reviewed, change, monkeypatch):
+    from max_postiz_agent import platform_management
+
     case = reviewed
+    # On Windows datetime.timestamp() and time.time() can round one tick
+    # differently. Give the synthetic readback a definite order on one clock.
+    started = time.time()
+    monkeypatch.setattr(platform_management, "now", lambda: started)
     calls = []
     def route(*args):
         calls.append("read_only")
         _, _, value = accepted_receipt(case)
+        value["evidence"]["proof"]["observed_at"] = started + (-0.001 if change == "stale" else 0.001)
         worker._save(case.path, case.journal, "confirmed", external_id=value["external_id"], permalink=value["permalink"],
                      proof=value["evidence"]["proof"])
         change_authority(case, change)
