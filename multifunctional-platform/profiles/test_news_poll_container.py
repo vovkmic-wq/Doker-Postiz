@@ -13,6 +13,7 @@ def test_worker_image_copies_all_local_runtime_modules_and_pins_01528():
     dockerfile = (ROOT / "Dockerfile.news-poll-worker").read_text(encoding="utf-8")
     required = {
         "artifact_store.py", "artifact_raw_adapter.py", "legacy_collector_adapter.py",
+        "news_public_channel.py",
         "news_events.py", "news_filter.py", "news_pipeline.py", "news_poll_snapshot.py",
         "news_source_recovery.py", "news_poll_worker.py", "news_poll_runner.py", "news_poll_admission_client.py",
         "news_poll_reconciliation.py", "news_store.py",

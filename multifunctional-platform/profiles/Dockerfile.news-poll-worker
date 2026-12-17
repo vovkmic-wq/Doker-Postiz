@@ -7,6 +7,7 @@ WORKDIR /opt/news-poll-worker
 COPY multifunctional-platform/profiles/artifact_store.py ./
 COPY multifunctional-platform/profiles/artifact_raw_adapter.py ./
 COPY multifunctional-platform/profiles/legacy_collector_adapter.py ./
+COPY multifunctional-platform/profiles/news_public_channel.py ./
 COPY multifunctional-platform/profiles/news_events.py ./
 COPY multifunctional-platform/profiles/news_filter.py ./
 COPY multifunctional-platform/profiles/news_pipeline.py ./

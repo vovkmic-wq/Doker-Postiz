@@ -214,8 +214,8 @@ def test_legacy_poll_adapter_rejects_invalid_batch_before_store(monkeypatch):
 def test_ru_no_translation_gate_is_persisted_on_collected_observation(monkeypatch):
     item = collectors.Item(
         external_id="ru-mixed-1",
-        title="Смешанная headline для проверки",
-        text="Российские учёные сообщили о новом событии после длительных наблюдений today.",
+        title="РЎРјРµС€Р°РЅРЅР°СЏ headline РґР»СЏ РїСЂРѕРІРµСЂРєРё",
+        text="Р РѕСЃСЃРёР№СЃРєРёРµ СѓС‡С‘РЅС‹Рµ СЃРѕРѕР±С‰РёР»Рё Рѕ РЅРѕРІРѕРј СЃРѕР±С‹С‚РёРё РїРѕСЃР»Рµ РґР»РёС‚РµР»СЊРЅС‹С… РЅР°Р±Р»СЋРґРµРЅРёР№ today.",
         url="https://news.example.test/ru-mixed-1",
         published_at=1795694400.0,
         language="ru",
@@ -362,12 +362,22 @@ def test_exact_01528_rss_parser_persists_raw_through_c05_and_synthetic_transport
         "E8-news-multisource-01528-2026-12-13",
         "E8-news-recovery-01528-2026-12-13",
         "E8-news-rss-sections-01528-2026-12-17",
+        "E8-news-ready-priority-receipt-01528-2026-12-18",
+        "E8-news-public-channels-01528-2026-12-18",
     ):
         entry = addenda[addendum_id]
         assert entry["package_version"] == "0.15.28"
-        if addendum_id == "E8-news-rss-sections-01528-2026-12-17":
+        if addendum_id in (
+            "E8-news-rss-sections-01528-2026-12-17",
+            "E8-news-ready-priority-receipt-01528-2026-12-18",
+            "E8-news-public-channels-01528-2026-12-18",
+        ):
             # Verify the live checkout separately from the immutable E0 parser below.
             for path, digest in entry["files"].items():
+                if addendum_id == "E8-news-rss-sections-01528-2026-12-17" and path == "multifunctional-platform/profiles/test_legacy_collector_runtime.py":
+                    successor = addenda["E8-news-public-channels-01528-2026-12-18"]
+                    assert digest == "31a2cd1716d714056f1a64facaab02b39ae0b81ea6c4697cf1e8fb1d359a0036"
+                    digest = successor["files"][path]
                 assert hashlib.sha256((ROOT / path).read_bytes().replace(b"\r\n", b"\n")).hexdigest() == digest, path
             current_files.update({k: v for k, v in entry["files"].items()
                                   if k.startswith("multifunctional-platform/")})
