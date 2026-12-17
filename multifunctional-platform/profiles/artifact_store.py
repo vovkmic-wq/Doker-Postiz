@@ -10,6 +10,7 @@ import re
 import sqlite3
 import stat
 import uuid
+import zlib
 from collections.abc import Iterator
 from contextlib import ExitStack, closing, contextmanager
 from datetime import datetime, timedelta, timezone
@@ -99,14 +100,67 @@ def _sniff(data: bytes) -> str:
     return "application/octet-stream"
 
 
-def _hash_file(path: Path) -> tuple[int, str]:
-    digest = hashlib.sha256()
-    byte_length = 0
+_RSS_MAGIC = b"\x00C05-RSS-Z1\x00"
+_MAX_XML = 16 * 1024 * 1024
+
+
+def _unpack_xml(stream, size, digest):
+    """Decode only a smaller stored frame. Original bytes always win at equal size."""
+    physical = os.fstat(stream.fileno()).st_size
+    if physical == size:
+        return None
+    if not 0 < physical < size <= _MAX_XML or stream.read(len(_RSS_MAGIC)) != _RSS_MAGIC:
+        raise AssetError("HASH_MISMATCH")
+    decoder = zlib.decompressobj()
+    try:
+        data = decoder.decompress(stream.read(physical), size + 1)
+    except zlib.error as exc:
+        raise AssetError("HASH_MISMATCH") from exc
+    if (len(data) != size or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail
+            or hashlib.sha256(data).hexdigest() != digest):
+        raise AssetError("HASH_MISMATCH")
+    return data
+
+
+def _object_hash(path, record):
+    size, digest = record["byte_length"], record["asset"]["sha256"]
     with path.open("rb") as stream:
-        while block := stream.read(1024 * 1024):
-            digest.update(block)
-            byte_length += len(block)
-    return byte_length, digest.hexdigest()
+        if _unpack_xml(stream, size, digest) is not None:
+            return size, digest
+        return size, hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _pack_news_xml(path, upload, record):
+    """Keep the original C05 identity and verify the compressed file before replacement."""
+    size, digest = record["byte_length"], record["asset"]["sha256"]
+    if (os.environ.get("C05_NEWS_XML_COMPRESSION") != "1" or not 512 <= size <= _MAX_XML
+            or upload["owner"] != "news-worker:news-ru-production-vm113"
+            or upload["scope"] != "source" or upload["mode"] != "create"
+            or upload["operation_id"] != "raw-" + digest[:48]
+            or upload["trace_id"] != "source-raw-" + digest[:32]):
+        return
+    data = path.read_bytes()
+    if not re.match(rb"(?:\xef\xbb\xbf)?\s*<(?:\?xml\b|rss\b|feed\b|rdf:RDF\b)", data):
+        return
+    packed = _RSS_MAGIC + zlib.compress(data, level=3)
+    if len(packed) >= size:
+        return
+    temp = path.with_name("assembled.packed")
+    with temp.open("xb") as out:
+        try:
+            out.write(packed)
+            out.flush()
+            os.fsync(out.fileno())
+        except BaseException:
+            out.close()
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        if _object_hash(temp, record) != (size, digest):
+            raise AssetError("HASH_MISMATCH")
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def _validate_spec(spec: dict[str, Any]) -> None:
@@ -512,14 +566,14 @@ class VolumeAssetStore:
                 if not target.exists():
                     if not assembled.is_file():
                         raise AssetError("ASSET_INCOMPLETE")
-                    assembled_size, digest = _hash_file(assembled)
+                    assembled_size, digest = _object_hash(assembled, record)
                     if (
                         digest != record["asset"]["sha256"]
                         or assembled_size != record["byte_length"]
                     ):
                         raise AssetError("HASH_MISMATCH")
                     os.replace(assembled, target)
-                object_size, digest = _hash_file(target)
+                object_size, digest = _object_hash(target, record)
                 if digest != record["asset"]["sha256"] or object_size != record["byte_length"]:
                     raise AssetError("HASH_MISMATCH")
                 db.execute(
@@ -658,6 +712,7 @@ class VolumeAssetStore:
                 (_canonical(record), object_name, upload_id),
             )
             db.commit()
+            _pack_news_xml(path, row, record)
             os.replace(path, target)
             db.execute(
                 "INSERT INTO assets(asset_id,revision,sha256,record,owner,scope,object_name) "
@@ -855,8 +910,12 @@ class VolumeAssetStore:
         if path.is_symlink() or not path.is_file():
             raise AssetError("ASSET_INCOMPLETE")
         with path.open("rb") as stream:
-            stream.seek(offset)
-            data = stream.read(limit)
+            decoded = _unpack_xml(stream, record["byte_length"], record["asset"]["sha256"])
+            if decoded is None:
+                stream.seek(offset)
+                data = stream.read(limit)
+            else:
+                data = decoded[offset:offset + limit]
         import base64
 
         return {
@@ -1172,8 +1231,7 @@ class VolumeAssetStore:
         object_path = self.objects / expected_name
         if object_path.is_symlink() or not object_path.is_file():
             raise AssetError("ASSET_INCOMPLETE")
-        if (object_path.stat().st_size != record["byte_length"]
-                or _hash_file(object_path) != (record["byte_length"], ref["sha256"])):
+        if _object_hash(object_path, record) != (record["byte_length"], ref["sha256"]):
             raise AssetError("HASH_MISMATCH")
 
     def purge(
@@ -1341,9 +1399,8 @@ class VolumeAssetStore:
                 object_path = self.objects / object_name
                 if object_path.is_symlink() or not object_path.is_file():
                     raise AssetError("ASSET_INCOMPLETE")
-                object_size, object_sha = _hash_file(object_path)
                 record = json.loads(target_row["record"])
-                if object_size != record["byte_length"] or object_sha != asset["sha256"]:
+                if _object_hash(object_path, record) != (record["byte_length"], asset["sha256"]):
                     raise AssetError("HASH_MISMATCH")
                 audit_id = "audit-" + uuid.uuid4().hex
                 proof_hash = hashlib.sha256(_canonical(proof).encode("utf-8")).hexdigest()
@@ -1383,13 +1440,12 @@ class VolumeAssetStore:
             if object_path.is_symlink():
                 raise AssetError("STORAGE_INVALID")
             if object_path.exists():
-                object_size, object_sha = _hash_file(object_path)
                 row = db.execute(
                     "SELECT record FROM assets WHERE asset_id=? AND revision=?",
                     (asset["asset_id"], asset["revision"]),
                 ).fetchone()
                 record = json.loads(row["record"])
-                if object_size != record["byte_length"] or object_sha != asset["sha256"]:
+                if _object_hash(object_path, record) != (record["byte_length"], asset["sha256"]):
                     raise AssetError("HASH_MISMATCH")
                 object_path.unlink()
             if os.name == "posix":
@@ -1439,7 +1495,12 @@ class VolumeAssetStore:
                 raise AssetError("STAGING_RECLAIM_NOT_FINALIZED")
             record = json.loads(upload["record"])
             if rss_receipt_sha256 is not None:
-                # Повторная сверка под блокировкой SQLite непосредственно перед очисткой.
+                if db.execute(
+                    "SELECT 1 FROM asset_pins WHERE asset_id=? AND revision=? LIMIT 1",
+                    (asset["asset_id"], asset["revision"]),
+                ).fetchone():
+                    raise AssetError("STAGING_RECLAIM_PINNED")
+                # РџРѕРІС‚РѕСЂРЅР°СЏ СЃРІРµСЂРєР° РїРѕРґ Р±Р»РѕРєРёСЂРѕРІРєРѕР№ SQLite РЅРµРїРѕСЃСЂРµРґСЃС‚РІРµРЅРЅРѕ РїРµСЂРµРґ РѕС‡РёСЃС‚РєРѕР№.
                 finalized = datetime.fromisoformat(record["finalized_at"].replace("Z", "+00:00"))
                 if (
                     upload["scope"] != "source" or upload["mode"] != "create"
@@ -1470,6 +1531,9 @@ class VolumeAssetStore:
             def verify_file(parent, name, size, digest):
                 with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent), "rb") as stream:
                     info = os.fstat(stream.fileno())
+                    if (parent == objects and stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                            and _unpack_xml(stream, size, digest) is not None):
+                        return info.st_blocks * 512
                     if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size != size
                             or hashlib.file_digest(stream, "sha256").hexdigest() != digest):
                         raise AssetError("STAGING_RECLAIM_CONTENT_MISMATCH")

@@ -230,7 +230,7 @@ def _collect(config: dict, key_root: Path, *, host_docker_enabled: bool = False,
     components = collect_component_metrics(layout, **component_args)
     if host_docker_enabled:
         host_config = config["host_docker_receipt"]["helper_config"]
-        if host_config.get("schema") == "storage-host-docker-config-v2":
+        if host_config.get("schema") in {"storage-host-docker-config-v2", "storage-host-docker-config-v3"}:
             replaced = {"docker"} | _HOST_DOCKER_COMPONENTS_V2
             if any(row["component_id"] in replaced for row in components):
                 raise ValueError("STORAGE_PUBLISH_HOST_COMPONENT_LOCAL_SOURCE_PRESENT")
@@ -257,11 +257,11 @@ def _collect(config: dict, key_root: Path, *, host_docker_enabled: bool = False,
         ))
         host_config = (config.get("host_docker_receipt", {}).get("helper_config", {})
                        if host_docker_enabled else {})
-        if host_config.get("schema") == "storage-host-docker-config-v2" and target["cluster_id"] == "postiz":
+        if host_config.get("schema") in {"storage-host-docker-config-v2", "storage-host-docker-config-v3"} and target["cluster_id"] == "postiz":
             _verify_temporal_database_oid(target, connect)
             temporal_oid_verified = True
     if (host_docker_enabled
-            and config["host_docker_receipt"]["helper_config"].get("schema") == "storage-host-docker-config-v2"
+            and config["host_docker_receipt"]["helper_config"].get("schema") in {"storage-host-docker-config-v2", "storage-host-docker-config-v3"}
             and not temporal_oid_verified):
         raise ValueError("STORAGE_PUBLISH_TEMPORAL_DATABASE_TARGET_MISSING")
     return {"volumes": volumes, "components": components, "postgres": postgres}
@@ -509,7 +509,7 @@ def _collector_config(evidence: Path) -> tuple[dict, str, dict | None]:
                 or host_block["schema"] != "storage-host-docker-observer-config-v1"
                 or not isinstance(host_block["helper_config"], dict)
                 or host_block["helper_config"].get("schema") not in {
-                    "storage-host-docker-config-v1", "storage-host-docker-config-v2"}
+                    "storage-host-docker-config-v1", "storage-host-docker-config-v2", "storage-host-docker-config-v3"}
                 or not isinstance(host_block["helper_config_sha256"], str)
                 or not re.fullmatch(r"[0-9a-f]{64}", host_block["helper_config_sha256"])
                 or hashlib.sha256(canonical_json(host_block["helper_config"])).hexdigest()

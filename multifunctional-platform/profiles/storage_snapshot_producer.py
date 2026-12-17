@@ -89,7 +89,7 @@ def verify_storage_support_recovery(
                 or host_docker_config["schema"] != "storage-host-docker-observer-config-v1"
                 or not isinstance(host_docker_config["helper_config"], dict)
                 or host_docker_config["helper_config"].get("schema") not in {
-                    "storage-host-docker-config-v1", "storage-host-docker-config-v2"}
+                    "storage-host-docker-config-v1", "storage-host-docker-config-v2", "storage-host-docker-config-v3"}
                 or not isinstance(host_docker_config["helper_config_sha256"], str)
                 or not _SHA256.fullmatch(host_docker_config["helper_config_sha256"])
                 or not isinstance(collector_config_sha256, str) or not _SHA256.fullmatch(collector_config_sha256)
@@ -177,7 +177,7 @@ def produce_storage_snapshot(
     if len(component_ids) != len(measured["components"]) or len(set(component_ids)) != len(component_ids):
         raise ValueError("STORAGE_PRODUCER_COVERAGE_INCOMPLETE")
     if host_docker_config is not None:
-        v2_receipt = host_docker_config["helper_config"]["schema"] == "storage-host-docker-config-v2"
+        v2_receipt = host_docker_config["helper_config"]["schema"] in {"storage-host-docker-config-v2", "storage-host-docker-config-v3"}
         replaced = {"docker"} | (_HOST_DOCKER_COMPONENTS_V2.keys() if v2_receipt else set())
         expected_local = _REQUIRED_COMPONENTS - replaced
         if (set(component_ids) != expected_local or host_receipt is None

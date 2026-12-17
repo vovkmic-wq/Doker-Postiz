@@ -460,3 +460,39 @@ def test_receipt_validator_rejects_added_fields_and_invalid_counter_types():
     value["metrics"]["allocated_inodes"] = True
     with pytest.raises(ValueError, match="STORAGE_HOST_RECEIPT_METRICS_INVALID"):
         validate(value)
+
+def test_volume_receipt_cannot_replace_directory_scan_under_old_policy():
+    value = receipt_v2()
+    value.update(schema="storage-host-docker-receipt-v3", path="/srv/editorial-containers")
+    value["metrics"]["entries_scanned"] = 0
+    config3 = dict(config_v2(), schema="storage-host-docker-config-v3")
+    assert validate_v2(value, expected_config=config3) is value
+    with pytest.raises(ValueError):
+        validate_v2(value)
+    with pytest.raises(ValueError):
+        validate_v2(receipt_v2(), expected_config=config3)
+    value["metrics"]["entries_scanned"] = 1
+    with pytest.raises(ValueError):
+        validate_v2(value, expected_config=config3)
+
+
+def test_docker_volume_uses_fresh_counters_without_walking(monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    rows = {b"72": dict(target="/srv/editorial-containers", mount_root="/", device="8:16", mount_id="72")}
+    monkeypatch.setattr(metrics, "_mount_rows", lambda: rows)
+    monkeypatch.setattr(metrics._mount, "_open_directory", lambda path: nullcontext(1234))
+    monkeypatch.setattr(metrics, "_scan_mount_id", lambda fd: lambda current: b"72")
+    monkeypatch.setattr(metrics, "os", SimpleNamespace(
+        fstat=lambda fd: SimpleNamespace(st_dev=1), major=lambda dev: 8, minor=lambda dev: 16,
+        fstatvfs=lambda fd: SimpleNamespace(f_blocks=100, f_bfree=40, f_frsize=4096, f_files=1000, f_ffree=250),
+    ))
+    monkeypatch.setattr(metrics, "_scan", lambda *a, **k: pytest.fail("directory walk"))
+    cfg = dict(config_v2(), schema="storage-host-docker-config-v3")
+    counters, *_ = metrics._volume_usage(cfg)
+    assert counters["allocated_bytes"] == 60 * 4096
+    assert counters["allocated_inodes"] == 750
+    assert counters["entries_scanned"] == 0
+    rows[b"72"]["device"] = "8:32"
+    with pytest.raises(ValueError, match="IDENTITY"):
+        metrics._volume_usage(cfg)

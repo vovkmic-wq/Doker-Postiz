@@ -154,14 +154,14 @@ def _validate_config(config: object) -> dict:
     if not isinstance(config, dict) or set(config) != _CONFIG_FIELDS:
         raise ValueError("STORAGE_HOST_CONFIG_INVALID")
     schema = config.get("schema")
-    if schema not in {"storage-host-docker-config-v1", "storage-host-docker-config-v2"}:
+    if schema not in {"storage-host-docker-config-v1", "storage-host-docker-config-v2", "storage-host-docker-config-v3"}:
         raise ValueError("STORAGE_HOST_CONFIG_PIN_MISMATCH")
     for key, value in _EXPECTED_CONFIG.items():
         if key == "schema":
             continue
         if config.get(key) != value:
             raise ValueError("STORAGE_HOST_CONFIG_PIN_MISMATCH")
-    if schema == "storage-host-docker-config-v2" and config["volume_id"] != "docker-data":
+    if schema in {"storage-host-docker-config-v2", "storage-host-docker-config-v3"} and config["volume_id"] != "docker-data":
         raise ValueError("STORAGE_HOST_CONFIG_PIN_MISMATCH")
     if (
         not isinstance(config["policy_path"], str)
@@ -278,6 +278,43 @@ def _scan_mount_id(root_fd: int):
         return fdinfo(descriptor) if value is None else value
 
     return mount_id
+
+
+def _volume_usage(config: dict):
+    """Measure the dedicated Docker filesystem, never the sum of its directories."""
+    started = time.monotonic()
+    device = config["expected_device"]
+    expected = f"{device['major']}:{device['minor']}"
+    rows = _mount_rows()
+    with _mount._open_directory(_PATH) as fd:
+        identity = _scan_mount_id(fd)(fd)
+        row = rows.get(identity)
+        dev = os.fstat(fd).st_dev
+        if (not row or row["target"] != _OWNER_MOUNT_PATH or row["mount_root"] != "/"
+                or row["device"] != expected or f"{os.major(dev)}:{os.minor(dev)}" != expected):
+            raise ValueError("STORAGE_HOST_MOUNT_IDENTITY_MISMATCH")
+        nested = []
+        for mount in rows.values():
+            if mount["target"].startswith(_PATH + "/"):
+                _require_excludable_nested_mount(mount, expected, config["allowed_excluded_mounts"])
+                nested.append({"mount_id": mount["mount_id"], "major": int(mount["device"].split(":")[0]),
+                               "minor": int(mount["device"].split(":")[1]), "fstype": mount["fstype"],
+                               "target_path_sha256": _sha(mount["target"].encode())})
+        usage = os.fstatvfs(fd)
+        with _mount._open_directory(_PATH) as other:
+            if _scan_mount_id(other)(other) != identity or _mount_rows().get(identity) != row:
+                raise ValueError("STORAGE_HOST_SCAN_CHANGED")
+    if (usage.f_frsize <= 0 or not 0 <= usage.f_bfree <= usage.f_blocks
+            or not 0 <= usage.f_ffree <= usage.f_files or not usage.f_files or not usage.f_blocks):
+        raise ValueError("STORAGE_HOST_VOLUME_COUNTERS_INVALID")
+    nested.sort(key=lambda entry: entry["mount_id"])
+    return ({
+        "allocated_bytes": (usage.f_blocks - usage.f_bfree) * usage.f_frsize,
+        "allocated_inodes": usage.f_files - usage.f_ffree,
+        "entries_scanned": 0,
+        "elapsed_ms": int((time.monotonic() - started) * 1000),
+        "complete": True,
+    }, nested, _sha(_canonical(nested)), row["mount_id"], row["mount_root"])
 
 
 def _scan(
@@ -596,20 +633,20 @@ def validate_host_docker_receipt(
         "nested_mounts",
     }
     config = _validate_config(expected_config)
-    config_v2 = config["schema"] == "storage-host-docker-config-v2"
+    config_v2 = config["schema"] in {"storage-host-docker-config-v2", "storage-host-docker-config-v3"}
     expected_fields = fields | ({"components"} if config_v2 else set())
     if not isinstance(receipt, dict) or set(receipt) != expected_fields:
         raise ValueError("STORAGE_HOST_RECEIPT_INVALID")
     if (
         receipt["schema"]
-        != ("storage-host-docker-receipt-v2" if config_v2 else "storage-host-docker-receipt-v1")
+        != config["schema"].replace("-config-", "-receipt-")
         or receipt["instance_id"] != instance_id
         or instance_id != config["instance_id"]
         or receipt["profile"] != profile
         or profile != config["profile"]
         or receipt["component_id"] != config["component_id"]
         or receipt["volume_id"] != config["volume_id"]
-        or receipt["path"] != _PATH
+        or receipt["path"] != (_OWNER_MOUNT_PATH if config["schema"].endswith("-v3") else _PATH)
         or receipt["policy_sha256"] != policy_sha256
         or receipt["helper_config_sha256"] != helper_config_sha256
         or receipt["collector_config_sha256"] != collector_config_sha256
@@ -674,7 +711,8 @@ def validate_host_docker_receipt(
         or metrics["entries_scanned"] > config["max_entries"]
         or metrics["elapsed_ms"] > config["deadline_seconds"] * 1000
         or metrics["complete"] is not True
-        or metrics["allocated_inodes"] > metrics["entries_scanned"]
+        or (metrics["entries_scanned"] != 0 if config["schema"].endswith("-v3")
+            else metrics["allocated_inodes"] > metrics["entries_scanned"])
     ):
         raise ValueError("STORAGE_HOST_RECEIPT_METRICS_INVALID")
     nested = receipt["nested_mounts"]
@@ -738,7 +776,7 @@ def collect_host_docker_metrics(
         != 1
     ):
         raise ValueError("STORAGE_HOST_POLICY_SCOPE_MISMATCH")
-    is_v2 = config["schema"] == "storage-host-docker-config-v2"
+    is_v2 = config["schema"] in {"storage-host-docker-config-v2", "storage-host-docker-config-v3"}
     if is_v2:
         _validate_v2_policy_volumes(policy)
     helper_bytes = _safe_root_file(_HELPER_EXECUTABLE)
@@ -747,8 +785,9 @@ def collect_host_docker_metrics(
     if is_v2:
         deadline_at = time.monotonic() + config["deadline_seconds"]
         scan_budget = {"entries": 0}
-        metrics, nested_records, nested_sha, root_mount_id, mount_root = _scan(
-            config, scan_budget=scan_budget, deadline_at=deadline_at
+        metrics, nested_records, nested_sha, root_mount_id, mount_root = (
+            _volume_usage(config) if config["schema"].endswith("-v3")
+            else _scan(config, scan_budget=scan_budget, deadline_at=deadline_at)
         )
         component_rows = _collect_v2_component_rows(
             config, deadline_at=deadline_at, scan_budget=scan_budget
@@ -762,7 +801,7 @@ def collect_host_docker_metrics(
     observed = observed.astimezone(timezone.utc).replace(microsecond=0)
     expires = observed + timedelta(seconds=config["max_age_seconds"])
     receipt = {
-        "schema": "storage-host-docker-receipt-v2" if is_v2 else "storage-host-docker-receipt-v1",
+        "schema": config["schema"].replace("-config-", "-receipt-"),
         "instance_id": config["instance_id"],
         "profile": config["profile"],
         "helper_config_sha256": helper_config_sha256,
@@ -774,7 +813,7 @@ def collect_host_docker_metrics(
         "expires_at": expires.isoformat(timespec="seconds").replace("+00:00", "Z"),
         "component_id": config["component_id"],
         "volume_id": config["volume_id"],
-        "path": _PATH,
+        "path": _OWNER_MOUNT_PATH if config["schema"].endswith("-v3") else _PATH,
         "device": {
             "major": config["expected_device"]["major"],
             "minor": config["expected_device"]["minor"],

@@ -145,7 +145,7 @@ def issue_storage_support(
                 or host_block["schema"] != "storage-host-docker-observer-config-v1"
                 or not isinstance(host_block["helper_config"], dict)
                 or host_block["helper_config"].get("schema") not in {
-                    "storage-host-docker-config-v1", "storage-host-docker-config-v2"}
+                    "storage-host-docker-config-v1", "storage-host-docker-config-v2", "storage-host-docker-config-v3"}
                 or not isinstance(host_block["helper_config_sha256"], str)
                 or not _SHA256.fullmatch(host_block["helper_config_sha256"])
                 or hashlib.sha256(canonical_json(host_block["helper_config"])).hexdigest()
@@ -160,11 +160,7 @@ def issue_storage_support(
             raise ValueError("STORAGE_SUPPORT_DOCKER_VOLUME_MISMATCH")
         receipt_raw = _read_bytes(inputs / docker_receipt_name, 65_536)
         receipt, receipt_sha256 = _parse_read_only_json_bytes(receipt_raw)
-        expected_receipt_schema = (
-            "storage-host-docker-receipt-v2"
-            if host_docker_config["schema"] == "storage-host-docker-config-v2"
-            else "storage-host-docker-receipt-v1"
-        )
+        expected_receipt_schema = host_docker_config["schema"].replace("-config-", "-receipt-")
         if (receipt_sha256 != docker_receipt_pin or canonical_json(receipt) != receipt_raw
                 or not isinstance(receipt, dict) or receipt.get("schema") != expected_receipt_schema):
             raise ValueError("STORAGE_SUPPORT_DOCKER_RECEIPT_PIN_MISMATCH")
