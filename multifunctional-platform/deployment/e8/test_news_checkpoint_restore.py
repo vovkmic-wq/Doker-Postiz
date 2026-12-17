@@ -7,6 +7,22 @@ import pytest
 import news_checkpoint_restore as restore
 
 
+def test_postgres_restore_reserves_index_build_space(monkeypatch):
+    class Inspected(Exception):
+        pass
+
+    def inspect_container(docker, image, flags, command, *, memory):
+        assert flags[flags.index("--tmpfs") + 1] == "/var/lib/postgresql/data:rw,size=768m"
+        assert memory == "1024m"
+        assert "listen_addresses=" in command
+        raise Inspected
+
+    monkeypatch.setattr(restore, "_container", inspect_container)
+    target = type("Target", (), {"admin": "fixture", "image": "fixture"})()
+    with pytest.raises(Inspected):
+        restore._restore_postgres(None, target, "news", {}, {}, {})
+
+
 def test_capture_rejects_modified_and_missing_artifacts(tmp_path):
     archive = tmp_path / "news-checkpoint"
     archive.mkdir()

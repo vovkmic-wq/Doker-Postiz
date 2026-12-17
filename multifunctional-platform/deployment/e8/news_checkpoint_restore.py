@@ -141,10 +141,10 @@ def _roles_content(raw):
 
 
 def _restore_postgres(docker, target, group, facts, paths, progress):
-    flags = ["--tmpfs", "/var/lib/postgresql/data:rw,size=256m",
+    flags = ["--tmpfs", "/var/lib/postgresql/data:rw,size=768m",
              "-e", "POSTGRES_DB=postgres", "-e", "POSTGRES_HOST_AUTH_METHOD=trust",
              "-e", f"POSTGRES_USER={target.admin}"]
-    with _container(docker, target.image, flags, ["postgres", "-c", "listen_addresses="], memory="384m") as cid:
+    with _container(docker, target.image, flags, ["postgres", "-c", "listen_addresses="], memory="1024m") as cid:
         def ready():
             docker("exec", cid, "sh", "-ec",
                    'test "$(cat /proc/1/comm)" = postgres && pg_isready -q -U "$POSTGRES_USER" -d postgres')
