@@ -187,6 +187,31 @@ def _short_draft_format(max_segments=4):
     }}
 
 
+def _copy_format(payload):
+    if payload["model"] != "qwen35-9b" or payload.get("response_format") != {"type": "json_object"}:
+        return None
+    last = payload["messages"][-1]
+    prefix, sep, body = last["content"].partition("\nTask type: draft\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n")
+    if last["role"] != "user" or not sep or hashlib.sha256(prefix.encode()).hexdigest() != (
+        "d8d4bde085076a7879c23cdd20a701739dae763a41211fc3543172a1622faccc"
+    ):
+        return None
+    try:
+        wire = json.loads(body)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(wire, dict) or set(wire) != {"rewrite"} or not isinstance(wire["rewrite"], dict):
+        return None
+    keys = list(wire["rewrite"])
+    if not keys or not set(keys) <= {"title", "text", "text1", "text2"} or "text" in keys and len(keys) != 1:
+        return None
+    return {"type": "json_schema", "json_schema": {
+        "name": "news_copy_repair", "strict": True,
+        "schema": {"type": "object", "properties": {k: {"type": "string", "maxLength": 160} for k in keys},
+                   "required": keys, "additionalProperties": False},
+    }}
+
+
 def _short_news_limit(payload) -> int | None:
     if payload["model"] != "qwen35-9b" or payload.get("response_format") != {"type": "json_object"}:
         return None
@@ -382,6 +407,8 @@ def create_app(policy_value: dict, token: str, *, client: httpx.AsyncClient | No
             payload["max_tokens"] = min(payload.get("max_tokens", maximum), _REVIEWER_OUTPUT_LIMIT)
         if limit := _short_news_limit(payload):
             payload["response_format"] = _short_draft_format(limit)
+        elif repair_format := _copy_format(payload):
+            payload["response_format"] = repair_format
         if not await gate.acquire_request():
             return JSONResponse({"code": "MODEL_GATEWAY_QUOTA_EXCEEDED"}, status_code=429,
                                 headers={"Retry-After": "60"})

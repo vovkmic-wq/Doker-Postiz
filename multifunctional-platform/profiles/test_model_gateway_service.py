@@ -268,6 +268,22 @@ def test_gateway_policy_is_server_scoped_and_rejects_unknown_fields():
         raise AssertionError("unknown policy field was accepted")
 
 
+def test_v16_copy_schema_is_limited_to_requested_fields():
+    from pathlib import Path
+    from model_gateway_service import _copy_format
+    prompt = (Path(__file__).parent / "prompts/NEWS_RU_COPY_V16.md").read_text(encoding="utf-8").rstrip()
+    prefix = prompt + "\nTask type: draft\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
+    def schema(instruction, key):
+        body = instruction + json.dumps({"rewrite": {key: {"copy": "Example"}}})
+        return _copy_format({"model": "qwen35-9b", "response_format": {"type": "json_object"},
+                             "messages": [{"role": "user", "content": body}]})
+    result = schema(prefix, "text")["json_schema"]["schema"]
+    assert result["properties"] == {"text": {"type": "string", "maxLength": 160}}
+    assert result["required"] == ["text"] and not result["additionalProperties"]
+    assert schema("extra " + prefix, "text") is None
+    assert schema(prefix, "evidence_id") is None
+
+
 @pytest.mark.parametrize("version", ["v12", "v13", "v14", "v15", "v16"])
 def test_only_pinned_new_drafts_use_fixed_output_schema(version):
     from pathlib import Path

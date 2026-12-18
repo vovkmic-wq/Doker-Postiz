@@ -529,6 +529,9 @@ def project_news_ru_draft(raw: Any, trusted_context: Any, *, max_body_chars: int
     }
 
 
+COPY_PROMPT_SHA256 = "d8d4bde085076a7879c23cdd20a701739dae763a41211fc3543172a1622faccc"
+
+
 def copy_repair_request(raw, context):
     """Only a structurally valid original with confirmed copying qualifies."""
     copied = []
@@ -562,3 +565,34 @@ def validate_copy_repair(request, current):
         if (not isinstance(after, str) or (index in request["rewrite_only"]) != (before != after)
                 or anchors(before) != anchors(after)):
             raise ValueError("NEWS_RU_COPY_REPAIR_INVALID")
+
+
+def repair_wire(request, context):
+    """Expose just the copied fields and their original supporting fragments."""
+    raw = request["previous"]
+    fragments = numbered_evidence(context["materials"][0]["text"], balance=True)
+    rewrite = {}
+    for i in request["rewrite_only"]:
+        if i == 0:
+            rewrite["title"] = {"copy": raw["title"], "evidence": [s["text"] for s in raw["segments"]]}
+        else:
+            segment = raw["segments"][i - 1]
+            key = "text" if len(request["rewrite_only"]) == 1 else f"text{i}"
+            rewrite[key] = {"copy": segment["text"], "evidence": fragments[str(segment["evidence_id"])]}
+    return {"rewrite": rewrite}
+
+
+def merge_repair(request, context, replacement):
+    from copy import deepcopy
+    expected = repair_wire(request, context)["rewrite"]
+    if (not isinstance(replacement, dict) or set(replacement) != set(expected)
+            or any(not isinstance(line, str) or not 1 <= len(line) <= 160 for line in replacement.values())):
+        raise ValueError("NEWS_RU_COPY_REPAIR_INVALID")
+    current = deepcopy(request["previous"])
+    for index, field in zip(request["rewrite_only"], expected, strict=True):
+        if index:
+            current["segments"][index - 1]["text"] = replacement[field]
+        else:
+            current["title"] = replacement[field]
+    validate_copy_repair(request, current)
+    return current

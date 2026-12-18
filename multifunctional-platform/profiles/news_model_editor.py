@@ -12,7 +12,7 @@ from threading import Lock
 import json
 
 from max_postiz_agent.adapters import OpenCode, extract_object
-from news_ru_draft import RAW_CONTRACT_VERSION_V16, RAW_PROMPT_SHA256_V16, copy_repair_request, validate_copy_repair
+from news_ru_draft import RAW_CONTRACT_VERSION_V16, RAW_PROMPT_SHA256_V16, copy_repair_request, merge_repair, repair_wire, COPY_PROMPT_SHA256
 from max_postiz_agent.config import AgentError, fingerprint
 from max_postiz_agent.translation import MADLAD_MODEL, configured_translator, preflight_segments
 from news_ru_draft import (NEWS_RU_CONTRACT_MARKER, RAW_CONTRACT_VERSION, VERSION_BOUND_CONTRACTS,
@@ -315,13 +315,17 @@ class NewsModelEditor:
                                      "raw_contract_version": contract_version,
                                      "raw_contract_prompt_sha256": instruction_sha256,
                                      "raw_result_sha256": completion["text_sha256"]}
-                            model_context = {**model_context, "repair": repair}
+                            model_context = repair_wire(repair, context)
+                            instruction = prompt_path.with_name("NEWS_RU_COPY_V16.md").read_text(
+                                encoding="utf-8").rstrip()
+                            instruction_sha256 = sha256(instruction.encode()).hexdigest()
+                            if instruction_sha256 != COPY_PROMPT_SHA256:
+                                raise AgentError("NEWS_RU_DRAFT_PROMPT_PIN_MISMATCH") from None
                             prompt = (instruction + "\nTask type: draft\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
                                       + json.dumps(model_context, ensure_ascii=False, separators=(",", ":")))
                             # The session journal persists intent before I/O. Never loop or retry unknown results.
                             raw_text, usage = backend.generate_text(prompt)
-                            raw_result = extract_object(raw_text)
-                            validate_copy_repair(repair, raw_result)
+                            raw_result = merge_repair(repair, context, extract_object(raw_text))
                             result = project_versioned_news_ru_draft(raw_result, context, contract_version)
                             usage = {**usage, "copy_original": first}
                     except ValueError as exc:

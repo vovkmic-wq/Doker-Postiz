@@ -49,7 +49,7 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, tru
                                RAW_CONTRACT_VERSION_V9, RAW_VERIFY_PROMPT_SHA256_V9,
                                RAW_CONTRACT_VERSION_V10, RAW_CONTRACT_VERSION_V11, unnumber_draft_context,
                                RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16,
-                               copy_repair_request, validate_copy_repair,
+                               copy_repair_request, merge_repair, repair_wire, COPY_PROMPT_SHA256,
                                RAW_VERIFY_PROMPT_SHA256_V15, RAW_VERIFY_PROMPT_SHA256_V12, NUMBERED_CONTRACTS,
                                FULL_DRAFT_CONTRACTS, RAW_CONTRACT_VERSION_V7, SHORT_CONTRACTS, RAW_VERIFY_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6,
                                news_ru_draft_model_context,
@@ -81,6 +81,10 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, tru
         if (task != "classify" or usage.get("ru_classify_prompt_sha256") != CLASSIFY_RU_SHA256
                 or sha256(preface.encode()).hexdigest() != CLASSIFY_RU_SHA256):
             raise ValueError("NEWS_RU_CLASSIFY_REPLAY_INVALID")
+    if "copy_original" in usage:
+        if copy_original or raw_contract_version != RAW_CONTRACT_VERSION_V16 or task != "draft":
+            raise ValueError("NEWS_RU_COPY_REPAIR_INVALID")
+        expected_draft_prompt_sha = COPY_PROMPT_SHA256
     if expected_draft_prompt_sha is not None and (
             usage.get("raw_contract_prompt_sha256") != expected_draft_prompt_sha
             or sha256(preface.encode("utf-8")).hexdigest() != expected_draft_prompt_sha):
@@ -120,6 +124,18 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, tru
     context = parse_json(payload)
     from news_model_editor import NEWS_RU_PUBLICATION_TIME, news_ru_model_context
 
+    if "copy_original" in usage:
+        original, request = _replay_generation(
+            root, usage["copy_original"], task, model_id, trusted_channel=trusted_channel, copy_original=True)
+        if (context != repair_wire(request, original) or usage.get("model_context_sha256") != fingerprint(context)
+                or usage["context_sha256"] != fingerprint(original)):
+            raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+        fixed = merge_repair(request, original, raw_result)
+        result = project_versioned_news_ru_draft(fixed, original, raw_contract_version)
+        if usage.get("result_sha256") != fingerprint(result):
+            raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
+        files.verify()
+        return original, result
     require_budget = task == "draft" and raw_contract_version in BUDGETED_CONTRACT_VERSIONS
     context_contract_version = raw_contract_version if task == "draft" else verify_contract_version
     require_version = context_contract_version in VERSION_BOUND_CONTRACTS
@@ -133,12 +149,8 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, tru
             strip_keys.add(NEWS_RU_CONTRACT_MARKER)
         if require_budget:
             strip_keys.add("news_ru_draft_budget")
-        repair = "copy_original" in usage
-        if repair or copy_original or "repair" in context:
-            if (task != "draft" or raw_contract_version != RAW_CONTRACT_VERSION_V16
-                    or repair != ("repair" in context) or repair and copy_original):
-                raise ValueError("NEWS_RU_COPY_REPAIR_INVALID")
-            strip_keys.add("repair")
+        if copy_original and (task != "draft" or raw_contract_version != RAW_CONTRACT_VERSION_V16):
+            raise ValueError("NEWS_RU_COPY_REPAIR_INVALID")
         original = {key: value for key, value in context.items() if key not in strip_keys}
         if (task not in {"draft", "verify"}
                 or usage.get("model_context_sha256") != fingerprint(context)
@@ -161,13 +173,6 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, tru
                         else news_ru_model_context(original, contract_version=context_contract_version))
         except ValueError:
             raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH") from None
-        if repair:
-            first_context, request = _replay_generation(
-                root, usage["copy_original"], task, model_id, trusted_channel=trusted_channel, copy_original=True)
-            if first_context != original:
-                raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
-            expected = {**expected, "repair": request}
-            validate_copy_repair(request, raw_result)
         if context != expected:
             raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
         context = original

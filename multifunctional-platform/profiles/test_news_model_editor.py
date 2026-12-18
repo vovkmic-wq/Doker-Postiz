@@ -134,6 +134,16 @@ def model_clients(tmp_path, monkeypatch):
             return httpx.Response(200, json={"data": {"id": "sesFixture"}})
         if path.endswith("/generate"):
             prompt = requests[-1][2]["prompt"]
+            if '"rewrite":' in prompt:
+                wire = json.loads(prompt.split("UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1)[1])
+                assert set(wire["rewrite"]) == {"text"}
+                original = next(r[2]["prompt"] for r in requests[:-1] if r[1].endswith("/generate"))
+                if "copy-v16-timeout" in original:
+                    raise httpx.ReadTimeout("response lost")
+                line = "Наблюдения выявили в спектре далёкой планеты признаки водяного пара."
+                if "copy-v16-repeat" in original:
+                    line = wire["rewrite"]["text"]["copy"]
+                return httpx.Response(200, json={"data": {"text": json.dumps({"text": line})}})
             if "Classify the language of the exact title and body" in prompt:
                 return httpx.Response(200, json={"data": {"text": json.dumps(
                     {"language": "ru", "confidence": 0.99, "reason_code": "RU_CONFIRMED"})}})
@@ -172,14 +182,7 @@ def model_clients(tmp_path, monkeypatch):
                         {"text": "Подтверждения жизни пока нет.", "evidence_id": 3},
                     ]
                     if material.get("marker", "").startswith("copy-v16"):
-                        if "repair" not in wire:
-                            result["segments"][0]["text"] = "По итогам  наблюдений спектр планеты показывает признаки водяного пара!"
-                        else:
-                            assert wire["repair"]["rewrite_only"] == [1]
-                            if material["marker"] == "copy-v16-timeout":
-                                raise httpx.ReadTimeout("response lost")
-                            if material["marker"] == "copy-v16-repeat":
-                                result["segments"][0]["text"] = wire["repair"]["previous"]["segments"][0]["text"]
+                        result["segments"][0]["text"] = "По итогам  наблюдений спектр планеты показывает признаки водяного пара!"
                     if material.get("marker") == "short-trim":
                         result["segments"].append({"text": "Для подтверждения этого вывода исследователи намерены продолжить работу.", "evidence_id": 1})
                         result["payload"]["optional_trailing_segments"] = 1
@@ -992,6 +995,9 @@ def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix):
     from news_review_evidence import _replay_generation, replay_review
     monkeypatch.setenv("NEWS_RU_SHORT_DRAFT", "1")
     monkeypatch.setenv("NEWS_RU_COPY_REPAIR", "1")
+    repair = "NEWS_RU_COPY_V16.md"
+    module.NEWS_RU_DRAFT_PROMPT.with_name(repair).write_bytes(
+        module.NEWS_RU_DRAFT_V2_PROMPT.with_name(repair).read_bytes())
     name = "NEWS_RU_DRAFT_V16.md"
     module.NEWS_RU_DRAFT_PROMPT.with_name(name).write_bytes(
         module.NEWS_RU_DRAFT_V2_PROMPT.with_name(name).read_bytes())
