@@ -204,7 +204,9 @@ def _uses_short_news_contract(payload):
         data = json.loads(context)
     except (ValueError, RecursionError):
         return False
-    return isinstance(data, dict) and data.get("news_ru_draft_contract_version") == "news-ru-draft-segments-v12"
+    return isinstance(data, dict) and data.get("news_ru_draft_contract_version") in (
+        "news-ru-draft-segments-v12", "news-ru-draft-segments-v13",
+    )
 
 
 class _RateGate:

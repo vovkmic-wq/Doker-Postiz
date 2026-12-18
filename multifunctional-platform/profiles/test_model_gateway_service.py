@@ -268,15 +268,16 @@ def test_gateway_policy_is_server_scoped_and_rejects_unknown_fields():
         raise AssertionError("unknown policy field was accepted")
 
 
-def test_only_pinned_new_drafts_use_fixed_output_schema():
+@pytest.mark.parametrize("version", ["v12", "v13"])
+def test_only_pinned_new_drafts_use_fixed_output_schema(version):
     from pathlib import Path
     prompt = (Path(__file__).parent / "prompts/NEWS_RU_DRAFT_V11.md").read_text(encoding="utf-8").rstrip()
     content = prompt + '\nTask type: draft\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n' + json.dumps(
-        {"news_ru_draft_contract_version": "news-ru-draft-segments-v12"}
+        {"news_ru_draft_contract_version": "news-ru-draft-segments-" + version}
     )
     calls = []
     with TestClient(create_app(policy(), TOKEN_A, client=fake_upstream(calls))) as client:
-        for text in (content, "untrusted " + content, content.replace("v12", "v11"),
+        for text in (content, "untrusted " + content, content.replace(version, "v11"),
                      content.replace("Task type: draft", "Task type: classify"), content + "!"):
             request = {**completion(), "response_format": {"type": "json_object"},
                        "messages": [{"role": "user", "content": text}]}

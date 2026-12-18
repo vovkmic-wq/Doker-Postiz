@@ -561,3 +561,15 @@ def test_short_overflow_keeps_exact_full_evidence(trusted_context, valid_raw):
     valid_raw["segments"][-1]["evidence_id"] = 999
     with pytest.raises(ValueError, match="QUOTE_INVALID"):
         project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V11)
+
+
+def test_initials_preserve_real_boundaries_and_history():
+    from news_ru_draft import RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, _multiple_sentences
+
+    name = "Курсы откроют в ЛГУ имени А. С. Пушкина."
+    assert _multiple_sentences(name, RAW_CONTRACT_VERSION_V12)
+    assert not _multiple_sentences(name, RAW_CONTRACT_VERSION_V13)
+    assert not _multiple_sentences("Музей А.С. Пушкина открыт.", RAW_CONTRACT_VERSION_V13)
+    for line in ("Открыт корпус А. Вход свободный.", name + " Вход свободный.", "Музей открыт. А. С. Пушкин здесь жил.",
+                 "Где музей? На площади.", "Музей закрыт! Вход запрещён."):
+        assert _multiple_sentences(line, RAW_CONTRACT_VERSION_V13)

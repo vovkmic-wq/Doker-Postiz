@@ -15,7 +15,7 @@ from max_postiz_agent.adapters import OpenCode, extract_object
 from max_postiz_agent.config import AgentError, fingerprint
 from max_postiz_agent.translation import MADLAD_MODEL, configured_translator, preflight_segments
 from news_ru_draft import (NEWS_RU_CONTRACT_MARKER, RAW_CONTRACT_VERSION, VERSION_BOUND_CONTRACTS,
-                           RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6, RAW_CONTRACT_VERSION_V12, RAW_PROMPT_SHA256_V11,
+                           RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6, RAW_CONTRACT_VERSION_V13, RAW_PROMPT_SHA256_V11,
                            RAW_VERIFY_PROMPT_SHA256_V12,
                            news_ru_draft_model_context, project_versioned_news_ru_draft)
 
@@ -213,7 +213,7 @@ class NewsModelEditor:
         self._active_model.set(backend.model)
         model_context = context
         short = os.environ.get("NEWS_RU_SHORT_DRAFT") == "1"
-        contract_version = RAW_CONTRACT_VERSION_V12 if short else RAW_CONTRACT_VERSION
+        contract_version = RAW_CONTRACT_VERSION_V13 if short else RAW_CONTRACT_VERSION
         expected_prompt = RAW_PROMPT_SHA256_V11 if short else RAW_PROMPT_SHA256
         verify_prompt = NEWS_RU_VERIFY_PROMPT.with_name("NEWS_RU_VERIFY_V12.md") if short else NEWS_RU_VERIFY_PROMPT
         verify_sha = RAW_VERIFY_PROMPT_SHA256_V12 if short else RAW_VERIFY_PROMPT_SHA256_V6
