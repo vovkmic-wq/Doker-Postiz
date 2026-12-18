@@ -37,7 +37,11 @@ RAW_CONTRACT_VERSION_V7 = "news-ru-draft-segments-v7"
 RAW_PROMPT_SHA256_V7 = "61103b07e23acb802e6452453b0c450b6b72890e2d968409883a4354493bd29c"
 RAW_CONTRACT_VERSION_V8 = "news-ru-draft-segments-v8"
 RAW_PROMPT_SHA256_V8 = "8266467c0f38a3b645e83e044d59765439e62e2adf3c6955d89d6300fa8d8416"
-FULL_DRAFT_CONTRACTS = (RAW_CONTRACT_VERSION_V6, RAW_CONTRACT_VERSION_V7, RAW_CONTRACT_VERSION_V8)
+RAW_CONTRACT_VERSION_V9 = "news-ru-draft-segments-v9"
+RAW_VERIFY_PROMPT_SHA256_V9 = "78b7580d2629108f8ee73c73484b02d08e60febf12f3831e7662342854ab10eb"
+RAW_PROMPT_SHA256_V9 = "8e351c3b8889a6dd195bd8d69658ff163d56d84ef0e84f105771d4137d03fbe7"
+SHORT_CONTRACTS = (RAW_CONTRACT_VERSION_V8, RAW_CONTRACT_VERSION_V9)
+FULL_DRAFT_CONTRACTS = (RAW_CONTRACT_VERSION_V6, RAW_CONTRACT_VERSION_V7, *SHORT_CONTRACTS)
 VERSION_BOUND_CONTRACTS = (RAW_CONTRACT_VERSION_V5, *FULL_DRAFT_CONTRACTS)
 RAW_PROMPT_SHA256_BY_VERSION = {
     RAW_CONTRACT_VERSION_V1: RAW_PROMPT_SHA256_V1,
@@ -48,6 +52,7 @@ RAW_PROMPT_SHA256_BY_VERSION = {
     RAW_CONTRACT_VERSION_V6: RAW_PROMPT_SHA256_V6,
     RAW_CONTRACT_VERSION_V7: RAW_PROMPT_SHA256_V7,
     RAW_CONTRACT_VERSION_V8: RAW_PROMPT_SHA256_V8,
+    RAW_CONTRACT_VERSION_V9: RAW_PROMPT_SHA256_V9,
 }
 # Unqualified constants refer only to the active path for new generations.
 RAW_CONTRACT_VERSION = RAW_CONTRACT_VERSION_V7
@@ -113,7 +118,7 @@ def news_ru_draft_budget(context: Any, contract_version: str) -> dict[str, int]:
     if contract_version == RAW_CONTRACT_VERSION_V3:
         return budget
     if contract_version in FULL_DRAFT_CONTRACTS:
-        return {**budget, "max_segments": 4 if contract_version == RAW_CONTRACT_VERSION_V8 else V6_MAX_SEGMENTS, "aim_lead_chars": V4_AIM_LEAD_CHARS,
+        return {**budget, "max_segments": 4 if contract_version in SHORT_CONTRACTS else V6_MAX_SEGMENTS, "aim_lead_chars": V4_AIM_LEAD_CHARS,
                 "max_max_body_chars": MAX_BROWSER_TEXT_MAX_CHARS,
                 "max_telegram_utf16_units": TELEGRAM_TEXT_MAX_UTF16_UNITS}
     lead_limit = {
@@ -139,7 +144,7 @@ def news_ru_draft_model_context(context: Any, contract_version: str) -> dict[str
         base = news_ru_model_context(context, contract_version=contract_version)
     except ValueError:
         raise ValueError("NEWS_RU_DRAFT_BUDGET_INVALID") from None
-    if contract_version in (RAW_CONTRACT_VERSION_V7, RAW_CONTRACT_VERSION_V8):
+    if contract_version in (RAW_CONTRACT_VERSION_V7, *SHORT_CONTRACTS):
         # Keep the original channel in classification and review evidence.
         channel = {k: v for k, v in base["channel"].items() if k not in {"growth", "budget", "monetization"}}
         if isinstance(channel.get("include_topics"), list) and channel["include_topics"] == channel.get("geography"):
@@ -149,8 +154,8 @@ def news_ru_draft_model_context(context: Any, contract_version: str) -> dict[str
 
 
 def project_versioned_news_ru_draft(raw: Any, context: Any, contract_version: str) -> dict[str, Any]:
-    if contract_version == RAW_CONTRACT_VERSION_V8:
-        return _project_short_news(raw, context)
+    if contract_version in SHORT_CONTRACTS:
+        return _project_short_news(raw, context, contract_version)
     if contract_version in FULL_DRAFT_CONTRACTS:
         return _project_news_ru_v6(raw, context)
     if contract_version not in BUDGETED_CONTRACT_VERSIONS:
@@ -162,13 +167,39 @@ def project_versioned_news_ru_draft(raw: Any, context: Any, contract_version: st
     )
 
 
-def _project_short_news(raw, context):
+def _bounded_evidence(sentence: str, anchor: str, limit: int = 240) -> str:
+    """Expand around the unique anchor, retaining only whole words from the source."""
+    start = sentence.index(anchor)
+    end = start + len(anchor)
+    if (start and sentence[start - 1].isalnum() and anchor[0].isalnum()
+            or end < len(sentence) and sentence[end].isalnum() and anchor[-1].isalnum()):
+        raise ValueError("NEWS_RU_DRAFT_QUOTE_INVALID")
+    left = [m.start() for m in re.finditer(r"\S+", sentence[:start])]
+    right = [end + m.end() for m in re.finditer(r"\S+", sentence[end:])][::-1]
+    while left or right:
+        if left and end - left[-1] <= limit:
+            start = left.pop()
+        else:
+            left.clear()
+        if right and right[-1] - start <= limit:
+            end = right.pop()
+        else:
+            right.clear()
+    return sentence[start:end]
+
+
+def _project_short_news(raw, context, contract_version):
     """Use only a unique verbatim locator. Never add the evidence to the public body."""
-    if (not isinstance(raw, dict) or raw.get("payload") != {}
+    shorten = contract_version == RAW_CONTRACT_VERSION_V9
+    if (not isinstance(raw, dict) or not isinstance(raw.get("payload"), dict)
+            or set(raw["payload"]) - ({V6_OPTIONAL_TAIL} if shorten else set())
             or not isinstance(raw.get("segments"), list) or len(raw["segments"]) > 4
             or raw.get("decision") == "accept" and len(raw["segments"]) < 2):
         raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
-    news_ru_draft_budget(context, RAW_CONTRACT_VERSION_V8)
+    optional = raw["payload"].get(V6_OPTIONAL_TAIL, 0)
+    if type(optional) is not int or not 0 <= optional <= max(0, len(raw["segments"]) - 2):
+        raise ValueError("NEWS_RU_DRAFT_OPTIONAL_TAIL_INVALID")
+    news_ru_draft_budget(context, contract_version)
     source = context["materials"][0].get("text")
     if not isinstance(source, str) or not source.strip():
         raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
@@ -197,6 +228,8 @@ def _project_short_news(raw, context):
                          if anchor in part), None)
         if not evidence:
             raise ValueError("NEWS_RU_DRAFT_QUOTE_INVALID")
+        if shorten:
+            evidence = _bounded_evidence(evidence, anchor, min(240, len(source) - 1))
         if len(evidence) > 240 or evidence == source:
             evidence = anchor
         segments.append({"text": item["text"], "quote": evidence})

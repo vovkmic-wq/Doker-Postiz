@@ -46,7 +46,8 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None):
     raw_result = extract_object(text)
     from news_ru_draft import (BUDGETED_CONTRACT_VERSIONS, NEWS_RU_CONTRACT_MARKER,
                                RAW_PROMPT_SHA256_BY_VERSION, VERSION_BOUND_CONTRACTS,
-                               FULL_DRAFT_CONTRACTS, RAW_CONTRACT_VERSION_V7, RAW_CONTRACT_VERSION_V8, RAW_VERIFY_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6,
+                               RAW_CONTRACT_VERSION_V9, RAW_VERIFY_PROMPT_SHA256_V9,
+                               FULL_DRAFT_CONTRACTS, RAW_CONTRACT_VERSION_V7, SHORT_CONTRACTS, RAW_VERIFY_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6,
                                news_ru_draft_model_context,
                                project_versioned_news_ru_draft)
 
@@ -76,6 +77,7 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None):
             or sha256(preface.encode("utf-8")).hexdigest() != expected_draft_prompt_sha):
         raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
     expected_verify_prompt_sha = (
+        RAW_VERIFY_PROMPT_SHA256_V9 if verify_contract_version == RAW_CONTRACT_VERSION_V9 else
         RAW_VERIFY_PROMPT_SHA256_V6 if verify_contract_version in FULL_DRAFT_CONTRACTS
         else RAW_VERIFY_PROMPT_SHA256
     )
@@ -126,7 +128,7 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None):
                 or NEWS_RU_PUBLICATION_TIME not in context
                 or require_budget and "news_ru_draft_budget" not in context):
             raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
-        if raw_contract_version in (RAW_CONTRACT_VERSION_V7, RAW_CONTRACT_VERSION_V8) and trusted_channel is not None:
+        if raw_contract_version in (RAW_CONTRACT_VERSION_V7, *SHORT_CONTRACTS) and trusted_channel is not None:
             # Rebuild the wire payload from the independently verified full channel.
             original["channel"] = trusted_channel
         try:

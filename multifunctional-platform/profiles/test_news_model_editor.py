@@ -168,6 +168,9 @@ def model_clients(tmp_path, monkeypatch):
                         {"text": claim + ".", "anchor": "спектр планеты показывает"},
                         {"text": "Подтверждения жизни пока нет.", "anchor": "не подтверждают наличие жизни"},
                     ]
+                    if material.get("marker") == "short-trim":
+                        result["segments"].append({"text": "Для подтверждения этого вывода исследователи намерены продолжить работу.", "anchor": "несколько месяцев изучала"})
+                        result["payload"]["optional_trailing_segments"] = 1
                 if material.get("marker") in {"fixture-trim", "fixture-trim-utf16"}:
                     result["segments"] = [
                         {"text": f"{claim}.", "quote": quote},
@@ -847,10 +850,10 @@ def test_v6_shortened_candidate_and_full_original_are_bound_in_review(model_clie
 
 @pytest.mark.parametrize("short", [False, True])
 def test_compact_draft_replay_requires_original_channel(model_clients, monkeypatch, short):
-    from news_ru_draft import RAW_CONTRACT_VERSION_V8
+    from news_ru_draft import RAW_CONTRACT_VERSION_V9
     if short:
         monkeypatch.setenv("NEWS_RU_SHORT_DRAFT", "1")
-        name = "NEWS_RU_DRAFT_V8.md"
+        name = "NEWS_RU_DRAFT_V9.md"
         module.NEWS_RU_DRAFT_PROMPT.with_name(name).write_bytes(
             module.NEWS_RU_DRAFT_V2_PROMPT.with_name(name).read_bytes())
     else:
@@ -871,13 +874,26 @@ def test_compact_draft_replay_requires_original_channel(model_clients, monkeypat
                          "По итогам наблюдений спектр планеты показывает признаки водяного пара. "
                          "Учёные подчеркнули, что результаты пока не подтверждают наличие жизни "
                          "и требуют дальнейших наблюдений.")}
+    if short:
+        channel["publication"]["max_chars"] = 170
+        material["marker"] = "short-trim"
     original = {"channel": channel, "materials": [material]}
     saved = deepcopy(original)
     try:
         candidate, usage = editor.run("draft", original)
-        assert usage["raw_contract_version"] == (RAW_CONTRACT_VERSION_V8 if short else RAW_CONTRACT_VERSION_V7)
+        assert usage["raw_contract_version"] == (RAW_CONTRACT_VERSION_V9 if short else RAW_CONTRACT_VERSION_V7)
         if short:
+            from news_review_evidence import replay_review
+            from news_ru_draft import V6_FULL_DRAFT
+
             assert len(candidate["claims"]) == 2
+            full = candidate["payload"][V6_FULL_DRAFT]
+            assert len(candidate["body"]) <= 170 < len(full["body"])
+            review_input = {**original, "draft": candidate}
+            _, review_usage = editor.run("verify", review_input)
+            assert replay_review(settings.root, review_usage, candidate, material, channel) == review_input
+            with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
+                replay_review(settings.root, review_usage, full, material, channel)
             assert all(c["quote"] in material["text"] and c["quote"] not in candidate["body"]
                        for c in candidate["claims"])
         intent = json.loads((settings.root / usage["native_completion"]["directory"] / "intent.json").read_bytes())

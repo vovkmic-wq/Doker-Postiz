@@ -468,3 +468,33 @@ def test_short_anchor_uses_original_even_when_generated_long_quote_was_inexact(t
     result = project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V8)
     assert result["claims"][0]["quote"] == "По итогам наблюдений спектр планеты показывает признаки водяного пара."
     assert all(c["quote"] not in result["body"] for c in result["claims"])
+
+
+def test_short_v9_trims_only_optional_tail_and_bounds_389_char_evidence(trusted_context, valid_raw):
+    from news_ru_draft import RAW_CONTRACT_VERSION_V9, V6_FULL_DRAFT
+
+    material = trusted_context["materials"][0]
+    long_sentence = ("наблюдения " * 18 + "спектр планеты показывает признаки водяного пара " +
+                     "исследования " * 15)[:388].rstrip().ljust(388, "а") + "."
+    assert len(long_sentence) == 389
+    material["text"] = long_sentence + " Данные не подтверждают наличие жизни. Исследование продолжается и зимой."
+    segments = valid_raw["segments"]
+    for s, anchor in zip(segments, ["спектр планеты показывает", "не подтверждают наличие жизни"], strict=True):
+        del s["quote"]
+        s["anchor"] = anchor
+    segments.append({"text": "Зимой команда продолжит исследования.", "anchor": "продолжается и зимой"})
+    valid_raw["payload"] = {"optional_trailing_segments": 1}
+    expected = "\n\n".join([s["text"] for s in segments[:2]] + ["Источник: " + material["url"]])
+    trusted_context["channel"]["publication"] = {"max_chars": len(expected)}
+    result = project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V9)
+    assert result["body"] == expected
+    assert len(result["claims"]) == 2
+    assert len(result["payload"][V6_FULL_DRAFT]["claims"]) == 3
+    evidence = result["claims"][0]["quote"]
+    assert segments[0]["anchor"] in evidence and evidence in long_sentence and len(evidence) <= 240
+    assert evidence not in result["body"]
+    valid_raw["payload"]["optional_trailing_segments"] = 0
+    assert project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V9)["decision"] == "review"
+    valid_raw["payload"]["optional_trailing_segments"] = 2
+    with pytest.raises(ValueError, match="OPTIONAL_TAIL_INVALID"):
+        project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V9)

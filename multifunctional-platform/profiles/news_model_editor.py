@@ -15,7 +15,8 @@ from max_postiz_agent.adapters import OpenCode, extract_object
 from max_postiz_agent.config import AgentError, fingerprint
 from max_postiz_agent.translation import MADLAD_MODEL, configured_translator, preflight_segments
 from news_ru_draft import (NEWS_RU_CONTRACT_MARKER, RAW_CONTRACT_VERSION, VERSION_BOUND_CONTRACTS,
-                           RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6, RAW_CONTRACT_VERSION_V8, RAW_PROMPT_SHA256_V8,
+                           RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6, RAW_CONTRACT_VERSION_V9, RAW_PROMPT_SHA256_V9,
+                           RAW_VERIFY_PROMPT_SHA256_V9,
                            news_ru_draft_model_context, project_versioned_news_ru_draft)
 
 
@@ -209,9 +210,11 @@ class NewsModelEditor:
         self._active_model.set(backend.model)
         model_context = context
         short = os.environ.get("NEWS_RU_SHORT_DRAFT") == "1"
-        contract_version = RAW_CONTRACT_VERSION_V8 if short else RAW_CONTRACT_VERSION
-        expected_prompt = RAW_PROMPT_SHA256_V8 if short else RAW_PROMPT_SHA256
-        draft_prompt = NEWS_RU_DRAFT_PROMPT.with_name("NEWS_RU_DRAFT_V8.md") if short else NEWS_RU_DRAFT_PROMPT
+        contract_version = RAW_CONTRACT_VERSION_V9 if short else RAW_CONTRACT_VERSION
+        expected_prompt = RAW_PROMPT_SHA256_V9 if short else RAW_PROMPT_SHA256
+        verify_prompt = NEWS_RU_VERIFY_PROMPT.with_name("NEWS_RU_VERIFY_V9.md") if short else NEWS_RU_VERIFY_PROMPT
+        verify_sha = RAW_VERIFY_PROMPT_SHA256_V9 if short else RAW_VERIFY_PROMPT_SHA256_V6
+        draft_prompt = NEWS_RU_DRAFT_PROMPT.with_name("NEWS_RU_DRAFT_V9.md") if short else NEWS_RU_DRAFT_PROMPT
         if self.translation_mode == "none" and task_type in {"draft", "verify"}:
             try:
                 model_context = (news_ru_draft_model_context(context, contract_version) if task_type == "draft"
@@ -223,7 +226,7 @@ class NewsModelEditor:
         with self._reviewer_lock if task_type == "verify" else self._writer_lock:
             instruction_sha256 = None
             if self.translation_mode == "none" and task_type in {"draft", "verify"}:
-                prompt_path = draft_prompt if task_type == "draft" else NEWS_RU_VERIFY_PROMPT
+                prompt_path = draft_prompt if task_type == "draft" else verify_prompt
                 try:
                     instruction = prompt_path.read_text(encoding="utf-8").rstrip()
                 except (OSError, UnicodeError):
@@ -231,7 +234,7 @@ class NewsModelEditor:
                 instruction_sha256 = sha256(instruction.encode("utf-8")).hexdigest()
                 if task_type == "draft" and instruction_sha256 != expected_prompt:
                     raise AgentError("NEWS_RU_DRAFT_PROMPT_PIN_MISMATCH")
-                if task_type == "verify" and instruction_sha256 != RAW_VERIFY_PROMPT_SHA256_V6:
+                if task_type == "verify" and instruction_sha256 != verify_sha:
                     raise AgentError("NEWS_RU_VERIFY_PROMPT_PIN_MISMATCH")
                 prompt = (instruction + f"\nTask type: {task_type}\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
                           + json.dumps(model_context, ensure_ascii=False,
