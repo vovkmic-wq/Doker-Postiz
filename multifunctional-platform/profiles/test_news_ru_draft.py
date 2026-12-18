@@ -616,3 +616,19 @@ def test_v14_title_numbers_must_survive_in_the_reviewed_claims(valid_raw, truste
     valid_raw["title"] = "В Петербурге показали палитру 1966 года"
     result = project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V14)
     assert result["title"] == valid_raw["title"]
+
+
+def test_v15_long_sentence_keeps_surname_with_context_and_replays_legacy():
+    from news_ru_draft import RAW_CONTRACT_VERSION_V15, numbered_evidence, unnumber_draft_context
+
+    source = "слово " * 36 + "на встрече Алла Астратова. Следующая новость."
+    legacy = numbered_evidence(source)
+    assert legacy["2"].strip() == "Астратова."
+    balanced = numbered_evidence(source, balance=True)
+    assert "на встрече Алла Астратова." in balanced["2"]
+    assert all(len(value.strip()) <= 240 for value in balanced.values())
+    for chunks, version in ((legacy, None), (balanced, RAW_CONTRACT_VERSION_V15)):
+        context = {"materials": [{"text": chunks}]}
+        assert unnumber_draft_context(context, version)["materials"][0]["text"] == source
+    with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
+        unnumber_draft_context(context)

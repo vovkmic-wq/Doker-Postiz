@@ -15,8 +15,8 @@ from max_postiz_agent.adapters import OpenCode, extract_object
 from max_postiz_agent.config import AgentError, fingerprint
 from max_postiz_agent.translation import MADLAD_MODEL, configured_translator, preflight_segments
 from news_ru_draft import (NEWS_RU_CONTRACT_MARKER, RAW_CONTRACT_VERSION, VERSION_BOUND_CONTRACTS,
-                           RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6, RAW_CONTRACT_VERSION_V14, RAW_PROMPT_SHA256_V14,
-                           RAW_VERIFY_PROMPT_SHA256_V12,
+                           RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6, RAW_CONTRACT_VERSION_V15, RAW_PROMPT_SHA256_V14,
+                           RAW_VERIFY_PROMPT_SHA256_V15,
                            news_ru_draft_model_context, project_versioned_news_ru_draft)
 
 
@@ -73,6 +73,14 @@ def news_ru_model_context(context, *, contract_version=None):
             or not isinstance(materials, list) or len(materials) != 1
             or not isinstance(materials[0], dict) or materials[0].get("language") != "ru"):
         raise ValueError("NEWS_RU_MODEL_CONTEXT_INVALID")
+    if contract_version == RAW_CONTRACT_VERSION_V15 and "draft" in context:
+        draft = context["draft"]
+        url = materials[0].get("url")
+        body = draft.get("body") if isinstance(draft, dict) else None
+        if (not isinstance(url, str) or not url or url.strip() != url or len(url.splitlines()) != 1
+                or not isinstance(body, str) or not body.endswith("\n\nИсточник: " + url)
+                or body.count("Источник: ") != 1 or body.count(url) != 1):
+            raise ValueError("MISSING_SOURCE_LINK")
     timestamp = materials[0].get("published_at")
     if type(timestamp) not in (int, float):
         raise ValueError("NEWS_RU_MODEL_CONTEXT_INVALID")
@@ -83,6 +91,29 @@ def news_ru_model_context(context, *, contract_version=None):
     model_context = {**context, NEWS_RU_PUBLICATION_TIME: published.isoformat().replace("+00:00", "Z")}
     if contract_version in VERSION_BOUND_CONTRACTS:
         model_context[NEWS_RU_CONTRACT_MARKER] = contract_version
+    if contract_version == RAW_CONTRACT_VERSION_V15 and "draft" in context:
+        from news_ru_draft import V6_FULL_DRAFT
+
+        material = materials[0]
+        claims = draft.get("claims")
+        if (not isinstance(claims, list) or not claims or not material.get("id")
+                or draft.get("source_ids") != [material["id"]]
+                or any(not isinstance(c, dict) or c.get("material_id") != material["id"]
+                       or not isinstance(c.get("text"), str) or not c["text"].strip()
+                       or not isinstance(c.get("quote"), str) or not c["quote"].strip()
+                       or c["quote"] not in material["text"] for c in claims)
+                or body != "\n\n".join([c["text"] for c in claims] + ["Источник: " + url])):
+            raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+        compact = {
+            "Оригинал": material["text"], "Заголовок источника": material["title"],
+            "Заголовок заметки": draft["title"],
+            "Абзацы": [{"Текст": c["text"], "Опора": c["quote"]} for c in claims],
+            NEWS_RU_PUBLICATION_TIME: model_context[NEWS_RU_PUBLICATION_TIME],
+            NEWS_RU_CONTRACT_MARKER: contract_version,
+        }
+        if V6_FULL_DRAFT in draft["payload"]:
+            compact["Полная версия"] = draft["payload"][V6_FULL_DRAFT]
+        return compact
     return model_context
 
 
@@ -213,18 +244,20 @@ class NewsModelEditor:
         self._active_model.set(backend.model)
         model_context = context
         short = os.environ.get("NEWS_RU_SHORT_DRAFT") == "1"
-        contract_version = RAW_CONTRACT_VERSION_V14 if short else RAW_CONTRACT_VERSION
+        contract_version = RAW_CONTRACT_VERSION_V15 if short else RAW_CONTRACT_VERSION
         expected_prompt = RAW_PROMPT_SHA256_V14 if short else RAW_PROMPT_SHA256
-        verify_prompt = NEWS_RU_VERIFY_PROMPT.with_name("NEWS_RU_VERIFY_V12.md") if short else NEWS_RU_VERIFY_PROMPT
-        verify_sha = RAW_VERIFY_PROMPT_SHA256_V12 if short else RAW_VERIFY_PROMPT_SHA256_V6
+        verify_prompt = NEWS_RU_VERIFY_PROMPT.with_name("NEWS_RU_VERIFY_V15.md") if short else NEWS_RU_VERIFY_PROMPT
+        verify_sha = RAW_VERIFY_PROMPT_SHA256_V15 if short else RAW_VERIFY_PROMPT_SHA256_V6
         draft_prompt = NEWS_RU_DRAFT_PROMPT.with_name("NEWS_RU_DRAFT_V14.md") if short else NEWS_RU_DRAFT_PROMPT
         if self.translation_mode == "none" and task_type in {"draft", "verify"}:
+            if short and task_type == "verify" and "draft" not in context:
+                raise AgentError("MISSING_SOURCE_LINK")
             try:
                 model_context = (news_ru_draft_model_context(context, contract_version) if task_type == "draft"
                                  else news_ru_model_context(context, contract_version=contract_version))
             except ValueError as exc:
                 code = str(exc)
-                raise AgentError(code if code == "NEWS_RU_DRAFT_BUDGET_INVALID"
+                raise AgentError(code if code in ("NEWS_RU_DRAFT_BUDGET_INVALID", "MISSING_SOURCE_LINK")
                                  else "NEWS_RU_MODEL_CONTEXT_INVALID") from None
         with self._reviewer_lock if task_type == "verify" else self._writer_lock:
             instruction_sha256 = None

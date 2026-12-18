@@ -857,10 +857,10 @@ def test_v6_shortened_candidate_and_full_original_are_bound_in_review(model_clie
 
 @pytest.mark.parametrize("short", [False, True])
 def test_compact_draft_replay_requires_original_channel(model_clients, monkeypatch, short):
-    from news_ru_draft import RAW_CONTRACT_VERSION_V14
+    from news_ru_draft import RAW_CONTRACT_VERSION_V15
     if short:
         monkeypatch.setenv("NEWS_RU_SHORT_DRAFT", "1")
-        verify_name = "NEWS_RU_VERIFY_V12.md"
+        verify_name = "NEWS_RU_VERIFY_V15.md"
         module.NEWS_RU_VERIFY_PROMPT.with_name(verify_name).write_bytes(
             module.NEWS_RU_DRAFT_V2_PROMPT.with_name(verify_name).read_bytes())
         name = "NEWS_RU_DRAFT_V14.md"
@@ -891,7 +891,7 @@ def test_compact_draft_replay_requires_original_channel(model_clients, monkeypat
     saved = deepcopy(original)
     try:
         candidate, usage = editor.run("draft", original)
-        assert usage["raw_contract_version"] == (RAW_CONTRACT_VERSION_V14 if short else RAW_CONTRACT_VERSION_V7)
+        assert usage["raw_contract_version"] == (RAW_CONTRACT_VERSION_V15 if short else RAW_CONTRACT_VERSION_V7)
         if short:
             from news_review_evidence import replay_review
             from news_ru_draft import V6_FULL_DRAFT
@@ -900,9 +900,31 @@ def test_compact_draft_replay_requires_original_channel(model_clients, monkeypat
             full = candidate["payload"][V6_FULL_DRAFT]
             assert len(candidate["body"]) <= 170 < len(full["body"])
             review_input = {**original, "draft": candidate}
+            with pytest.raises(AgentError, match="MISSING_SOURCE_LINK"):
+                editor.run("verify", original)
+            for invalid in (candidate["body"].split("\n\nИсточник: ")[0], candidate["body"] + "x",
+                            candidate["body"].replace("Источник: ", ""), candidate["body"] + "\n"):
+                bad = {**review_input, "draft": {**candidate, "body": invalid}}
+                with pytest.raises(AgentError, match="MISSING_SOURCE_LINK"):
+                    editor.run("verify", bad)
             _, review_usage = editor.run("verify", review_input)
-            from news_ru_draft import RAW_VERIFY_PROMPT_SHA256_V9, RAW_VERIFY_PROMPT_SHA256_V12
-            assert review_usage["ru_verify_prompt_sha256"] == RAW_VERIFY_PROMPT_SHA256_V12
+            from news_ru_draft import RAW_VERIFY_PROMPT_SHA256_V9, RAW_VERIFY_PROMPT_SHA256_V15
+            assert review_usage["ru_verify_prompt_sha256"] == RAW_VERIFY_PROMPT_SHA256_V15
+            from news_model_editor import news_ru_model_context
+
+            compact = news_ru_model_context(review_input, contract_version=RAW_CONTRACT_VERSION_V15)
+            assert compact["Оригинал"] == material["text"]
+            assert compact["Полная версия"] == full
+            assert compact["Абзацы"] == [{"Текст": c["text"], "Опора": c["quote"]}
+                                         for c in candidate["claims"]]
+            first, second = candidate["claims"]
+            for change in ({"body": "Вставка. " + candidate["body"]},
+                           {"source_ids": ["other"]},
+                           {"claims": [{**first, "material_id": "other"}, second]},
+                           {"claims": [{**first, "quote": "Отсутствующее доказательство."}, second]}):
+                with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
+                    news_ru_model_context({**review_input, "draft": {**candidate, **change}},
+                                          contract_version=RAW_CONTRACT_VERSION_V15)
             with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
                 replay_review(settings.root, {**review_usage, "ru_verify_prompt_sha256": RAW_VERIFY_PROMPT_SHA256_V9},
                               candidate, material, channel)
@@ -918,7 +940,7 @@ def test_compact_draft_replay_requires_original_channel(model_clients, monkeypat
         assert original == saved
         if short:
             from news_ru_draft import unnumber_draft_context
-            assert unnumber_draft_context(wire)["materials"] == saved["materials"]
+            assert unnumber_draft_context(wire, RAW_CONTRACT_VERSION_V15)["materials"] == saved["materials"]
         else:
             assert wire["materials"] == saved["materials"]
         assert wire["channel"] == {k: v for k, v in channel.items()

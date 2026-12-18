@@ -24,7 +24,7 @@ def reprints_news_source(body: str, original: str) -> bool:
     return bool(source_words) and f" {source_words} " in f" {body_words} "
 
 
-def _replay_generation(root, usage, task, model_id, *, trusted_channel=None):
+def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, trusted_review=None):
     completion = usage["native_completion"]
     directory = completion["directory"]
     if (completion["contract"] != "opencode-completed-generation-v1"
@@ -48,7 +48,8 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None):
                                RAW_PROMPT_SHA256_BY_VERSION, VERSION_BOUND_CONTRACTS,
                                RAW_CONTRACT_VERSION_V9, RAW_VERIFY_PROMPT_SHA256_V9,
                                RAW_CONTRACT_VERSION_V10, RAW_CONTRACT_VERSION_V11, unnumber_draft_context,
-                               RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14, RAW_VERIFY_PROMPT_SHA256_V12, NUMBERED_CONTRACTS,
+                               RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15,
+                               RAW_VERIFY_PROMPT_SHA256_V15, RAW_VERIFY_PROMPT_SHA256_V12, NUMBERED_CONTRACTS,
                                FULL_DRAFT_CONTRACTS, RAW_CONTRACT_VERSION_V7, SHORT_CONTRACTS, RAW_VERIFY_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6,
                                news_ru_draft_model_context,
                                project_versioned_news_ru_draft)
@@ -84,6 +85,7 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None):
             or sha256(preface.encode("utf-8")).hexdigest() != expected_draft_prompt_sha):
         raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
     expected_verify_prompt_sha = (
+        RAW_VERIFY_PROMPT_SHA256_V15 if verify_contract_version == RAW_CONTRACT_VERSION_V15 else
         RAW_VERIFY_PROMPT_SHA256_V12 if verify_contract_version in (RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14) else
         RAW_VERIFY_PROMPT_SHA256_V9 if verify_contract_version in (RAW_CONTRACT_VERSION_V9, RAW_CONTRACT_VERSION_V10, RAW_CONTRACT_VERSION_V11) else
         RAW_VERIFY_PROMPT_SHA256_V6 if verify_contract_version in FULL_DRAFT_CONTRACTS
@@ -136,8 +138,13 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None):
                 or NEWS_RU_PUBLICATION_TIME not in context
                 or require_budget and "news_ru_draft_budget" not in context):
             raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+        if task == "verify" and verify_contract_version == RAW_CONTRACT_VERSION_V15:
+            # Rebuild the compact request from the independently supplied exact revision.
+            if trusted_review is None:
+                raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+            original = trusted_review
         if raw_contract_version in NUMBERED_CONTRACTS:
-            original = unnumber_draft_context(original)
+            original = unnumber_draft_context(original, raw_contract_version)
         if raw_contract_version in (RAW_CONTRACT_VERSION_V7, *SHORT_CONTRACTS) and trusted_channel is not None:
             # Rebuild the wire payload from the independently verified full channel.
             original["channel"] = trusted_channel
@@ -170,7 +177,9 @@ class ReviewWithIssues(ValueError):
 
 
 def _read_review(root, usage, candidate, material, channel):
-    context, result = _replay_generation(root, usage, "verify", "qwen25-coder-7b")
+    context, result = _replay_generation(
+        root, usage, "verify", "qwen25-coder-7b",
+        trusted_review={"channel": channel, "materials": [material], "draft": candidate})
     if type(result.get("verified")) is not bool or not isinstance(result.get("issues"), list):
         raise ValueError("NEWS_REVIEW_DECISION_INVALID")
     keys = {"channel", "materials", "draft"} | ({"translation"} if material["language"] != "ru" else set())
