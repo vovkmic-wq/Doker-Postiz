@@ -17,8 +17,15 @@ _NON_RUSSIAN_CYRILLIC = NON_RUSSIAN_CYRILLIC_CHARS
 # Contextual references only affect the final script check. The original
 # body still supplies lexical evidence, language ratios and review input.
 _ROMAN = r"(?:XXI?|X?(?:IX|IV|V?I{1,3}|V)|X)"
+_NAME = r"(?:[A-Z][A-Za-z0-9]{1,23}|[0-9][A-Z]{1,4})"
 _REFERENCE = re.compile(
-    rf"\b{_ROMAN}(?:\s*[-–—]\s*(?:начала\s+)?{_ROMAN})?\b(?=\s+век(?:а|е|у|ом|ов|ах)?\b)"
+    r"(?<![\w@./-])(?:Telegram|MAX)(?:-канал(?:е|а|у|ом|ы|ах|ов)?)?(?![\w/-])"
+    rf"|\b{_ROMAN}\b(?=\s+созыв(?:а|е|у|ом)?\b)"
+    rf"|\b(?:компани[яиюей]|бренда?|портала?|бюро|издани[ея]|АК|сервис[а]?|газет[ыа])\s+[«\"]?"
+    rf"{_NAME}(?:[ ]{_NAME})?(?![\w/-])"
+    r"|\bтранспондер[а-я]*\s+[A-Z][–-][a-z]{2,10}\b"
+    r"|\b(?:формат[ае]?|стандарт[ае]?|технологи[ияи]|протокол[ае]?)\s+[A-Z]{2,6}(?:-[0-9]{1,4})?\b"
+    rf"|\b{_ROMAN}(?:\s*[-–—]\s*(?:начала\s+)?{_ROMAN})?\b(?=\s+век(?:а|е|у|ом|ов|ах)?\b)"
     rf"|\bпамятник[ауе]?\s+[А-ЯЁ][а-яё]+\s+{_ROMAN}\b"
     r"|\b(?:сообщает|пишет)\s+[0-9]{1,3}\.ru(?=[.,!?]?(?:\s|$))"
 )
@@ -78,7 +85,7 @@ def validate_russian_material(
                      and not title_evidence["bulgarian_markers"])
     if strict_uncertain_title and any(
         char.isalpha() and char.casefold() not in "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
-        for char in title
+        for char in _REFERENCE.sub(" ", title)
     ):
         return {"accepted": False, "reason_code": "NEWS_RU_TITLE_NOT_RUSSIAN"}
     if title_language != "ru" and not title_recheck:

@@ -45,6 +45,8 @@ RAW_CONTRACT_VERSION_V10 = "news-ru-draft-segments-v10"
 RAW_PROMPT_SHA256_V10 = "16ac5f97c065ab301472f536282c14d68f48f6e6ad26d5af82f47a459c8ed6e3"
 RAW_CONTRACT_VERSION_V11 = "news-ru-draft-segments-v11"
 RAW_PROMPT_SHA256_V11 = "71ea492e9eeb69f7de87f98b9aade21870921cb6a9b105d0c087f2b33611e7be"
+RAW_CONTRACT_VERSION_V16 = "news-ru-draft-segments-v16"
+RAW_PROMPT_SHA256_V16 = "513a8068d91d17d077ab1cca2024e6271ab0767cdfa3e76ed6de088b9cac810b"
 RAW_CONTRACT_VERSION_V15 = "news-ru-draft-segments-v15"
 RAW_VERIFY_PROMPT_SHA256_V15 = "659b376514e9de96ec8c3a3d4e7ddfa951d9c04eb3e3ec341033b0e4ef57373a"
 RAW_CONTRACT_VERSION_V14 = "news-ru-draft-segments-v14"
@@ -52,7 +54,7 @@ RAW_PROMPT_SHA256_V14 = "f5ccec3710499cb70058883518f975e55787a641f2350d1b2e5cc67
 RAW_CONTRACT_VERSION_V13 = "news-ru-draft-segments-v13"
 RAW_CONTRACT_VERSION_V12 = "news-ru-draft-segments-v12"
 RAW_VERIFY_PROMPT_SHA256_V12 = "e1fc0504ff14e758234eda298443ff158c61c8b0183cd42cc245a665982ca103"
-NUMBERED_CONTRACTS = (RAW_CONTRACT_VERSION_V10, RAW_CONTRACT_VERSION_V11, RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15)
+NUMBERED_CONTRACTS = (RAW_CONTRACT_VERSION_V10, RAW_CONTRACT_VERSION_V11, RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16)
 SHORT_CONTRACTS = (RAW_CONTRACT_VERSION_V8, RAW_CONTRACT_VERSION_V9, *NUMBERED_CONTRACTS)
 FULL_DRAFT_CONTRACTS = (RAW_CONTRACT_VERSION_V6, RAW_CONTRACT_VERSION_V7, *SHORT_CONTRACTS)
 VERSION_BOUND_CONTRACTS = (RAW_CONTRACT_VERSION_V5, *FULL_DRAFT_CONTRACTS)
@@ -72,6 +74,7 @@ RAW_PROMPT_SHA256_BY_VERSION = {
     RAW_CONTRACT_VERSION_V13: RAW_PROMPT_SHA256_V11,
     RAW_CONTRACT_VERSION_V14: RAW_PROMPT_SHA256_V14,
     RAW_CONTRACT_VERSION_V15: RAW_PROMPT_SHA256_V14,
+    RAW_CONTRACT_VERSION_V16: RAW_PROMPT_SHA256_V16,
 }
 # Unqualified constants refer only to the active path for new generations.
 RAW_CONTRACT_VERSION = RAW_CONTRACT_VERSION_V7
@@ -138,7 +141,7 @@ def news_ru_draft_budget(context: Any, contract_version: str) -> dict[str, int]:
         return budget
     if contract_version in FULL_DRAFT_CONTRACTS:
         limit = 4 if contract_version in SHORT_CONTRACTS else V6_MAX_SEGMENTS
-        return {**budget, "max_segments": 2 if contract_version in (RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15) else limit, "aim_lead_chars": V4_AIM_LEAD_CHARS,
+        return {**budget, "max_segments": 2 if contract_version in (RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16) else limit, "aim_lead_chars": V4_AIM_LEAD_CHARS,
                 "max_max_body_chars": MAX_BROWSER_TEXT_MAX_CHARS,
                 "max_telegram_utf16_units": TELEGRAM_TEXT_MAX_UTF16_UNITS}
     lead_limit = {
@@ -201,7 +204,7 @@ def unnumber_draft_context(context, contract_version=None):
             or set(chunks) != {str(i) for i in range(1, len(chunks) + 1)}):
         raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
     text = "".join(chunks[str(i)] for i in range(1, len(chunks) + 1))
-    if numbered_evidence(text, balance=contract_version == RAW_CONTRACT_VERSION_V15) != chunks:
+    if numbered_evidence(text, balance=contract_version in (RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16)) != chunks:
         raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
     return {**context, "materials": [{**materials[0], "text": text}]}
 
@@ -223,7 +226,7 @@ def news_ru_draft_model_context(context: Any, contract_version: str) -> dict[str
     if contract_version in NUMBERED_CONTRACTS:
         material = base["materials"][0]
         base["materials"] = [{**material, "text": numbered_evidence(
-            material.get("text"), balance=contract_version == RAW_CONTRACT_VERSION_V15)}]
+            material.get("text"), balance=contract_version in (RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16))}]
     return {**base, "news_ru_draft_budget": budget}
 
 
@@ -264,14 +267,38 @@ def _bounded_evidence(sentence: str, anchor: str, limit: int = 240) -> str:
 
 def _multiple_sentences(text: str, contract_version: str) -> bool:
     # Ignore initials for boundary detection only. Preserve the exact text for review.
-    if contract_version in (RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15):
+    if contract_version in (RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16):
         text = re.sub(r"(?<!\w)(?:[А-ЯЁ]\.[ \u00a0]*){2}(?=[А-ЯЁ][а-яё]{2,}\b)", " ", text)
     return bool(re.search(r"[.!?]\s+[А-ЯЁA-Z]", text))
 
 
-def _project_short_news(raw, context, contract_version):
+def copied_sentence(text: str, source: str) -> bool:
+    """Compare complete sentences without altering the source or public copy."""
+    def words(value):
+        return tuple(re.findall(r"[^\W_]+", value.casefold()))
+
+    # Proper names must be supported by the source and an explicit noun.
+    def name(match):
+        if match[2] not in source or (match[1], match[3]) not in {("«", "»"), ('"', '"')}:
+            raise ValueError("NEWS_RU_DIRECT_QUOTE_FORBIDDEN")
+        return match[2]
+
+    plain = re.sub(
+        r'\b(?i:компани[яиюей]|музе[йея]|театра?|парк[ае]?|завод[ае]?|проект[ае]?|'
+        r'фестивал[ьяе]|станци[яию]|групп[аые]|ООО|АО|ПАО)\s+([«"])([А-ЯЁA-Z][\w -]{0,62})([»"])',
+        name, text, flags=0,
+    )
+    if re.search(r'["«»“”„‟‹›‘’]|^\s*[-–—]|:\s*[-–—]', plain):
+        raise ValueError("NEWS_RU_DIRECT_QUOTE_FORBIDDEN")
+    target = words(text)
+    if not target:
+        raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
+    return any(words(sentence) == target for sentence in re.split(r'(?<=[.!?])\s+|[\r\n]+', source))
+
+
+def _project_short_news(raw, context, contract_version, *, copied=None):
     """Use only a unique verbatim locator. Never add the evidence to the public body."""
-    trim = contract_version in (RAW_CONTRACT_VERSION_V11, RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15) and isinstance(raw, dict) and raw.get("decision") == "accept"
+    trim = contract_version in (RAW_CONTRACT_VERSION_V11, RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16) and isinstance(raw, dict) and raw.get("decision") == "accept"
     numbered = contract_version in NUMBERED_CONTRACTS
     shorten = numbered or contract_version == RAW_CONTRACT_VERSION_V9
     if (not isinstance(raw, dict) or not isinstance(raw.get("payload"), dict)
@@ -290,13 +317,19 @@ def _project_short_news(raw, context, contract_version):
     def check_copy(text):
         if not isinstance(text, str) or not text.strip():
             raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
+        if contract_version == RAW_CONTRACT_VERSION_V16:
+            if copied_sentence(text, source):
+                if copied is None:
+                    raise ValueError("NEWS_RU_SENTENCE_COPIED")
+                copied.append(text)
+            return
         if (re.search(r'["«»“”„‟‹›‘’]|^[-–—]|:\s*[-–—]', text)
                 or text.casefold().strip(" .!?") in source.casefold()):
             raise ValueError("NEWS_RU_DIRECT_QUOTE_FORBIDDEN")
 
     check_copy(raw.get("title"))
     segments = []
-    fragments = numbered_evidence(source, balance=contract_version == RAW_CONTRACT_VERSION_V15) if numbered else {}
+    fragments = numbered_evidence(source, balance=contract_version in (RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16)) if numbered else {}
     for item in raw["segments"]:
         if not isinstance(item, dict) or set(item) != {"text", "evidence_id" if numbered else "anchor"}:
             raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
@@ -313,7 +346,7 @@ def _project_short_news(raw, context, contract_version):
                 raise ValueError("NEWS_RU_DRAFT_QUOTE_INVALID")
             quote = fragments[str(key)].strip()
             # A number elsewhere in the source cannot support this specific claim.
-            if contract_version in (RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15) and numbers(item["text"]) - numbers(quote):
+            if contract_version in (RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16) and numbers(item["text"]) - numbers(quote):
                 raise ValueError("NEWS_RU_DRAFT_QUOTE_INVALID")
             if source.count(quote) != 1:
                 raise ValueError("NEWS_RU_DRAFT_QUOTE_INVALID")
@@ -334,7 +367,7 @@ def _project_short_news(raw, context, contract_version):
             evidence = anchor
         segments.append({"text": item["text"], "quote": evidence})
     result = _project_news_ru_v6({**raw, "segments": segments}, context, short_limit=trim)
-    if contract_version in (RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15) and result["decision"] == "accept":
+    if contract_version in (RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16) and result["decision"] == "accept":
         # The URL and omitted optional paragraphs cannot substantiate the headline.
         supported = set().union(*(numbers(claim["text"]) for claim in result["claims"]))
         if numbers(result["title"]) - supported:
@@ -494,3 +527,38 @@ def project_news_ru_draft(raw: Any, trusted_context: Any, *, max_body_chars: int
         "confidence": confidence,
         "payload": payload,
     }
+
+
+def copy_repair_request(raw, context):
+    """Only a structurally valid original with confirmed copying qualifies."""
+    copied = []
+    result = _project_short_news(raw, context, RAW_CONTRACT_VERSION_V16, copied=copied)
+    if not copied or result["decision"] != "accept" or len(raw["segments"]) != 2:
+        raise ValueError("NEWS_RU_COPY_REPAIR_INVALID")
+    fields = [i for i, line in enumerate([raw["title"], *(s["text"] for s in raw["segments"])])
+              if line in copied]
+    return {"previous": raw, "rewrite_only": fields, "index": "0=title,1=first,2=second"}
+
+
+def validate_copy_repair(request, current):
+    """Only the copied lines may change. Preserve evidence, numbers and polarity."""
+    previous = request["previous"]
+    if (not isinstance(current, dict) or set(current) != set(previous)
+            or current.get("decision") != "accept" or current.get("payload") != previous["payload"]
+            or current.get("reason_codes") != previous["reason_codes"]
+            or not isinstance(current.get("segments"), list) or len(current["segments"]) != 2
+            or any(not isinstance(b, dict) or b.get("evidence_id") != a["evidence_id"]
+                   for a, b in zip(previous["segments"], current["segments"], strict=True))):
+        raise ValueError("NEWS_RU_COPY_REPAIR_INVALID")
+
+    def lines(value):
+        return [value.get("title"), *(s.get("text") for s in value["segments"])]
+
+    def anchors(text):
+        return sorted(re.findall(r"\d+(?:[.,]\d+)?%?|\b(?:не|ни|нет|без|никогда|более|менее|около)\b",
+                                 text.casefold()))
+
+    for index, (before, after) in enumerate(zip(lines(previous), lines(current), strict=True)):
+        if (not isinstance(after, str) or (index in request["rewrite_only"]) != (before != after)
+                or anchors(before) != anchors(after)):
+            raise ValueError("NEWS_RU_COPY_REPAIR_INVALID")

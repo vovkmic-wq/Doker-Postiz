@@ -12,6 +12,7 @@ from threading import Lock
 import json
 
 from max_postiz_agent.adapters import OpenCode, extract_object
+from news_ru_draft import RAW_CONTRACT_VERSION_V16, RAW_PROMPT_SHA256_V16, copy_repair_request, validate_copy_repair
 from max_postiz_agent.config import AgentError, fingerprint
 from max_postiz_agent.translation import MADLAD_MODEL, configured_translator, preflight_segments
 from news_ru_draft import (NEWS_RU_CONTRACT_MARKER, RAW_CONTRACT_VERSION, VERSION_BOUND_CONTRACTS,
@@ -73,7 +74,7 @@ def news_ru_model_context(context, *, contract_version=None):
             or not isinstance(materials, list) or len(materials) != 1
             or not isinstance(materials[0], dict) or materials[0].get("language") != "ru"):
         raise ValueError("NEWS_RU_MODEL_CONTEXT_INVALID")
-    if contract_version == RAW_CONTRACT_VERSION_V15 and "draft" in context:
+    if contract_version in (RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16) and "draft" in context:
         draft = context["draft"]
         url = materials[0].get("url")
         body = draft.get("body") if isinstance(draft, dict) else None
@@ -91,7 +92,7 @@ def news_ru_model_context(context, *, contract_version=None):
     model_context = {**context, NEWS_RU_PUBLICATION_TIME: published.isoformat().replace("+00:00", "Z")}
     if contract_version in VERSION_BOUND_CONTRACTS:
         model_context[NEWS_RU_CONTRACT_MARKER] = contract_version
-    if contract_version == RAW_CONTRACT_VERSION_V15 and "draft" in context:
+    if contract_version in (RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16) and "draft" in context:
         from news_ru_draft import V6_FULL_DRAFT
 
         material = materials[0]
@@ -249,6 +250,10 @@ class NewsModelEditor:
         verify_prompt = NEWS_RU_VERIFY_PROMPT.with_name("NEWS_RU_VERIFY_V15.md") if short else NEWS_RU_VERIFY_PROMPT
         verify_sha = RAW_VERIFY_PROMPT_SHA256_V15 if short else RAW_VERIFY_PROMPT_SHA256_V6
         draft_prompt = NEWS_RU_DRAFT_PROMPT.with_name("NEWS_RU_DRAFT_V14.md") if short else NEWS_RU_DRAFT_PROMPT
+        if short and os.environ.get("NEWS_RU_COPY_REPAIR") == "1":
+            contract_version = RAW_CONTRACT_VERSION_V16
+            expected_prompt = RAW_PROMPT_SHA256_V16
+            draft_prompt = NEWS_RU_DRAFT_PROMPT.with_name("NEWS_RU_DRAFT_V16.md")
         if self.translation_mode == "none" and task_type in {"draft", "verify"}:
             if short and task_type == "verify" and "draft" not in context:
                 raise AgentError("MISSING_SOURCE_LINK")
@@ -292,7 +297,33 @@ class NewsModelEditor:
                 raw_result = extract_object(raw_text)
                 if task_type == "draft":
                     try:
-                        result = project_versioned_news_ru_draft(raw_result, context, contract_version)
+                        try:
+                            result = project_versioned_news_ru_draft(raw_result, context, contract_version)
+                        except ValueError as rejected:
+                            if contract_version != RAW_CONTRACT_VERSION_V16 or str(rejected) != "NEWS_RU_SENTENCE_COPIED":
+                                raise
+                            completion = backend.last_completed_generation
+                            if (not completion or completion.get("contract") != "opencode-completed-generation-v1"
+                                    or completion.get("text_sha256") != sha256(raw_text.encode()).hexdigest()
+                                    or completion.get("prompt_sha256") != sha256(prompt.encode()).hexdigest()
+                                    or backend.options.get("generate_transport") != "session"):
+                                raise AgentError("NEWS_MODEL_JOURNAL_REQUIRED") from None
+                            repair = copy_repair_request(raw_result, context)
+                            first = {**usage, "native_completion": completion,
+                                     "context_sha256": fingerprint(context),
+                                     "model_context_sha256": fingerprint(model_context),
+                                     "raw_contract_version": contract_version,
+                                     "raw_contract_prompt_sha256": instruction_sha256,
+                                     "raw_result_sha256": completion["text_sha256"]}
+                            model_context = {**model_context, "repair": repair}
+                            prompt = (instruction + "\nTask type: draft\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
+                                      + json.dumps(model_context, ensure_ascii=False, separators=(",", ":")))
+                            # The session journal persists intent before I/O. Never loop or retry unknown results.
+                            raw_text, usage = backend.generate_text(prompt)
+                            raw_result = extract_object(raw_text)
+                            validate_copy_repair(repair, raw_result)
+                            result = project_versioned_news_ru_draft(raw_result, context, contract_version)
+                            usage = {**usage, "copy_original": first}
                     except ValueError as exc:
                         raise AgentError(str(exc)) from None
                     usage = {**usage, "raw_contract_version": contract_version,

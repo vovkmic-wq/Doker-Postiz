@@ -24,7 +24,7 @@ def reprints_news_source(body: str, original: str) -> bool:
     return bool(source_words) and f" {source_words} " in f" {body_words} "
 
 
-def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, trusted_review=None):
+def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, trusted_review=None, copy_original=False):
     completion = usage["native_completion"]
     directory = completion["directory"]
     if (completion["contract"] != "opencode-completed-generation-v1"
@@ -48,7 +48,8 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, tru
                                RAW_PROMPT_SHA256_BY_VERSION, VERSION_BOUND_CONTRACTS,
                                RAW_CONTRACT_VERSION_V9, RAW_VERIFY_PROMPT_SHA256_V9,
                                RAW_CONTRACT_VERSION_V10, RAW_CONTRACT_VERSION_V11, unnumber_draft_context,
-                               RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15,
+                               RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16,
+                               copy_repair_request, validate_copy_repair,
                                RAW_VERIFY_PROMPT_SHA256_V15, RAW_VERIFY_PROMPT_SHA256_V12, NUMBERED_CONTRACTS,
                                FULL_DRAFT_CONTRACTS, RAW_CONTRACT_VERSION_V7, SHORT_CONTRACTS, RAW_VERIFY_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6,
                                news_ru_draft_model_context,
@@ -85,7 +86,7 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, tru
             or sha256(preface.encode("utf-8")).hexdigest() != expected_draft_prompt_sha):
         raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
     expected_verify_prompt_sha = (
-        RAW_VERIFY_PROMPT_SHA256_V15 if verify_contract_version == RAW_CONTRACT_VERSION_V15 else
+        RAW_VERIFY_PROMPT_SHA256_V15 if verify_contract_version in (RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16) else
         RAW_VERIFY_PROMPT_SHA256_V12 if verify_contract_version in (RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14) else
         RAW_VERIFY_PROMPT_SHA256_V9 if verify_contract_version in (RAW_CONTRACT_VERSION_V9, RAW_CONTRACT_VERSION_V10, RAW_CONTRACT_VERSION_V11) else
         RAW_VERIFY_PROMPT_SHA256_V6 if verify_contract_version in FULL_DRAFT_CONTRACTS
@@ -132,13 +133,19 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, tru
             strip_keys.add(NEWS_RU_CONTRACT_MARKER)
         if require_budget:
             strip_keys.add("news_ru_draft_budget")
+        repair = "copy_original" in usage
+        if repair or copy_original or "repair" in context:
+            if (task != "draft" or raw_contract_version != RAW_CONTRACT_VERSION_V16
+                    or repair != ("repair" in context) or repair and copy_original):
+                raise ValueError("NEWS_RU_COPY_REPAIR_INVALID")
+            strip_keys.add("repair")
         original = {key: value for key, value in context.items() if key not in strip_keys}
         if (task not in {"draft", "verify"}
                 or usage.get("model_context_sha256") != fingerprint(context)
                 or NEWS_RU_PUBLICATION_TIME not in context
                 or require_budget and "news_ru_draft_budget" not in context):
             raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
-        if task == "verify" and verify_contract_version == RAW_CONTRACT_VERSION_V15:
+        if task == "verify" and verify_contract_version in (RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16):
             # Rebuild the compact request from the independently supplied exact revision.
             if trusted_review is None:
                 raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
@@ -154,11 +161,21 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, tru
                         else news_ru_model_context(original, contract_version=context_contract_version))
         except ValueError:
             raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH") from None
+        if repair:
+            first_context, request = _replay_generation(
+                root, usage["copy_original"], task, model_id, trusted_channel=trusted_channel, copy_original=True)
+            if first_context != original:
+                raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+            expected = {**expected, "repair": request}
+            validate_copy_repair(request, raw_result)
         if context != expected:
             raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
         context = original
     if usage["context_sha256"] != fingerprint(context):
         raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+    if copy_original:
+        files.verify()
+        return context, copy_repair_request(raw_result, context)
     if raw_contract_version is None:
         result = raw_result
     else:

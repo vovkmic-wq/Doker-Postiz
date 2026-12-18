@@ -171,6 +171,15 @@ def model_clients(tmp_path, monkeypatch):
                         {"text": claim + ".", "evidence_id": 2},
                         {"text": "Подтверждения жизни пока нет.", "evidence_id": 3},
                     ]
+                    if material.get("marker", "").startswith("copy-v16"):
+                        if "repair" not in wire:
+                            result["segments"][0]["text"] = "По итогам  наблюдений спектр планеты показывает признаки водяного пара!"
+                        else:
+                            assert wire["repair"]["rewrite_only"] == [1]
+                            if material["marker"] == "copy-v16-timeout":
+                                raise httpx.ReadTimeout("response lost")
+                            if material["marker"] == "copy-v16-repeat":
+                                result["segments"][0]["text"] = wire["repair"]["previous"]["segments"][0]["text"]
                     if material.get("marker") == "short-trim":
                         result["segments"].append({"text": "Для подтверждения этого вывода исследователи намерены продолжить работу.", "evidence_id": 1})
                         result["payload"]["optional_trailing_segments"] = 1
@@ -974,5 +983,49 @@ def test_short_classification_preserves_source_and_binds_instruction(model_clien
         path.write_text("changed", encoding="utf8")
         with pytest.raises(AgentError, match="NEWS_RU_CLASSIFY_PROMPT_PIN_MISMATCH"):
             editor.run("classify", context)
+    finally:
+        editor.client.close()
+
+
+@pytest.mark.parametrize("suffix", ["", "-timeout", "-repeat"])
+def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix):
+    from news_review_evidence import _replay_generation, replay_review
+    monkeypatch.setenv("NEWS_RU_SHORT_DRAFT", "1")
+    monkeypatch.setenv("NEWS_RU_COPY_REPAIR", "1")
+    name = "NEWS_RU_DRAFT_V16.md"
+    module.NEWS_RU_DRAFT_PROMPT.with_name(name).write_bytes(
+        module.NEWS_RU_DRAFT_V2_PROMPT.with_name(name).read_bytes())
+    base, _ = model_clients
+    base.client.close()
+    settings = SimpleNamespace(root=base.writer.root, app={"opencode": base.writer.options}, hash="a" * 64)
+    editor = module.NewsModelEditor(settings, translation_mode="none")
+    channel = {"id": "main", "publication": {"max_chars": 4000}, "quality": {"min_relevance": 0.65},
+               "geography": ["Петербург"], "include_topics": ["Петербург"], "exclude_topics": ["спорт"],
+               "growth": {"test": 1}, "budget": {}, "monetization": {}}
+    material = {"language": "ru", "published_at": 1796144744.0, "id": "fixture-news-ru",
+                "url": "https://example.invalid/news/1", "title": "Российская команда изучила атмосферу далёкой планеты",
+                "text": ("Российская команда обсерватории несколько месяцев изучала атмосферу далёкой планеты. "
+                         "По итогам наблюдений спектр планеты показывает признаки водяного пара. "
+                         "Учёные подчеркнули, что результаты пока не подтверждают наличие жизни "
+                         "и требуют дальнейших наблюдений.")}
+    material["marker"] = "copy-v16" + suffix
+    original = {"channel": channel, "materials": [material]}
+    try:
+        if suffix:
+            with pytest.raises(AgentError):
+                editor.run("draft", original)
+            assert len(list((settings.root / "data/opencode-requests").glob("*/intent.json"))) == 2
+            return
+        result, usage = editor.run("draft", original)
+        assert usage["copy_original"]["native_completion"]["directory"] != usage["native_completion"]["directory"]
+        assert _replay_generation(settings.root, usage, "draft", "qwen35-9b",
+                                  trusted_channel=channel) == (original, result)
+        review_input = {**original, "draft": result}
+        _, review_usage = editor.run("verify", review_input)
+        assert replay_review(settings.root, review_usage, result, material, channel) == review_input
+        altered = deepcopy(usage)
+        del altered["copy_original"]
+        with pytest.raises(ValueError):
+            _replay_generation(settings.root, altered, "draft", "qwen35-9b", trusted_channel=channel)
     finally:
         editor.client.close()

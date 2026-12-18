@@ -268,10 +268,12 @@ def test_gateway_policy_is_server_scoped_and_rejects_unknown_fields():
         raise AssertionError("unknown policy field was accepted")
 
 
-@pytest.mark.parametrize("version", ["v12", "v13", "v14", "v15"])
+@pytest.mark.parametrize("version", ["v12", "v13", "v14", "v15", "v16"])
 def test_only_pinned_new_drafts_use_fixed_output_schema(version):
     from pathlib import Path
     filename = "NEWS_RU_DRAFT_V14.md" if version in ("v14", "v15") else "NEWS_RU_DRAFT_V11.md"
+    if version == "v16":
+        filename = "NEWS_RU_DRAFT_V16.md"
     prompt = (Path(__file__).parent / "prompts" / filename).read_text(encoding="utf-8").rstrip()
     content = prompt + '\nTask type: draft\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n' + json.dumps(
         {"news_ru_draft_contract_version": "news-ru-draft-segments-" + version}
@@ -288,7 +290,7 @@ def test_only_pinned_new_drafts_use_fixed_output_schema(version):
             sent = json.loads(calls[-1].content)
             if text == content:
                 schema = sent["response_format"]["json_schema"]["schema"]
-                assert schema["properties"]["segments"]["maxItems"] == (2 if version in ("v14", "v15") else 4)
+                assert schema["properties"]["segments"]["maxItems"] == (2 if version in ("v14", "v15", "v16") else 4)
                 assert set(schema["properties"]["decision"]["enum"]) == {"accept", "review", "reject"}
                 assert not schema["additionalProperties"]
                 assert sent["messages"] == request["messages"]
