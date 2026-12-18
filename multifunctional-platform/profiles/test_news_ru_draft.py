@@ -573,3 +573,46 @@ def test_initials_preserve_real_boundaries_and_history():
     for line in ("Открыт корпус А. Вход свободный.", name + " Вход свободный.", "Музей открыт. А. С. Пушкин здесь жил.",
                  "Где музей? На площади.", "Музей закрыт! Вход запрещён."):
         assert _multiple_sentences(line, RAW_CONTRACT_VERSION_V13)
+
+
+def test_v14_does_not_borrow_numbers_from_another_fragment(valid_raw, trusted_context):
+    from news_ru_draft import RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14
+
+    trusted_context["channel"]["publication"] = {"max_chars": 2000}
+    trusted_context["materials"][0]["text"] = (
+        "В городе обучаются 549 воспитанниц, среди них 201 дочь участников проекта. "
+        "Более 75% учениц получили высокие оценки."
+    )
+    valid_raw["title"] = "В городе подвели итоги учебного года"
+    valid_raw["segments"] = [
+        {"text": "Из 549 учениц более 75% хорошо учатся.", "evidence_id": 1},
+        {"text": "Высокие оценки получили свыше 75% воспитанниц.", "evidence_id": 2},
+    ]
+    assert project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V13)
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_QUOTE_INVALID"):
+        project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V14)
+    valid_raw["segments"][0]["text"] = "В городе учатся 549 девочек."
+    result = project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V14)
+    assert len(result["claims"]) == 2
+    assert news_ru_draft_budget(trusted_context, RAW_CONTRACT_VERSION_V14)["max_segments"] == 2
+
+
+def test_v14_title_numbers_must_survive_in_the_reviewed_claims(valid_raw, trusted_context):
+    from news_ru_draft import RAW_CONTRACT_VERSION_V14
+
+    trusted_context["channel"]["publication"] = {"max_chars": 2000}
+    trusted_context["materials"][0].update(
+        title="Выставка к 60-летию палитры", text=(
+            "В Петербурге открылась выставка, посвящённая истории городских фасадов. "
+            "Палитру утвердили в 1966 году. Вход на выставку свободный."
+        ),
+    )
+    valid_raw.update(title="В Петербурге отмечают 60-летие палитры", segments=[
+        {"text": "В городе открыли выставку о фасадах.", "evidence_id": 1},
+        {"text": "Палитра получила утверждение в 1966 году.", "evidence_id": 2},
+    ])
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_QUOTE_INVALID"):
+        project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V14)
+    valid_raw["title"] = "В Петербурге показали палитру 1966 года"
+    result = project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V14)
+    assert result["title"] == valid_raw["title"]

@@ -10,6 +10,7 @@ from unicodedata import category
 
 from max_postiz_agent.browser_worker import MAX_BROWSER_TEXT_MAX_CHARS
 from max_postiz_agent.config import AgentError
+from max_postiz_agent.editorial import numbers
 from max_postiz_agent.network import validate_url
 from max_postiz_agent.telegram_publisher import (
     TELEGRAM_TEXT_MAX_UTF16_UNITS,
@@ -44,10 +45,12 @@ RAW_CONTRACT_VERSION_V10 = "news-ru-draft-segments-v10"
 RAW_PROMPT_SHA256_V10 = "16ac5f97c065ab301472f536282c14d68f48f6e6ad26d5af82f47a459c8ed6e3"
 RAW_CONTRACT_VERSION_V11 = "news-ru-draft-segments-v11"
 RAW_PROMPT_SHA256_V11 = "71ea492e9eeb69f7de87f98b9aade21870921cb6a9b105d0c087f2b33611e7be"
+RAW_CONTRACT_VERSION_V14 = "news-ru-draft-segments-v14"
+RAW_PROMPT_SHA256_V14 = "f5ccec3710499cb70058883518f975e55787a641f2350d1b2e5cc6725e74844d"
 RAW_CONTRACT_VERSION_V13 = "news-ru-draft-segments-v13"
 RAW_CONTRACT_VERSION_V12 = "news-ru-draft-segments-v12"
 RAW_VERIFY_PROMPT_SHA256_V12 = "e1fc0504ff14e758234eda298443ff158c61c8b0183cd42cc245a665982ca103"
-NUMBERED_CONTRACTS = (RAW_CONTRACT_VERSION_V10, RAW_CONTRACT_VERSION_V11, RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13)
+NUMBERED_CONTRACTS = (RAW_CONTRACT_VERSION_V10, RAW_CONTRACT_VERSION_V11, RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14)
 SHORT_CONTRACTS = (RAW_CONTRACT_VERSION_V8, RAW_CONTRACT_VERSION_V9, *NUMBERED_CONTRACTS)
 FULL_DRAFT_CONTRACTS = (RAW_CONTRACT_VERSION_V6, RAW_CONTRACT_VERSION_V7, *SHORT_CONTRACTS)
 VERSION_BOUND_CONTRACTS = (RAW_CONTRACT_VERSION_V5, *FULL_DRAFT_CONTRACTS)
@@ -65,6 +68,7 @@ RAW_PROMPT_SHA256_BY_VERSION = {
     RAW_CONTRACT_VERSION_V11: RAW_PROMPT_SHA256_V11,
     RAW_CONTRACT_VERSION_V12: RAW_PROMPT_SHA256_V11,
     RAW_CONTRACT_VERSION_V13: RAW_PROMPT_SHA256_V11,
+    RAW_CONTRACT_VERSION_V14: RAW_PROMPT_SHA256_V14,
 }
 # Unqualified constants refer only to the active path for new generations.
 RAW_CONTRACT_VERSION = RAW_CONTRACT_VERSION_V7
@@ -130,7 +134,8 @@ def news_ru_draft_budget(context: Any, contract_version: str) -> dict[str, int]:
     if contract_version == RAW_CONTRACT_VERSION_V3:
         return budget
     if contract_version in FULL_DRAFT_CONTRACTS:
-        return {**budget, "max_segments": 4 if contract_version in SHORT_CONTRACTS else V6_MAX_SEGMENTS, "aim_lead_chars": V4_AIM_LEAD_CHARS,
+        limit = 4 if contract_version in SHORT_CONTRACTS else V6_MAX_SEGMENTS
+        return {**budget, "max_segments": 2 if contract_version == RAW_CONTRACT_VERSION_V14 else limit, "aim_lead_chars": V4_AIM_LEAD_CHARS,
                 "max_max_body_chars": MAX_BROWSER_TEXT_MAX_CHARS,
                 "max_telegram_utf16_units": TELEGRAM_TEXT_MAX_UTF16_UNITS}
     lead_limit = {
@@ -246,14 +251,14 @@ def _bounded_evidence(sentence: str, anchor: str, limit: int = 240) -> str:
 
 def _multiple_sentences(text: str, contract_version: str) -> bool:
     # Ignore initials for boundary detection only. Preserve the exact text for review.
-    if contract_version == RAW_CONTRACT_VERSION_V13:
+    if contract_version in (RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14):
         text = re.sub(r"(?<!\w)(?:[А-ЯЁ]\.[ \u00a0]*){2}(?=[А-ЯЁ][а-яё]{2,}\b)", " ", text)
     return bool(re.search(r"[.!?]\s+[А-ЯЁA-Z]", text))
 
 
 def _project_short_news(raw, context, contract_version):
     """Use only a unique verbatim locator. Never add the evidence to the public body."""
-    trim = contract_version in (RAW_CONTRACT_VERSION_V11, RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13) and isinstance(raw, dict) and raw.get("decision") == "accept"
+    trim = contract_version in (RAW_CONTRACT_VERSION_V11, RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14) and isinstance(raw, dict) and raw.get("decision") == "accept"
     numbered = contract_version in NUMBERED_CONTRACTS
     shorten = numbered or contract_version == RAW_CONTRACT_VERSION_V9
     if (not isinstance(raw, dict) or not isinstance(raw.get("payload"), dict)
@@ -294,6 +299,9 @@ def _project_short_news(raw, context, contract_version):
             if type(key) is not int or str(key) not in fragments:
                 raise ValueError("NEWS_RU_DRAFT_QUOTE_INVALID")
             quote = fragments[str(key)].strip()
+            # A number elsewhere in the source cannot support this specific claim.
+            if contract_version == RAW_CONTRACT_VERSION_V14 and numbers(item["text"]) - numbers(quote):
+                raise ValueError("NEWS_RU_DRAFT_QUOTE_INVALID")
             if source.count(quote) != 1:
                 raise ValueError("NEWS_RU_DRAFT_QUOTE_INVALID")
             segments.append({"text": item["text"], "quote": quote})
@@ -312,7 +320,13 @@ def _project_short_news(raw, context, contract_version):
         if len(evidence) > 240 or evidence == source:
             evidence = anchor
         segments.append({"text": item["text"], "quote": evidence})
-    return _project_news_ru_v6({**raw, "segments": segments}, context, short_limit=trim)
+    result = _project_news_ru_v6({**raw, "segments": segments}, context, short_limit=trim)
+    if contract_version == RAW_CONTRACT_VERSION_V14 and result["decision"] == "accept":
+        # The URL and omitted optional paragraphs cannot substantiate the headline.
+        supported = set().union(*(numbers(claim["text"]) for claim in result["claims"]))
+        if numbers(result["title"]) - supported:
+            raise ValueError("NEWS_RU_DRAFT_QUOTE_INVALID")
+    return result
 
 
 def _fits_news_ru_targets(result, budget):

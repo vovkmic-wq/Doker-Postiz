@@ -161,7 +161,7 @@ def _valid_completion_body(payload: Any, policy: GatewayPolicy) -> bool:
     return True
 
 
-def _short_draft_format():
+def _short_draft_format(max_segments=4):
     """Limit generated segments without forcing approval or manufacturing facts."""
     segment = {
         "type": "object",
@@ -170,7 +170,7 @@ def _short_draft_format():
     }
     fields = {
         "title": {"type": "string"},
-        "segments": {"type": "array", "maxItems": 4, "items": segment},
+        "segments": {"type": "array", "maxItems": max_segments, "items": segment},
         "decision": {"enum": ["accept", "review", "reject"]},
         "reason_codes": {"type": "array", "items": {"type": "string"}},
         "confidence": {"type": "number"},
@@ -187,26 +187,34 @@ def _short_draft_format():
     }}
 
 
-def _uses_short_news_contract(payload):
+def _short_news_limit(payload) -> int | None:
     if payload["model"] != "qwen35-9b" or payload.get("response_format") != {"type": "json_object"}:
-        return False
+        return None
     last = payload["messages"][-1]
     if last["role"] != "user":
-        return False
+        return None
     instruction, sep, context = last["content"].partition(
         "\nTask type: draft\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
     )
-    if not sep or hashlib.sha256(instruction.encode()).hexdigest() != (
-        "71ea492e9eeb69f7de87f98b9aade21870921cb6a9b105d0c087f2b33611e7be"
-    ):
-        return False
+    if not sep:
+        return None
+    digest = hashlib.sha256(instruction.encode()).hexdigest()
     try:
         data = json.loads(context)
     except (ValueError, RecursionError):
-        return False
-    return isinstance(data, dict) and data.get("news_ru_draft_contract_version") in (
-        "news-ru-draft-segments-v12", "news-ru-draft-segments-v13",
-    )
+        return None
+    if not isinstance(data, dict):
+        return None
+    version = data.get("news_ru_draft_contract_version")
+    if version == "news-ru-draft-segments-v14" and digest == (
+        "f5ccec3710499cb70058883518f975e55787a641f2350d1b2e5cc6725e74844d"
+    ):
+        return 2
+    if version in ("news-ru-draft-segments-v12", "news-ru-draft-segments-v13") and digest == (
+        "71ea492e9eeb69f7de87f98b9aade21870921cb6a9b105d0c087f2b33611e7be"
+    ):
+        return 4
+    return None
 
 
 class _RateGate:
@@ -368,8 +376,8 @@ def create_app(policy_value: dict, token: str, *, client: httpx.AsyncClient | No
             payload["response_format"] = _REVIEWER_RESPONSE_FORMAT
             maximum = policy.allowed_models[_REVIEWER_ALIAS]
             payload["max_tokens"] = min(payload.get("max_tokens", maximum), _REVIEWER_OUTPUT_LIMIT)
-        if _uses_short_news_contract(payload):
-            payload["response_format"] = _short_draft_format()
+        if limit := _short_news_limit(payload):
+            payload["response_format"] = _short_draft_format(limit)
         if not await gate.acquire_request():
             return JSONResponse({"code": "MODEL_GATEWAY_QUOTA_EXCEEDED"}, status_code=429,
                                 headers={"Retry-After": "60"})
