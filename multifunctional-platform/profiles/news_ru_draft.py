@@ -40,7 +40,9 @@ RAW_PROMPT_SHA256_V8 = "8266467c0f38a3b645e83e044d59765439e62e2adf3c6955d89d6300
 RAW_CONTRACT_VERSION_V9 = "news-ru-draft-segments-v9"
 RAW_VERIFY_PROMPT_SHA256_V9 = "78b7580d2629108f8ee73c73484b02d08e60febf12f3831e7662342854ab10eb"
 RAW_PROMPT_SHA256_V9 = "8e351c3b8889a6dd195bd8d69658ff163d56d84ef0e84f105771d4137d03fbe7"
-SHORT_CONTRACTS = (RAW_CONTRACT_VERSION_V8, RAW_CONTRACT_VERSION_V9)
+RAW_CONTRACT_VERSION_V10 = "news-ru-draft-segments-v10"
+RAW_PROMPT_SHA256_V10 = "16ac5f97c065ab301472f536282c14d68f48f6e6ad26d5af82f47a459c8ed6e3"
+SHORT_CONTRACTS = (RAW_CONTRACT_VERSION_V8, RAW_CONTRACT_VERSION_V9, RAW_CONTRACT_VERSION_V10)
 FULL_DRAFT_CONTRACTS = (RAW_CONTRACT_VERSION_V6, RAW_CONTRACT_VERSION_V7, *SHORT_CONTRACTS)
 VERSION_BOUND_CONTRACTS = (RAW_CONTRACT_VERSION_V5, *FULL_DRAFT_CONTRACTS)
 RAW_PROMPT_SHA256_BY_VERSION = {
@@ -53,6 +55,7 @@ RAW_PROMPT_SHA256_BY_VERSION = {
     RAW_CONTRACT_VERSION_V7: RAW_PROMPT_SHA256_V7,
     RAW_CONTRACT_VERSION_V8: RAW_PROMPT_SHA256_V8,
     RAW_CONTRACT_VERSION_V9: RAW_PROMPT_SHA256_V9,
+    RAW_CONTRACT_VERSION_V10: RAW_PROMPT_SHA256_V10,
 }
 # Unqualified constants refer only to the active path for new generations.
 RAW_CONTRACT_VERSION = RAW_CONTRACT_VERSION_V7
@@ -136,6 +139,47 @@ def news_ru_draft_budget(context: Any, contract_version: str) -> dict[str, int]:
             "aim_lead_chars": min(V4_AIM_LEAD_CHARS, max_lead_chars)}
 
 
+def numbered_evidence(source: str) -> dict[str, str]:
+    """Preserve even the whitespace so replay recovers the original input exactly."""
+    if not isinstance(source, str) or not source.strip():
+        raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
+    fragments = []
+    start = 0
+    for m in re.finditer(r"\S+\s*", source):
+        word = m.group().rstrip()
+        if len(word) > 240:
+            raise ValueError("NEWS_RU_DRAFT_QUOTE_INVALID")
+        if m.start() > start and len(source[start:m.start()].strip()) and m.start() + len(word) - start > 240:
+            fragments.append(source[start:m.start()])
+            start = m.start()
+        if _SENTENCE_END.search(word) or "\n" in m.group() or "\r" in m.group():
+            fragments.append(source[start:m.end()])
+            start = m.end()
+    if start < len(source):
+        fragments.append(source[start:])
+    if len(fragments) == 1 and fragments[0] == source.strip():
+        # A complete one-sentence copy cannot serve as a short quotation.
+        cuts = [i.start() for i in re.finditer(r"\S+", source) if i.start()]
+        if cuts:
+            mid = min(cuts, key=lambda x: abs(len(source) - 2 * x))
+            fragments = [source[:mid], source[mid:]]
+    return {str(i): part for i, part in enumerate(fragments, 1)}
+
+
+def unnumber_draft_context(context):
+    materials = context.get("materials")
+    if not isinstance(materials, list) or len(materials) != 1 or not isinstance(materials[0], dict):
+        raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+    chunks = materials[0].get("text")
+    if (not isinstance(chunks, dict) or not chunks or any(not isinstance(s, str) for s in chunks.values())
+            or set(chunks) != {str(i) for i in range(1, len(chunks) + 1)}):
+        raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+    text = "".join(chunks[str(i)] for i in range(1, len(chunks) + 1))
+    if numbered_evidence(text) != chunks:
+        raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+    return {**context, "materials": [{**materials[0], "text": text}]}
+
+
 def news_ru_draft_model_context(context: Any, contract_version: str) -> dict[str, Any]:
     from news_model_editor import news_ru_model_context
 
@@ -150,6 +194,9 @@ def news_ru_draft_model_context(context: Any, contract_version: str) -> dict[str
         if isinstance(channel.get("include_topics"), list) and channel["include_topics"] == channel.get("geography"):
             channel.pop("include_topics")
         base["channel"] = channel
+    if contract_version == RAW_CONTRACT_VERSION_V10:
+        material = base["materials"][0]
+        base["materials"] = [{**material, "text": numbered_evidence(material.get("text"))}]
     return {**base, "news_ru_draft_budget": budget}
 
 
@@ -190,7 +237,8 @@ def _bounded_evidence(sentence: str, anchor: str, limit: int = 240) -> str:
 
 def _project_short_news(raw, context, contract_version):
     """Use only a unique verbatim locator. Never add the evidence to the public body."""
-    shorten = contract_version == RAW_CONTRACT_VERSION_V9
+    numbered = contract_version == RAW_CONTRACT_VERSION_V10
+    shorten = numbered or contract_version == RAW_CONTRACT_VERSION_V9
     if (not isinstance(raw, dict) or not isinstance(raw.get("payload"), dict)
             or set(raw["payload"]) - ({V6_OPTIONAL_TAIL} if shorten else set())
             or not isinstance(raw.get("segments"), list) or len(raw["segments"]) > 4
@@ -213,12 +261,22 @@ def _project_short_news(raw, context, contract_version):
 
     check_copy(raw.get("title"))
     segments = []
+    fragments = numbered_evidence(source) if numbered else {}
     for item in raw["segments"]:
-        if not isinstance(item, dict) or set(item) != {"text", "anchor"}:
+        if not isinstance(item, dict) or set(item) != {"text", "evidence_id" if numbered else "anchor"}:
             raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
         check_copy(item["text"])
         if re.search(r"[.!?]\s+[А-ЯЁA-Z]", item["text"]):
             raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
+        if numbered:
+            key = item["evidence_id"]
+            if type(key) is not int or str(key) not in fragments:
+                raise ValueError("NEWS_RU_DRAFT_QUOTE_INVALID")
+            quote = fragments[str(key)].strip()
+            if source.count(quote) != 1:
+                raise ValueError("NEWS_RU_DRAFT_QUOTE_INVALID")
+            segments.append({"text": item["text"], "quote": quote})
+            continue
         anchor = item["anchor"]
         if (not isinstance(anchor, str) or not 3 <= len(anchor.split()) <= 6
                 or len(anchor) > 240 or anchor != anchor.strip() or anchor not in source

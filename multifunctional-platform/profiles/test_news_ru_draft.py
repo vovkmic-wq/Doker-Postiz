@@ -498,3 +498,33 @@ def test_short_v9_trims_only_optional_tail_and_bounds_389_char_evidence(trusted_
     valid_raw["payload"]["optional_trailing_segments"] = 2
     with pytest.raises(ValueError, match="OPTIONAL_TAIL_INVALID"):
         project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V9)
+
+
+def test_numbered_source_is_lossless_and_rejects_split_tampering():
+    from news_ru_draft import numbered_evidence, unnumber_draft_context
+
+    text = "  В Петербурге " + "сегодня " * 48 + "пошёл дождь.\r\nВ области 10 мм.  "
+    parts = numbered_evidence(text)
+    assert "".join(parts.values()) == text
+    assert all(0 < len(s.strip()) <= 240 and s in text for s in parts.values())
+    wire = {"materials": [{"text": parts}]}
+    assert unnumber_draft_context(wire)["materials"][0]["text"] == text
+    parts["1"] += parts["2"][:2]
+    parts["2"] = parts["2"][2:]
+    with pytest.raises(ValueError, match="CONTEXT_MISMATCH"):
+        unnumber_draft_context(wire)
+
+
+@pytest.mark.parametrize("bad_ref", [0, -1, 4, "1", True, None, 1.0])
+def test_numbered_draft_rejects_invalid_evidence(trusted_context, valid_raw, bad_ref):
+    from news_ru_draft import RAW_CONTRACT_VERSION_V10
+
+    trusted_context["channel"]["publication"] = {"max_chars": 2000}
+    for ref, s in enumerate(valid_raw["segments"], 2):
+        del s["quote"]
+        s["evidence_id"] = ref
+    raw = project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V10)
+    assert raw["claims"][0]["quote"] == "По итогам наблюдений спектр планеты показывает признаки водяного пара."
+    valid_raw["segments"][0]["evidence_id"] = bad_ref
+    with pytest.raises(ValueError, match="QUOTE_INVALID"):
+        project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V10)

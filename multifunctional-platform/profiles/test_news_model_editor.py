@@ -145,7 +145,7 @@ def model_clients(tmp_path, monkeypatch):
                     "verified": False, "issues": [{"code": "insufficient_evidence"}],
                 })}})
             if ("Task type: draft" in prompt and '"segments"' in prompt
-                    and ('"quote"' in prompt or '"anchor"' in prompt)):
+                    and ('"quote"' in prompt or '"evidence_id"' in prompt)):
                 wire = json.loads(prompt.split(
                     "UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1
                 )[1])
@@ -163,13 +163,13 @@ def model_clients(tmp_path, monkeypatch):
                     "confidence": 0.9,
                     "payload": {},
                 }
-                if '"anchor"' in prompt:
+                if '"evidence_id"' in prompt:
                     result["segments"] = [
-                        {"text": claim + ".", "anchor": "спектр планеты показывает"},
-                        {"text": "Подтверждения жизни пока нет.", "anchor": "не подтверждают наличие жизни"},
+                        {"text": claim + ".", "evidence_id": 2},
+                        {"text": "Подтверждения жизни пока нет.", "evidence_id": 3},
                     ]
                     if material.get("marker") == "short-trim":
-                        result["segments"].append({"text": "Для подтверждения этого вывода исследователи намерены продолжить работу.", "anchor": "несколько месяцев изучала"})
+                        result["segments"].append({"text": "Для подтверждения этого вывода исследователи намерены продолжить работу.", "evidence_id": 1})
                         result["payload"]["optional_trailing_segments"] = 1
                 if material.get("marker") in {"fixture-trim", "fixture-trim-utf16"}:
                     result["segments"] = [
@@ -850,10 +850,10 @@ def test_v6_shortened_candidate_and_full_original_are_bound_in_review(model_clie
 
 @pytest.mark.parametrize("short", [False, True])
 def test_compact_draft_replay_requires_original_channel(model_clients, monkeypatch, short):
-    from news_ru_draft import RAW_CONTRACT_VERSION_V9
+    from news_ru_draft import RAW_CONTRACT_VERSION_V10
     if short:
         monkeypatch.setenv("NEWS_RU_SHORT_DRAFT", "1")
-        name = "NEWS_RU_DRAFT_V9.md"
+        name = "NEWS_RU_DRAFT_V10.md"
         module.NEWS_RU_DRAFT_PROMPT.with_name(name).write_bytes(
             module.NEWS_RU_DRAFT_V2_PROMPT.with_name(name).read_bytes())
     else:
@@ -881,7 +881,7 @@ def test_compact_draft_replay_requires_original_channel(model_clients, monkeypat
     saved = deepcopy(original)
     try:
         candidate, usage = editor.run("draft", original)
-        assert usage["raw_contract_version"] == (RAW_CONTRACT_VERSION_V9 if short else RAW_CONTRACT_VERSION_V7)
+        assert usage["raw_contract_version"] == (RAW_CONTRACT_VERSION_V10 if short else RAW_CONTRACT_VERSION_V7)
         if short:
             from news_review_evidence import replay_review
             from news_ru_draft import V6_FULL_DRAFT
@@ -900,7 +900,12 @@ def test_compact_draft_replay_requires_original_channel(model_clients, monkeypat
         payload = intent["prompt"].split("UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1)[1]
         wire = json.loads(payload)
         assert payload == json.dumps(wire, ensure_ascii=False, separators=(",", ":"))
-        assert original == saved and wire["materials"] == saved["materials"]
+        assert original == saved
+        if short:
+            from news_ru_draft import unnumber_draft_context
+            assert unnumber_draft_context(wire)["materials"] == saved["materials"]
+        else:
+            assert wire["materials"] == saved["materials"]
         assert wire["channel"] == {k: v for k, v in channel.items()
                                    if k not in {"growth", "budget", "monetization", "include_topics"}}
         args = (settings.root, usage, "draft", "qwen35-9b")
