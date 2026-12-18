@@ -135,8 +135,19 @@ def news_ru_draft_v3_budget(trusted_context: Any, *, allow_footer_overflow: bool
             "max_content_chars": max(0, content_chars)}
 
 
+def news_source_footer(url: str, contract_version: str | None) -> str:
+    """Ссылки задаёт редакция по проверенному адресу статьи, а не модель."""
+    prefix = ""
+    if contract_version == RAW_CONTRACT_VERSION_V16 and url.lower().startswith("https://spb.aif.ru/"):
+        prefix = "АиФ Петербург — https://www.aif.ru/\n"
+    return prefix + "Источник: " + url
+
+
 def news_ru_draft_budget(context: Any, contract_version: str) -> dict[str, int]:
     budget = news_ru_draft_v3_budget(context, allow_footer_overflow=contract_version in FULL_DRAFT_CONTRACTS)
+    if contract_version == RAW_CONTRACT_VERSION_V16:
+        budget["footer_chars"] = len(news_source_footer(context["materials"][0]["url"], contract_version))
+        budget["max_content_chars"] = max(0, budget["max_body_chars"] - budget["footer_chars"])
     if contract_version == RAW_CONTRACT_VERSION_V3:
         return budget
     if contract_version in FULL_DRAFT_CONTRACTS:
@@ -366,7 +377,8 @@ def _project_short_news(raw, context, contract_version, *, copied=None):
         if len(evidence) > 240 or evidence == source:
             evidence = anchor
         segments.append({"text": item["text"], "quote": evidence})
-    result = _project_news_ru_v6({**raw, "segments": segments}, context, short_limit=trim)
+    result = _project_news_ru_v6({**raw, "segments": segments}, context, short_limit=trim,
+                                 footer_version=contract_version)
     if contract_version in (RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16) and result["decision"] == "accept":
         # The URL and omitted optional paragraphs cannot substantiate the headline.
         supported = set().union(*(numbers(claim["text"]) for claim in result["claims"]))
@@ -386,11 +398,12 @@ def _fits_news_ru_targets(result, budget):
             and telegram_units <= budget["max_telegram_utf16_units"])
 
 
-def _project_news_ru_v6(raw: Any, context: Any, *, short_limit: bool = False) -> dict[str, Any]:
+def _project_news_ru_v6(raw: Any, context: Any, *, short_limit: bool = False,
+                        footer_version: str | None = None) -> dict[str, Any]:
     budget = news_ru_draft_budget(context, RAW_CONTRACT_VERSION_V6)
     result = project_news_ru_draft(raw, context, max_segments=V6_MAX_SEGMENTS,
                                    max_segment_chars=V6_MAX_SEGMENT_CHARS,
-                                   allow_quote_wrappers=True)
+                                   allow_quote_wrappers=True, footer_version=footer_version)
     payload = result["payload"]
     optional = payload.get(V6_OPTIONAL_TAIL, 0)
     segments = raw["segments"]
@@ -410,7 +423,7 @@ def _project_news_ru_v6(raw: Any, context: Any, *, short_limit: bool = False) ->
         shortened = project_news_ru_draft({**raw, "segments": kept}, context,
                                           max_segments=V6_MAX_SEGMENTS,
                                           max_segment_chars=V6_MAX_SEGMENT_CHARS,
-                                          allow_quote_wrappers=True)
+                                          allow_quote_wrappers=True, footer_version=footer_version)
         if _fits_news_ru_targets(shortened, budget):
             shortened["payload"] = {**payload, V6_FULL_DRAFT: result}
             return shortened
@@ -420,7 +433,7 @@ def _project_news_ru_v6(raw: Any, context: Any, *, short_limit: bool = False) ->
 def project_news_ru_draft(raw: Any, trusted_context: Any, *, max_body_chars: int | None = None,
                           max_segments: int = 16, max_content_chars: int | None = None,
                           max_segment_chars: int = 1200,
-                          allow_quote_wrappers: bool = False) -> dict[str, Any]:
+                          allow_quote_wrappers: bool = False, footer_version: str | None = None) -> dict[str, Any]:
     """Build the final draft from raw segments and one trusted RU source context."""
     if not isinstance(raw, dict) or set(raw) != RAW_FIELDS:
         raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
@@ -512,7 +525,7 @@ def project_news_ru_draft(raw: Any, trusted_context: Any, *, max_body_chars: int
         raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
 
     body = "\n\n".join(body_segments) + ("\n\n" if body_segments else "")
-    body += f"Источник: {source_url}"
+    body += news_source_footer(source_url, footer_version)
     if max_body_chars is not None and (type(max_body_chars) is not int
                                        or max_body_chars < 0 or len(body) > max_body_chars):
         raise ValueError("NEWS_RU_DRAFT_BUDGET_EXCEEDED")

@@ -18,7 +18,7 @@ from max_postiz_agent.translation import MADLAD_MODEL, configured_translator, pr
 from news_ru_draft import (NEWS_RU_CONTRACT_MARKER, RAW_CONTRACT_VERSION, VERSION_BOUND_CONTRACTS,
                            RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6, RAW_CONTRACT_VERSION_V15, RAW_PROMPT_SHA256_V14,
                            RAW_VERIFY_PROMPT_SHA256_V15,
-                           news_ru_draft_model_context, project_versioned_news_ru_draft)
+                           news_ru_draft_model_context, news_source_footer, project_versioned_news_ru_draft)
 
 
 NEWS_RU_PUBLICATION_TIME = "source_publication_time_utc"
@@ -79,7 +79,7 @@ def news_ru_model_context(context, *, contract_version=None):
         url = materials[0].get("url")
         body = draft.get("body") if isinstance(draft, dict) else None
         if (not isinstance(url, str) or not url or url.strip() != url or len(url.splitlines()) != 1
-                or not isinstance(body, str) or not body.endswith("\n\nИсточник: " + url)
+                or not isinstance(body, str) or not body.endswith("\n\n" + news_source_footer(url, contract_version))
                 or body.count("Источник: ") != 1 or body.count(url) != 1):
             raise ValueError("MISSING_SOURCE_LINK")
     timestamp = materials[0].get("published_at")
@@ -103,7 +103,7 @@ def news_ru_model_context(context, *, contract_version=None):
                        or not isinstance(c.get("text"), str) or not c["text"].strip()
                        or not isinstance(c.get("quote"), str) or not c["quote"].strip()
                        or c["quote"] not in material["text"] for c in claims)
-                or body != "\n\n".join([c["text"] for c in claims] + ["Источник: " + url])):
+                or body != "\n\n".join([c["text"] for c in claims] + [news_source_footer(url, contract_version)])):
             raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
         compact = {
             "Оригинал": material["text"], "Заголовок источника": material["title"],

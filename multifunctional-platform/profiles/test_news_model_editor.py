@@ -990,8 +990,22 @@ def test_short_classification_preserves_source_and_binds_instruction(model_clien
         editor.client.close()
 
 
-@pytest.mark.parametrize("suffix", ["", "-timeout", "-repeat"])
-def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix):
+def test_aif_attribution_budget_and_scope():
+    from news_ru_draft import news_ru_draft_budget, news_source_footer
+
+    url = "https://spb.aif.ru/city/event/example"
+    context = {"channel": {"publication": {"max_chars": 600}}, "materials": [{"url": url}]}
+    for version, prefix in [(module.RAW_CONTRACT_VERSION_V15, ""),
+                            (module.RAW_CONTRACT_VERSION_V16, "АиФ Петербург — https://www.aif.ru/\n")]:
+        budget = news_ru_draft_budget(context, version)
+        assert budget["footer_chars"] == len(prefix + "Источник: " + url)
+        assert budget["max_content_chars"] == 600 - budget["footer_chars"]
+    for other in ("https://spb.aif.ru.example.org/city", "https://example.org/https://spb.aif.ru/"):
+        assert news_source_footer(other, module.RAW_CONTRACT_VERSION_V16) == "Источник: " + other
+
+
+@pytest.mark.parametrize("suffix,aif", [("", False), ("-timeout", False), ("-repeat", False), ("", True)])
+def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix, aif):
     from news_review_evidence import _replay_generation, replay_review
     monkeypatch.setenv("NEWS_RU_SHORT_DRAFT", "1")
     monkeypatch.setenv("NEWS_RU_COPY_REPAIR", "1")
@@ -1015,6 +1029,8 @@ def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix):
                          "Учёные подчеркнули, что результаты пока не подтверждают наличие жизни "
                          "и требуют дальнейших наблюдений.")}
     material["marker"] = "copy-v16" + suffix
+    if aif:
+        material["url"] = "https://spb.aif.ru/city/event/example"
     original = {"channel": channel, "materials": [material]}
     try:
         if suffix:
@@ -1027,6 +1043,13 @@ def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix):
         assert _replay_generation(settings.root, usage, "draft", "qwen35-9b",
                                   trusted_channel=channel) == (original, result)
         review_input = {**original, "draft": result}
+        if aif:
+            footer = "АиФ Петербург — https://www.aif.ru/\nИсточник: " + material["url"]
+            assert result["body"].endswith("\n\n" + footer)
+            tampered = deepcopy(review_input)
+            tampered["draft"]["body"] = result["body"].replace("www.aif.ru", "example.invalid")
+            with pytest.raises(ValueError):
+                module.news_ru_model_context(tampered, contract_version=module.RAW_CONTRACT_VERSION_V16)
         _, review_usage = editor.run("verify", review_input)
         assert replay_review(settings.root, review_usage, result, material, channel) == review_input
         altered = deepcopy(usage)
