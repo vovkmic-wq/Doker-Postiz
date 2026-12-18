@@ -349,6 +349,13 @@ def test_exact_01528_rss_parser_persists_raw_through_c05_and_synthetic_transport
     }
     addenda = {row["id"]: row for row in manifest["implementation_addenda"]}
     current_files = dict(checkout["files"])
+    guard = addenda["E8-news-collector-guard-01528-2026-12-18"]
+    assert guard["package_version"] == "0.15.28"
+    assert set(guard["files"]) == {
+        "multifunctional-platform/profiles/" + name for name in (
+            "Dockerfile.news-poll-worker", "test_news_poll_container.py", "test_legacy_collector_runtime.py"
+        )
+    }
     for addendum_id in (
         "E8-news-claim-revision-v9-01528-2026-12-01",
         "E8-news-raw-receipt-v10-01528-2026-12-01",
@@ -378,11 +385,15 @@ def test_exact_01528_rss_parser_persists_raw_through_c05_and_synthetic_transport
                     successor = addenda["E8-news-public-channels-01528-2026-12-18"]
                     assert digest == "31a2cd1716d714056f1a64facaab02b39ae0b81ea6c4697cf1e8fb1d359a0036"
                     digest = successor["files"][path]
+                if path in guard["files"]:
+                    assert digest == guard["previous"][path]
+                    digest = guard["files"][path]
                 assert hashlib.sha256((ROOT / path).read_bytes().replace(b"\r\n", b"\n")).hexdigest() == digest, path
             current_files.update({k: v for k, v in entry["files"].items()
                                   if k.startswith("multifunctional-platform/")})
         else:
             current_files.update(entry["files"])
+    current_files.update(guard["files"])
     for relative, historical in ingestion["source"].items():
         root = ROOT if relative.startswith("multifunctional-platform/") else PINNED_SOURCE
         expected = current_files.get(

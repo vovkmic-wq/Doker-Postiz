@@ -2,6 +2,8 @@ ARG EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28
 FROM ${EDITORIAL_BASE}
 
 RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
+# У старой сборки того же номера нет фильтра разделов. Проверяем установленный модуль до COPY.
+RUN /opt/venv/bin/python -IB -c "import hashlib, inspect, pathlib, sys; import max_postiz_agent.collectors as c; inspect.signature(c.collect_web).bind({}, {}, None, None, excluded_sections=[]); hashlib.sha256(pathlib.Path(c.__file__).read_bytes()).hexdigest() == 'cc820a9102aeece8cbb9b6e8c65f48564a38e055d8d57c63a1995f648a1958f7' or sys.exit('NEWS_COLLECTOR_DIGEST_MISMATCH')"
 
 WORKDIR /opt/news-poll-worker
 COPY multifunctional-platform/profiles/artifact_store.py ./

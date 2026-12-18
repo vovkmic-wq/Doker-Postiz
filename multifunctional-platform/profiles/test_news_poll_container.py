@@ -2,11 +2,36 @@
 
 from datetime import datetime, timezone
 from pathlib import Path
+import runpy
+import shlex
 
+import pytest
 import yaml
 
 
 ROOT = Path(__file__).parent
+
+
+def test_image_rejects_same_version_without_sections_or_with_changed_bytes(monkeypatch, tmp_path):
+    import max_postiz_agent.collectors as collectors
+
+    lines = (ROOT / "Dockerfile.news-poll-worker").read_text(encoding="utf-8").splitlines()
+    guard, = [line for line in lines if line.startswith("RUN ") and "excluded_sections" in line]
+    command = shlex.split(guard)
+    assert command[:4] == ["RUN", "/opt/venv/bin/python", "-IB", "-c"]
+    guard_path = tmp_path / "guard.py"
+    guard_path.write_text(command[4], encoding="utf-8")
+    source = ROOT.parents[1] / "src/max_postiz_agent/collectors.py"
+    module = tmp_path / "collectors.py"
+    module.write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
+    monkeypatch.setattr(collectors, "__file__", str(module))
+    runpy.run_path(str(guard_path))
+    module.write_bytes(module.read_bytes() + b"\n")
+    with pytest.raises(SystemExit, match="NEWS_COLLECTOR_DIGEST_MISMATCH"):
+        runpy.run_path(str(guard_path))
+    monkeypatch.setattr(collectors, "collect_web", lambda source, cursor, http, root: None)
+    with pytest.raises(TypeError, match="excluded_sections"):
+        runpy.run_path(str(guard_path))
 
 
 def test_worker_image_copies_all_local_runtime_modules_and_pins_01528():
