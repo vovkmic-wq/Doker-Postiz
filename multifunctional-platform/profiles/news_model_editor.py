@@ -15,7 +15,7 @@ from max_postiz_agent.adapters import OpenCode, extract_object
 from max_postiz_agent.config import AgentError, fingerprint
 from max_postiz_agent.translation import MADLAD_MODEL, configured_translator, preflight_segments
 from news_ru_draft import (NEWS_RU_CONTRACT_MARKER, RAW_CONTRACT_VERSION, VERSION_BOUND_CONTRACTS,
-                           RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6,
+                           RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6, RAW_CONTRACT_VERSION_V8, RAW_PROMPT_SHA256_V8,
                            news_ru_draft_model_context, project_versioned_news_ru_draft)
 
 
@@ -208,10 +208,14 @@ class NewsModelEditor:
         backend = self.reviewer if task_type == "verify" else self.writer
         self._active_model.set(backend.model)
         model_context = context
+        short = os.environ.get("NEWS_RU_SHORT_DRAFT") == "1"
+        contract_version = RAW_CONTRACT_VERSION_V8 if short else RAW_CONTRACT_VERSION
+        expected_prompt = RAW_PROMPT_SHA256_V8 if short else RAW_PROMPT_SHA256
+        draft_prompt = NEWS_RU_DRAFT_PROMPT.with_name("NEWS_RU_DRAFT_V8.md") if short else NEWS_RU_DRAFT_PROMPT
         if self.translation_mode == "none" and task_type in {"draft", "verify"}:
             try:
-                model_context = (news_ru_draft_model_context(context, RAW_CONTRACT_VERSION) if task_type == "draft"
-                                 else news_ru_model_context(context, contract_version=RAW_CONTRACT_VERSION))
+                model_context = (news_ru_draft_model_context(context, contract_version) if task_type == "draft"
+                                 else news_ru_model_context(context, contract_version=contract_version))
             except ValueError as exc:
                 code = str(exc)
                 raise AgentError(code if code == "NEWS_RU_DRAFT_BUDGET_INVALID"
@@ -219,13 +223,13 @@ class NewsModelEditor:
         with self._reviewer_lock if task_type == "verify" else self._writer_lock:
             instruction_sha256 = None
             if self.translation_mode == "none" and task_type in {"draft", "verify"}:
-                prompt_path = NEWS_RU_DRAFT_PROMPT if task_type == "draft" else NEWS_RU_VERIFY_PROMPT
+                prompt_path = draft_prompt if task_type == "draft" else NEWS_RU_VERIFY_PROMPT
                 try:
                     instruction = prompt_path.read_text(encoding="utf-8").rstrip()
                 except (OSError, UnicodeError):
                     raise AgentError("NEWS_RU_PROMPT_UNAVAILABLE") from None
                 instruction_sha256 = sha256(instruction.encode("utf-8")).hexdigest()
-                if task_type == "draft" and instruction_sha256 != RAW_PROMPT_SHA256:
+                if task_type == "draft" and instruction_sha256 != expected_prompt:
                     raise AgentError("NEWS_RU_DRAFT_PROMPT_PIN_MISMATCH")
                 if task_type == "verify" and instruction_sha256 != RAW_VERIFY_PROMPT_SHA256_V6:
                     raise AgentError("NEWS_RU_VERIFY_PROMPT_PIN_MISMATCH")
@@ -236,10 +240,10 @@ class NewsModelEditor:
                 raw_result = extract_object(raw_text)
                 if task_type == "draft":
                     try:
-                        result = project_versioned_news_ru_draft(raw_result, context, RAW_CONTRACT_VERSION)
+                        result = project_versioned_news_ru_draft(raw_result, context, contract_version)
                     except ValueError as exc:
                         raise AgentError(str(exc)) from None
-                    usage = {**usage, "raw_contract_version": RAW_CONTRACT_VERSION,
+                    usage = {**usage, "raw_contract_version": contract_version,
                              "raw_contract_prompt_sha256": instruction_sha256,
                              "raw_result_sha256": sha256(raw_text.encode("utf-8")).hexdigest()}
                 else:
@@ -256,7 +260,7 @@ class NewsModelEditor:
             if model_context is not context:
                 evidence["model_context_sha256"] = fingerprint(model_context)
             if self.translation_mode == "none" and task_type == "verify":
-                evidence["ru_draft_contract_version"] = RAW_CONTRACT_VERSION
+                evidence["ru_draft_contract_version"] = contract_version
                 evidence["ru_verify_prompt_sha256"] = instruction_sha256
             if task_type == "verify":
                 evidence["candidate_sha256"] = fingerprint(context["draft"])

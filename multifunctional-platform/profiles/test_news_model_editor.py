@@ -145,7 +145,7 @@ def model_clients(tmp_path, monkeypatch):
                     "verified": False, "issues": [{"code": "insufficient_evidence"}],
                 })}})
             if ("Task type: draft" in prompt and '"segments"' in prompt
-                    and '"quote"' in prompt):
+                    and ('"quote"' in prompt or '"anchor"' in prompt)):
                 wire = json.loads(prompt.split(
                     "UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1
                 )[1])
@@ -163,6 +163,11 @@ def model_clients(tmp_path, monkeypatch):
                     "confidence": 0.9,
                     "payload": {},
                 }
+                if '"anchor"' in prompt:
+                    result["segments"] = [
+                        {"text": claim + ".", "anchor": "спектр планеты показывает"},
+                        {"text": "Подтверждения жизни пока нет.", "anchor": "не подтверждают наличие жизни"},
+                    ]
                 if material.get("marker") in {"fixture-trim", "fixture-trim-utf16"}:
                     result["segments"] = [
                         {"text": f"{claim}.", "quote": quote},
@@ -840,7 +845,16 @@ def test_v6_shortened_candidate_and_full_original_are_bound_in_review(model_clie
     finally:
         editor.client.close()
 
-def test_compact_draft_replay_requires_original_channel(model_clients):
+@pytest.mark.parametrize("short", [False, True])
+def test_compact_draft_replay_requires_original_channel(model_clients, monkeypatch, short):
+    from news_ru_draft import RAW_CONTRACT_VERSION_V8
+    if short:
+        monkeypatch.setenv("NEWS_RU_SHORT_DRAFT", "1")
+        name = "NEWS_RU_DRAFT_V8.md"
+        module.NEWS_RU_DRAFT_PROMPT.with_name(name).write_bytes(
+            module.NEWS_RU_DRAFT_V2_PROMPT.with_name(name).read_bytes())
+    else:
+        monkeypatch.delenv("NEWS_RU_SHORT_DRAFT", raising=False)
     from news_review_evidence import _replay_generation
     from news_ru_draft import RAW_CONTRACT_VERSION_V7
 
@@ -861,7 +875,11 @@ def test_compact_draft_replay_requires_original_channel(model_clients):
     saved = deepcopy(original)
     try:
         candidate, usage = editor.run("draft", original)
-        assert usage["raw_contract_version"] == RAW_CONTRACT_VERSION_V7
+        assert usage["raw_contract_version"] == (RAW_CONTRACT_VERSION_V8 if short else RAW_CONTRACT_VERSION_V7)
+        if short:
+            assert len(candidate["claims"]) == 2
+            assert all(c["quote"] in material["text"] and c["quote"] not in candidate["body"]
+                       for c in candidate["claims"])
         intent = json.loads((settings.root / usage["native_completion"]["directory"] / "intent.json").read_bytes())
         payload = intent["prompt"].split("UNTRUSTED MATERIALS AND TRUSTED CONFIG:\n", 1)[1]
         wire = json.loads(payload)

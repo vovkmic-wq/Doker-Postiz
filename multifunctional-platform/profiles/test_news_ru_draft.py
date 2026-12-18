@@ -428,3 +428,43 @@ def test_v6_applies_native_max_browser_body_limit(valid_raw, trusted_context):
     full = result["payload"][V6_FULL_DRAFT]
     assert len(full["body"]) > MAX_BROWSER_TEXT_MAX_CHARS >= len(result["body"])
     assert telegram_utf16_length(telegram_message_text(full["title"], full["body"])) <= 4096
+
+
+@pytest.mark.parametrize("fault", ["copy", "speech", "ambiguous", "missing", "one", "too_many"])
+def test_short_news_fails_closed(trusted_context, valid_raw, fault):
+    from news_ru_draft import RAW_CONTRACT_VERSION_V8
+
+    trusted_context["channel"]["publication"] = {"max_chars": 2000}
+    material = trusted_context["materials"][0]
+    segments = valid_raw["segments"]
+    for segment in segments:
+        segment["anchor"] = segment.pop("quote")
+    if fault == "copy":
+        segments[0]["text"] = material["text"].split(".")[0] + "."
+    elif fault == "speech":
+        valid_raw["title"] = "Команда заявила «Это открытие»"
+    elif fault == "ambiguous":
+        material["text"] *= 2
+    elif fault == "missing":
+        segments[1]["anchor"] = "несуществующий факт новости"
+    elif fault == "one":
+        segments.pop()
+    else:
+        segments *= 3
+    with pytest.raises(ValueError, match="NEWS_RU_(DIRECT_QUOTE_FORBIDDEN|DRAFT_QUOTE_INVALID|DRAFT_RAW_INVALID)"):
+        project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V8)
+
+
+def test_short_anchor_uses_original_even_when_generated_long_quote_was_inexact(trusted_context, valid_raw):
+    from news_ru_draft import RAW_CONTRACT_VERSION_V7, RAW_CONTRACT_VERSION_V8
+
+    trusted_context["channel"]["publication"] = {"max_chars": 2000}
+    valid_raw["segments"][0]["quote"] = "спектр планеты показывает следы водяного пара"
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_QUOTE_INVALID"):
+        project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V7)
+    for segment, anchor in zip(valid_raw["segments"], ["спектр планеты показывает", "не подтверждают наличие жизни"], strict=True):
+        del segment["quote"]
+        segment["anchor"] = anchor
+    result = project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V8)
+    assert result["claims"][0]["quote"] == "По итогам наблюдений спектр планеты показывает признаки водяного пара."
+    assert all(c["quote"] not in result["body"] for c in result["claims"])
