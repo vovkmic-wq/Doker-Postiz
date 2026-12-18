@@ -140,6 +140,9 @@ def model_clients(tmp_path, monkeypatch):
             if "Task type: classify" in json.dumps(requests[-1][2]):
                 return httpx.Response(200, json={"data": {"text": json.dumps(
                     {"relevance": 0.8, "decision": "accept", "reason": "Relevant."})}})
+            if "Task type: verify" in prompt and "fixture-review-conflict" in prompt:
+                return httpx.Response(200, json={"data": {"text": json.dumps(
+                    {"verified": True, "issues": ["missing context"]})}})
             if "Task type: verify" in prompt and "fixture-review-reject" in prompt:
                 return httpx.Response(200, json={"data": {"text": json.dumps({
                     "verified": False, "issues": [{"code": "insufficient_evidence"}],
@@ -442,7 +445,7 @@ def test_ru_draft_prompt_missing_fails_closed_before_generation(model_clients, m
         ru_editor.client.close()
 
 
-@pytest.mark.parametrize("declined", [False, True])
+@pytest.mark.parametrize("declined", [False, True, "conflict"])
 @pytest.mark.parametrize("version", ["news-ru-draft-segments-v6", "news-ru-draft-segments-v7"])
 def test_ru_classify_draft_and_independent_review_have_no_translation_generation(
         model_clients, monkeypatch, declined, version):
@@ -471,7 +474,7 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
                              "Учёные подчеркнули, что результаты пока не подтверждают наличие жизни "
                              "и требуют дальнейших наблюдений.")}
     if declined:
-        material["marker"] = "fixture-review-reject"
+        material["marker"] = "fixture-review-conflict" if declined == "conflict" else "fixture-review-reject"
     channel = {"id": "main", "quality": {"min_relevance": 0.65},
                "publication": {"max_chars": 4000}}
     try:
@@ -697,6 +700,10 @@ def test_ru_classify_draft_and_independent_review_have_no_translation_generation
                     session.add(Generation(task_type=task, model=alias, runtime="2.0.17",
                                            state="completed", config_id=settings.hash, usage=usage))
                 session.flush()
+                if declined == "conflict":
+                    from news_review_evidence import ReviewWithIssues
+                    with pytest.raises(ReviewWithIssues):
+                        check_generation_rows(session, settings, candidate, material, channel)
                 if declined:
                     with pytest.raises(ValueError, match="NEWS_REVIEW_DECISION_INVALID"):
                         check_generation_rows(session, settings, candidate, material, channel)
@@ -850,9 +857,12 @@ def test_v6_shortened_candidate_and_full_original_are_bound_in_review(model_clie
 
 @pytest.mark.parametrize("short", [False, True])
 def test_compact_draft_replay_requires_original_channel(model_clients, monkeypatch, short):
-    from news_ru_draft import RAW_CONTRACT_VERSION_V11
+    from news_ru_draft import RAW_CONTRACT_VERSION_V12
     if short:
         monkeypatch.setenv("NEWS_RU_SHORT_DRAFT", "1")
+        verify_name = "NEWS_RU_VERIFY_V12.md"
+        module.NEWS_RU_VERIFY_PROMPT.with_name(verify_name).write_bytes(
+            module.NEWS_RU_DRAFT_V2_PROMPT.with_name(verify_name).read_bytes())
         name = "NEWS_RU_DRAFT_V11.md"
         module.NEWS_RU_DRAFT_PROMPT.with_name(name).write_bytes(
             module.NEWS_RU_DRAFT_V2_PROMPT.with_name(name).read_bytes())
@@ -881,7 +891,7 @@ def test_compact_draft_replay_requires_original_channel(model_clients, monkeypat
     saved = deepcopy(original)
     try:
         candidate, usage = editor.run("draft", original)
-        assert usage["raw_contract_version"] == (RAW_CONTRACT_VERSION_V11 if short else RAW_CONTRACT_VERSION_V7)
+        assert usage["raw_contract_version"] == (RAW_CONTRACT_VERSION_V12 if short else RAW_CONTRACT_VERSION_V7)
         if short:
             from news_review_evidence import replay_review
             from news_ru_draft import V6_FULL_DRAFT
@@ -891,6 +901,11 @@ def test_compact_draft_replay_requires_original_channel(model_clients, monkeypat
             assert len(candidate["body"]) <= 170 < len(full["body"])
             review_input = {**original, "draft": candidate}
             _, review_usage = editor.run("verify", review_input)
+            from news_ru_draft import RAW_VERIFY_PROMPT_SHA256_V9, RAW_VERIFY_PROMPT_SHA256_V12
+            assert review_usage["ru_verify_prompt_sha256"] == RAW_VERIFY_PROMPT_SHA256_V12
+            with pytest.raises(ValueError, match="NEWS_RU_DRAFT_REPLAY_INVALID"):
+                replay_review(settings.root, {**review_usage, "ru_verify_prompt_sha256": RAW_VERIFY_PROMPT_SHA256_V9},
+                              candidate, material, channel)
             assert replay_review(settings.root, review_usage, candidate, material, channel) == review_input
             with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
                 replay_review(settings.root, review_usage, full, material, channel)
@@ -914,5 +929,28 @@ def test_compact_draft_replay_requires_original_channel(model_clients, monkeypat
             _replay_generation(*args, trusted_channel={**channel, "growth": {"test": 2}})
         different = {**original, "channel": {**channel, "include_topics": ["транспорт"]}}
         assert module.news_ru_draft_model_context(different, RAW_CONTRACT_VERSION_V7)["channel"]["include_topics"] == ["транспорт"]
+    finally:
+        editor.client.close()
+
+
+def test_short_classification_preserves_source_and_binds_instruction(model_clients, monkeypatch):
+    from news_review_evidence import _replay_generation
+    monkeypatch.setenv("NEWS_RU_SHORT_DRAFT", "1")
+    name = "NEWS_RU_CLASSIFY_V12.md"
+    path = module.NEWS_RU_DRAFT_PROMPT.with_name(name)
+    path.write_bytes(module.NEWS_RU_DRAFT_V2_PROMPT.with_name(name).read_bytes())
+    base, _ = model_clients
+    settings = SimpleNamespace(root=base.writer.root, app={"opencode": base.writer.options}, hash="a" * 64)
+    editor = module.NewsModelEditor(settings, translation_mode="none")
+    context = {"channel": {"theme": "local"}, "materials": [{"text": "source " * 900 + "end"}]}
+    try:
+        result, usage = editor.run("classify", context)
+        assert _replay_generation(settings.root, usage, "classify", "qwen35-9b") == (context, result)
+        with pytest.raises(ValueError, match="NEWS_RU_CLASSIFY_REPLAY_INVALID"):
+            _replay_generation(settings.root, {**usage, "ru_classify_prompt_sha256": "0"*64},
+                               "classify", "qwen35-9b")
+        path.write_text("changed", encoding="utf8")
+        with pytest.raises(AgentError, match="NEWS_RU_CLASSIFY_PROMPT_PIN_MISMATCH"):
+            editor.run("classify", context)
     finally:
         editor.client.close()

@@ -48,6 +48,7 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None):
                                RAW_PROMPT_SHA256_BY_VERSION, VERSION_BOUND_CONTRACTS,
                                RAW_CONTRACT_VERSION_V9, RAW_VERIFY_PROMPT_SHA256_V9,
                                RAW_CONTRACT_VERSION_V10, RAW_CONTRACT_VERSION_V11, unnumber_draft_context,
+                               RAW_CONTRACT_VERSION_V12, RAW_VERIFY_PROMPT_SHA256_V12, NUMBERED_CONTRACTS,
                                FULL_DRAFT_CONTRACTS, RAW_CONTRACT_VERSION_V7, SHORT_CONTRACTS, RAW_VERIFY_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6,
                                news_ru_draft_model_context,
                                project_versioned_news_ru_draft)
@@ -73,11 +74,17 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None):
     text_hash = sha256(text.encode()).hexdigest()
     marker = f"\nTask type: {task}\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
     preface, sep, payload = prompt.partition(marker)
+    from news_model_editor import CLASSIFY_RU_SHA256
+    if "ru_classify_prompt_sha256" in usage or sha256(preface.encode()).hexdigest() == CLASSIFY_RU_SHA256:
+        if (task != "classify" or usage.get("ru_classify_prompt_sha256") != CLASSIFY_RU_SHA256
+                or sha256(preface.encode()).hexdigest() != CLASSIFY_RU_SHA256):
+            raise ValueError("NEWS_RU_CLASSIFY_REPLAY_INVALID")
     if expected_draft_prompt_sha is not None and (
             usage.get("raw_contract_prompt_sha256") != expected_draft_prompt_sha
             or sha256(preface.encode("utf-8")).hexdigest() != expected_draft_prompt_sha):
         raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
     expected_verify_prompt_sha = (
+        RAW_VERIFY_PROMPT_SHA256_V12 if verify_contract_version == RAW_CONTRACT_VERSION_V12 else
         RAW_VERIFY_PROMPT_SHA256_V9 if verify_contract_version in (RAW_CONTRACT_VERSION_V9, RAW_CONTRACT_VERSION_V10, RAW_CONTRACT_VERSION_V11) else
         RAW_VERIFY_PROMPT_SHA256_V6 if verify_contract_version in FULL_DRAFT_CONTRACTS
         else RAW_VERIFY_PROMPT_SHA256
@@ -129,7 +136,7 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None):
                 or NEWS_RU_PUBLICATION_TIME not in context
                 or require_budget and "news_ru_draft_budget" not in context):
             raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
-        if raw_contract_version in (RAW_CONTRACT_VERSION_V10, RAW_CONTRACT_VERSION_V11):
+        if raw_contract_version in NUMBERED_CONTRACTS:
             original = unnumber_draft_context(original)
         if raw_contract_version in (RAW_CONTRACT_VERSION_V7, *SHORT_CONTRACTS) and trusted_channel is not None:
             # Rebuild the wire payload from the independently verified full channel.
@@ -158,10 +165,13 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None):
     return context, result
 
 
-def replay_review(root, usage, candidate, material, channel, *, require_verified=True):
+class ReviewWithIssues(ValueError):
+    """The exact review completed, but its positive flag contradicts its issues."""
+
+
+def _read_review(root, usage, candidate, material, channel):
     context, result = _replay_generation(root, usage, "verify", "qwen25-coder-7b")
-    if (type(result.get("verified")) is not bool or not isinstance(result.get("issues"), list)
-            or require_verified and (result["verified"] is not True or result["issues"])):
+    if type(result.get("verified")) is not bool or not isinstance(result.get("issues"), list):
         raise ValueError("NEWS_REVIEW_DECISION_INVALID")
     keys = {"channel", "materials", "draft"} | ({"translation"} if material["language"] != "ru" else set())
     if (set(context) != keys
@@ -169,6 +179,13 @@ def replay_review(root, usage, candidate, material, channel, *, require_verified
             or context["draft"] != candidate
             or ("translation" in keys and not isinstance(context["translation"], str))):
         raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
+    return context, result
+
+
+def replay_review(root, usage, candidate, material, channel, *, require_verified=True):
+    context, result = _read_review(root, usage, candidate, material, channel)
+    if require_verified and (not result["verified"] or result["issues"]):
+        raise ValueError("NEWS_REVIEW_DECISION_INVALID")
     return context
 
 
@@ -194,8 +211,9 @@ def check_generation_rows(session, settings, candidate, material, channel, *, re
             or classification["relevance"] < channel["quality"]["min_relevance"]):
         raise ValueError("NEWS_CLASSIFICATION_NOT_ACCEPTED")
     review = one("verify", "proxmox/qwen25-coder-7b", "candidate_sha256", fingerprint(candidate))
-    context = replay_review(settings.root, review, candidate, material, channel,
-                            require_verified=require_verified)
+    context, verdict = _read_review(settings.root, review, candidate, material, channel)
+    if require_verified and not verdict["verified"]:
+        raise ValueError("NEWS_REVIEW_DECISION_INVALID")
     draft_context = {key: val for key, val in context.items() if key != "draft"}
     draft = one("draft", "proxmox/qwen35-9b", "context_sha256", fingerprint(draft_context))
     if draft.get("raw_contract_version") != review.get("ru_draft_contract_version"):
@@ -213,3 +231,7 @@ def check_generation_rows(session, settings, candidate, material, channel, *, re
                                        or segment.get("artifact_sha256") != MADLAD_ARTIFACT_SHA256
                                        for segment in segments)):
             raise ValueError("NEWS_TRANSLATION_MODEL_RESULT_MISMATCH")
+    if require_verified and verdict["issues"]:
+        if all(isinstance(item, str) and item.strip() for item in verdict["issues"]):
+            raise ReviewWithIssues("NEWS_REVIEW_DECISION_INVALID")
+        raise ValueError("NEWS_REVIEW_DECISION_INVALID")

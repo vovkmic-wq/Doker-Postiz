@@ -289,7 +289,7 @@ def test_prepare_role_is_pinned_to_exact_01528_source():
     assert version("max-postiz-agent") == "0.15.28"
 
 
-def _read_only_prepared_state(monkeypatch, *, body, claim_text, quote):
+def _read_only_prepared_state(monkeypatch, *, body, claim_text, quote, conflict=False):
     from contextlib import nullcontext
 
     import news_prepare_runner
@@ -355,6 +355,10 @@ def _read_only_prepared_state(monkeypatch, *, body, claim_text, quote):
         lambda _session, _settings, _candidate, _material, _channel, **kwargs:
             generation_checks.append(kwargs),
     )
+    if conflict:
+        def conflicting_verdict(*args, **kwargs):
+            raise news_review_evidence.ReviewWithIssues("NEWS_REVIEW_DECISION_INVALID")
+        monkeypatch.setattr(news_review_evidence, "check_generation_rows", conflicting_verdict)
     result = news_prepare_runner._verify_prepared_draft(
         core, draft.id, story_id, material_id, russian_only=True,
     )
@@ -410,6 +414,13 @@ def test_russian_standalone_summary_keeps_exact_claim_and_short_origin_quote(mon
     assert result["checks"] == []
     assert result["publishable"] is False
     assert generation_checks == [{"require_verified": True}]
+    conflict, *_ = _read_only_prepared_state(
+        monkeypatch, body=summary, claim_text=claim, quote=quote, conflict=True,
+    )
+    assert conflict["state"] == "review_required"
+    assert conflict["publishable"] is False
+    assert conflict["checks"] == ["NEWS_REVIEW_HAS_ISSUES"]
+    assert conflict["draft_revision"] == 1
 
 
 def test_external_effects_are_rejected_by_the_injected_transports():

@@ -6,6 +6,7 @@ import asyncio
 from collections import deque
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
+import hashlib
 import importlib.metadata
 import json
 import math
@@ -158,6 +159,52 @@ def _valid_completion_body(payload: Any, policy: GatewayPolicy) -> bool:
                                    and all(isinstance(item, str) and len(item) <= 128 for item in payload["stop"])):
         return False
     return True
+
+
+def _short_draft_format():
+    """Limit generated segments without forcing approval or manufacturing facts."""
+    segment = {
+        "type": "object",
+        "properties": {"text": {"type": "string"}, "evidence_id": {"type": "integer"}},
+        "required": ["text", "evidence_id"], "additionalProperties": False,
+    }
+    fields = {
+        "title": {"type": "string"},
+        "segments": {"type": "array", "maxItems": 4, "items": segment},
+        "decision": {"enum": ["accept", "review", "reject"]},
+        "reason_codes": {"type": "array", "items": {"type": "string"}},
+        "confidence": {"type": "number"},
+        "payload": {
+            "type": "object",
+            "properties": {"optional_trailing_segments": {"enum": [0, 1, 2]}},
+            "required": ["optional_trailing_segments"], "additionalProperties": False,
+        },
+    }
+    return {"type": "json_schema", "json_schema": {
+        "name": "news_short_draft", "strict": True,
+        "schema": {"type": "object", "properties": fields,
+                   "required": list(fields), "additionalProperties": False},
+    }}
+
+
+def _uses_short_news_contract(payload):
+    if payload["model"] != "qwen35-9b" or payload.get("response_format") != {"type": "json_object"}:
+        return False
+    last = payload["messages"][-1]
+    if last["role"] != "user":
+        return False
+    instruction, sep, context = last["content"].partition(
+        "\nTask type: draft\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
+    )
+    if not sep or hashlib.sha256(instruction.encode()).hexdigest() != (
+        "71ea492e9eeb69f7de87f98b9aade21870921cb6a9b105d0c087f2b33611e7be"
+    ):
+        return False
+    try:
+        data = json.loads(context)
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(data, dict) and data.get("news_ru_draft_contract_version") == "news-ru-draft-segments-v12"
 
 
 class _RateGate:
@@ -319,6 +366,8 @@ def create_app(policy_value: dict, token: str, *, client: httpx.AsyncClient | No
             payload["response_format"] = _REVIEWER_RESPONSE_FORMAT
             maximum = policy.allowed_models[_REVIEWER_ALIAS]
             payload["max_tokens"] = min(payload.get("max_tokens", maximum), _REVIEWER_OUTPUT_LIMIT)
+        if _uses_short_news_contract(payload):
+            payload["response_format"] = _short_draft_format()
         if not await gate.acquire_request():
             return JSONResponse({"code": "MODEL_GATEWAY_QUOTA_EXCEEDED"}, status_code=429,
                                 headers={"Retry-After": "60"})

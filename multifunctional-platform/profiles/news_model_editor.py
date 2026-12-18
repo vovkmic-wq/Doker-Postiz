@@ -15,8 +15,8 @@ from max_postiz_agent.adapters import OpenCode, extract_object
 from max_postiz_agent.config import AgentError, fingerprint
 from max_postiz_agent.translation import MADLAD_MODEL, configured_translator, preflight_segments
 from news_ru_draft import (NEWS_RU_CONTRACT_MARKER, RAW_CONTRACT_VERSION, VERSION_BOUND_CONTRACTS,
-                           RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6, RAW_CONTRACT_VERSION_V11, RAW_PROMPT_SHA256_V11,
-                           RAW_VERIFY_PROMPT_SHA256_V9,
+                           RAW_PROMPT_SHA256, RAW_VERIFY_PROMPT_SHA256_V6, RAW_CONTRACT_VERSION_V12, RAW_PROMPT_SHA256_V11,
+                           RAW_VERIFY_PROMPT_SHA256_V12,
                            news_ru_draft_model_context, project_versioned_news_ru_draft)
 
 
@@ -84,6 +84,9 @@ def news_ru_model_context(context, *, contract_version=None):
     if contract_version in VERSION_BOUND_CONTRACTS:
         model_context[NEWS_RU_CONTRACT_MARKER] = contract_version
     return model_context
+
+
+CLASSIFY_RU_SHA256 = "896254b6f6a16efac6d5b7b85ae56adb5a26dad42b60d8f5bb97e1f7bed373b1"
 
 
 def validate_classification(result):
@@ -210,10 +213,10 @@ class NewsModelEditor:
         self._active_model.set(backend.model)
         model_context = context
         short = os.environ.get("NEWS_RU_SHORT_DRAFT") == "1"
-        contract_version = RAW_CONTRACT_VERSION_V11 if short else RAW_CONTRACT_VERSION
+        contract_version = RAW_CONTRACT_VERSION_V12 if short else RAW_CONTRACT_VERSION
         expected_prompt = RAW_PROMPT_SHA256_V11 if short else RAW_PROMPT_SHA256
-        verify_prompt = NEWS_RU_VERIFY_PROMPT.with_name("NEWS_RU_VERIFY_V9.md") if short else NEWS_RU_VERIFY_PROMPT
-        verify_sha = RAW_VERIFY_PROMPT_SHA256_V9 if short else RAW_VERIFY_PROMPT_SHA256_V6
+        verify_prompt = NEWS_RU_VERIFY_PROMPT.with_name("NEWS_RU_VERIFY_V12.md") if short else NEWS_RU_VERIFY_PROMPT
+        verify_sha = RAW_VERIFY_PROMPT_SHA256_V12 if short else RAW_VERIFY_PROMPT_SHA256_V6
         draft_prompt = NEWS_RU_DRAFT_PROMPT.with_name("NEWS_RU_DRAFT_V11.md") if short else NEWS_RU_DRAFT_PROMPT
         if self.translation_mode == "none" and task_type in {"draft", "verify"}:
             try:
@@ -225,7 +228,20 @@ class NewsModelEditor:
                                  else "NEWS_RU_MODEL_CONTEXT_INVALID") from None
         with self._reviewer_lock if task_type == "verify" else self._writer_lock:
             instruction_sha256 = None
-            if self.translation_mode == "none" and task_type in {"draft", "verify"}:
+            if short and self.translation_mode == "none" and task_type == "classify":
+                try:
+                    instruction = NEWS_RU_DRAFT_PROMPT.with_name("NEWS_RU_CLASSIFY_V12.md").read_text(
+                        encoding="utf-8").rstrip()
+                except (OSError, UnicodeError):
+                    raise AgentError("NEWS_RU_PROMPT_UNAVAILABLE") from None
+                if sha256(instruction.encode()).hexdigest() != CLASSIFY_RU_SHA256:
+                    raise AgentError("NEWS_RU_CLASSIFY_PROMPT_PIN_MISMATCH")
+                prompt = (instruction + "\nTask type: classify\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n"
+                          + json.dumps(context, ensure_ascii=False, separators=(",", ":")))
+                raw_text, usage = backend.generate_text(prompt)
+                result = extract_object(raw_text)
+                usage = {**usage, "ru_classify_prompt_sha256": CLASSIFY_RU_SHA256}
+            elif self.translation_mode == "none" and task_type in {"draft", "verify"}:
                 prompt_path = draft_prompt if task_type == "draft" else verify_prompt
                 try:
                     instruction = prompt_path.read_text(encoding="utf-8").rstrip()

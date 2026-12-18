@@ -683,7 +683,7 @@ def _verify_prepared_draft(core, draft_id: str, story_id: str, material_id: str,
     from sqlalchemy import select
     from max_postiz_agent.config import fingerprint
     from max_postiz_agent.db import Draft, DraftRevision, Material
-    from news_review_evidence import check_generation_rows, reprints_news_source
+    from news_review_evidence import ReviewWithIssues, check_generation_rows, reprints_news_source
 
     with core.db.session() as session:
         draft = session.get(Draft, draft_id)
@@ -706,8 +706,14 @@ def _verify_prepared_draft(core, draft_id: str, story_id: str, material_id: str,
         # Hub adds its checks after the model receives the candidate. Keep
         # those checks in the immutable draft hash, outside the model hash.
         candidate = {key: value for key, value in draft.current.items() if key != "checks"}
-        check_generation_rows(session, core.settings, candidate, serialized, channel,
-                              require_verified=state == "ready")
+        try:
+            check_generation_rows(session, core.settings, candidate, serialized, channel,
+                                  require_verified=state == "ready")
+        except ReviewWithIssues:
+            if not russian_only:
+                raise
+            state = "review_required"
+            checks = [*checks, "NEWS_REVIEW_HAS_ISSUES"]
         return {"state": state, "draft_id": draft.id, "draft_revision": draft.revision,
                 "draft_sha256": fingerprint(draft.current), "story_id": story_id,
                 "material_id": material_id, "publishable": False,
