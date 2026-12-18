@@ -528,3 +528,36 @@ def test_numbered_draft_rejects_invalid_evidence(trusted_context, valid_raw, bad
     valid_raw["segments"][0]["evidence_id"] = bad_ref
     with pytest.raises(ValueError, match="QUOTE_INVALID"):
         project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V10)
+
+
+def test_short_overflow_keeps_exact_full_evidence(trusted_context, valid_raw):
+    from news_ru_draft import RAW_CONTRACT_VERSION_V10, RAW_CONTRACT_VERSION_V11, V6_FULL_DRAFT
+
+    trusted_context["channel"]["publication"] = {"max_chars": 2000}
+    valid_raw["segments"] = [
+        {"text": f"Наблюдения группы {k} требуют проверки.", "evidence_id": 3}
+        for k in range(7)
+    ]
+    valid_raw["payload"] = {"optional_trailing_segments": 0}
+    original = deepcopy(valid_raw)
+    with pytest.raises(ValueError, match="RAW_INVALID"):
+        project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V10)
+    result = project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V11)
+    assert valid_raw == original
+    full = result["payload"][V6_FULL_DRAFT]
+    assert len(full["claims"]) == 7
+    assert result["claims"] == full["claims"][:4]
+    assert result["body"] == "\n\n".join(
+        [x["text"] for x in original["segments"][:4]] + ["Источник: " + trusted_context["materials"][0]["url"]]
+    )
+    copied = full["claims"][-1]["quote"]
+    valid_raw["segments"][-1]["text"] = copied
+    cut = project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V11)
+    assert copied not in cut["body"]
+    valid_raw["segments"][3]["text"] = copied
+    with pytest.raises(ValueError, match="DIRECT_QUOTE_FORBIDDEN"):
+        project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V11)
+    valid_raw["segments"][3] = original["segments"][3]
+    valid_raw["segments"][-1]["evidence_id"] = 999
+    with pytest.raises(ValueError, match="QUOTE_INVALID"):
+        project_versioned_news_ru_draft(valid_raw, trusted_context, RAW_CONTRACT_VERSION_V11)

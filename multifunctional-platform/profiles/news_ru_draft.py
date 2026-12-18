@@ -42,7 +42,10 @@ RAW_VERIFY_PROMPT_SHA256_V9 = "78b7580d2629108f8ee73c73484b02d08e60febf12f3831e7
 RAW_PROMPT_SHA256_V9 = "8e351c3b8889a6dd195bd8d69658ff163d56d84ef0e84f105771d4137d03fbe7"
 RAW_CONTRACT_VERSION_V10 = "news-ru-draft-segments-v10"
 RAW_PROMPT_SHA256_V10 = "16ac5f97c065ab301472f536282c14d68f48f6e6ad26d5af82f47a459c8ed6e3"
-SHORT_CONTRACTS = (RAW_CONTRACT_VERSION_V8, RAW_CONTRACT_VERSION_V9, RAW_CONTRACT_VERSION_V10)
+RAW_CONTRACT_VERSION_V11 = "news-ru-draft-segments-v11"
+RAW_PROMPT_SHA256_V11 = "71ea492e9eeb69f7de87f98b9aade21870921cb6a9b105d0c087f2b33611e7be"
+NUMBERED_CONTRACTS = (RAW_CONTRACT_VERSION_V10, RAW_CONTRACT_VERSION_V11)
+SHORT_CONTRACTS = (RAW_CONTRACT_VERSION_V8, RAW_CONTRACT_VERSION_V9, *NUMBERED_CONTRACTS)
 FULL_DRAFT_CONTRACTS = (RAW_CONTRACT_VERSION_V6, RAW_CONTRACT_VERSION_V7, *SHORT_CONTRACTS)
 VERSION_BOUND_CONTRACTS = (RAW_CONTRACT_VERSION_V5, *FULL_DRAFT_CONTRACTS)
 RAW_PROMPT_SHA256_BY_VERSION = {
@@ -56,6 +59,7 @@ RAW_PROMPT_SHA256_BY_VERSION = {
     RAW_CONTRACT_VERSION_V8: RAW_PROMPT_SHA256_V8,
     RAW_CONTRACT_VERSION_V9: RAW_PROMPT_SHA256_V9,
     RAW_CONTRACT_VERSION_V10: RAW_PROMPT_SHA256_V10,
+    RAW_CONTRACT_VERSION_V11: RAW_PROMPT_SHA256_V11,
 }
 # Unqualified constants refer only to the active path for new generations.
 RAW_CONTRACT_VERSION = RAW_CONTRACT_VERSION_V7
@@ -194,7 +198,7 @@ def news_ru_draft_model_context(context: Any, contract_version: str) -> dict[str
         if isinstance(channel.get("include_topics"), list) and channel["include_topics"] == channel.get("geography"):
             channel.pop("include_topics")
         base["channel"] = channel
-    if contract_version == RAW_CONTRACT_VERSION_V10:
+    if contract_version in NUMBERED_CONTRACTS:
         material = base["materials"][0]
         base["materials"] = [{**material, "text": numbered_evidence(material.get("text"))}]
     return {**base, "news_ru_draft_budget": budget}
@@ -237,11 +241,12 @@ def _bounded_evidence(sentence: str, anchor: str, limit: int = 240) -> str:
 
 def _project_short_news(raw, context, contract_version):
     """Use only a unique verbatim locator. Never add the evidence to the public body."""
-    numbered = contract_version == RAW_CONTRACT_VERSION_V10
+    trim = contract_version == RAW_CONTRACT_VERSION_V11 and isinstance(raw, dict) and raw.get("decision") == "accept"
+    numbered = contract_version in NUMBERED_CONTRACTS
     shorten = numbered or contract_version == RAW_CONTRACT_VERSION_V9
     if (not isinstance(raw, dict) or not isinstance(raw.get("payload"), dict)
             or set(raw["payload"]) - ({V6_OPTIONAL_TAIL} if shorten else set())
-            or not isinstance(raw.get("segments"), list) or len(raw["segments"]) > 4
+            or not isinstance(raw.get("segments"), list) or len(raw["segments"]) > (V6_MAX_SEGMENTS if trim else 4)
             or raw.get("decision") == "accept" and len(raw["segments"]) < 2):
         raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
     optional = raw["payload"].get(V6_OPTIONAL_TAIL, 0)
@@ -265,7 +270,11 @@ def _project_short_news(raw, context, contract_version):
     for item in raw["segments"]:
         if not isinstance(item, dict) or set(item) != {"text", "evidence_id" if numbered else "anchor"}:
             raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
-        check_copy(item["text"])
+        # Only the first four can be public. Still validate all evidence and raw fields.
+        if not trim or len(segments) < 4:
+            check_copy(item["text"])
+        elif not isinstance(item["text"], str):
+            raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
         if re.search(r"[.!?]\s+[А-ЯЁA-Z]", item["text"]):
             raise ValueError("NEWS_RU_DRAFT_RAW_INVALID")
         if numbered:
@@ -291,7 +300,7 @@ def _project_short_news(raw, context, contract_version):
         if len(evidence) > 240 or evidence == source:
             evidence = anchor
         segments.append({"text": item["text"], "quote": evidence})
-    return _project_news_ru_v6({**raw, "segments": segments}, context)
+    return _project_news_ru_v6({**raw, "segments": segments}, context, short_limit=trim)
 
 
 def _fits_news_ru_targets(result, budget):
@@ -305,7 +314,7 @@ def _fits_news_ru_targets(result, budget):
             and telegram_units <= budget["max_telegram_utf16_units"])
 
 
-def _project_news_ru_v6(raw: Any, context: Any) -> dict[str, Any]:
+def _project_news_ru_v6(raw: Any, context: Any, *, short_limit: bool = False) -> dict[str, Any]:
     budget = news_ru_draft_budget(context, RAW_CONTRACT_VERSION_V6)
     result = project_news_ru_draft(raw, context, max_segments=V6_MAX_SEGMENTS,
                                    max_segment_chars=V6_MAX_SEGMENT_CHARS,
@@ -316,10 +325,12 @@ def _project_news_ru_v6(raw: Any, context: Any) -> dict[str, Any]:
     if (V6_FULL_DRAFT in payload or type(optional) is not int
             or not 0 <= optional <= max(0, len(segments) - 1)):
         raise ValueError("NEWS_RU_DRAFT_OPTIONAL_TAIL_INVALID")
-    if _fits_news_ru_targets(result, budget) or result["decision"] != "accept":
+    # V11 validates the full response before selecting the prefix for independent review.
+    overflow = max(0, len(segments) - 4) if short_limit else 0
+    if (not overflow and _fits_news_ru_targets(result, budget)) or result["decision"] != "accept":
         return result
 
-    for cut in range(1, optional + 1):
+    for cut in range(max(1, overflow), max(overflow, optional) + 1):
         kept = segments[:-cut]
         removed = segments[-cut:]
         if not all(_SENTENCE_END.search(segment["text"]) for segment in (kept[-1], *removed)):

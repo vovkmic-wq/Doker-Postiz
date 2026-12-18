@@ -850,10 +850,10 @@ def test_v6_shortened_candidate_and_full_original_are_bound_in_review(model_clie
 
 @pytest.mark.parametrize("short", [False, True])
 def test_compact_draft_replay_requires_original_channel(model_clients, monkeypatch, short):
-    from news_ru_draft import RAW_CONTRACT_VERSION_V10
+    from news_ru_draft import RAW_CONTRACT_VERSION_V11
     if short:
         monkeypatch.setenv("NEWS_RU_SHORT_DRAFT", "1")
-        name = "NEWS_RU_DRAFT_V10.md"
+        name = "NEWS_RU_DRAFT_V11.md"
         module.NEWS_RU_DRAFT_PROMPT.with_name(name).write_bytes(
             module.NEWS_RU_DRAFT_V2_PROMPT.with_name(name).read_bytes())
     else:
@@ -881,7 +881,7 @@ def test_compact_draft_replay_requires_original_channel(model_clients, monkeypat
     saved = deepcopy(original)
     try:
         candidate, usage = editor.run("draft", original)
-        assert usage["raw_contract_version"] == (RAW_CONTRACT_VERSION_V10 if short else RAW_CONTRACT_VERSION_V7)
+        assert usage["raw_contract_version"] == (RAW_CONTRACT_VERSION_V11 if short else RAW_CONTRACT_VERSION_V7)
         if short:
             from news_review_evidence import replay_review
             from news_ru_draft import V6_FULL_DRAFT
