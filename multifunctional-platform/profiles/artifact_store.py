@@ -362,6 +362,117 @@ class VolumeAssetStore:
             raise AssetError("ACCESS_DENIED")
         return principal["subject"], scope
 
+    def restore_news_operations(
+        self, principal, *, source, instance_id, checkpoint_id, manifest_sha256, total_revisions
+    ):
+        """Rebind content-addressed uploads from the original C05 journal after a sealed import."""
+        self._principal(principal, "maintenance", write=True)
+        self._principal(principal, "source", write=True)
+        source._principal(principal, "maintenance")
+        source._principal(principal, "source")
+        if not isinstance(instance_id, str) or not re.fullmatch(
+            r"[a-z][a-z0-9-]{1,63}", instance_id
+        ):
+            raise AssetError("INPUT_INVALID")
+        owner = "news-worker:" + instance_id
+        if source.db_path.samefile(self.db_path):
+            raise AssetError("INPUT_INVALID")
+        self.verify_import_checkpoint(
+            principal,
+            checkpoint_id=checkpoint_id,
+            manifest_sha256=manifest_sha256,
+            total_revisions=total_revisions,
+        )
+        restored = 0
+        with (
+            closing(
+                sqlite3.connect(source.db_path.resolve().as_uri() + "?mode=ro", uri=True)
+            ) as origin,
+            self._db() as db,
+        ):
+            origin.row_factory = sqlite3.Row
+            origin.execute("BEGIN")
+            session = db.execute(
+                "SELECT * FROM import_sessions WHERE checkpoint_id=?", (checkpoint_id,)
+            ).fetchone()
+            if (
+                not session
+                or session["sealed_at"] is None
+                or session["manifest_sha256"] != manifest_sha256
+                or session["sealed_total"] != total_revisions
+            ):
+                raise AssetError("INPUT_CONFLICT")
+            for entry in self._verify_import_contents(
+                db, checkpoint_id, manifest_sha256, total_revisions
+            ):
+                record = entry["record"]
+                if (
+                    record["metadata"].get("kind") != "source_original"
+                    or record["metadata"]["scope"] != "source"
+                ):
+                    continue
+                digest = record["asset"]["sha256"]
+                original = source._live_asset_row(origin, principal, record["asset"])
+                if original["record"] != _canonical(record):
+                    raise AssetError("INPUT_CONFLICT")
+                op = "raw-" + digest[:48]
+                row = origin.execute(
+                    "SELECT * FROM uploads WHERE owner=? AND operation_id=?", (owner, op)
+                ).fetchone()
+                spec = {key: record[key] for key in ("byte_length", "media_type", "metadata")}
+                spec["sha256"] = digest
+                if (
+                    not row
+                    or row["mode"] != "create"
+                    or row["state"] != "finalized"
+                    or row["trace_id"] != "source-raw-" + digest[:32]
+                    or row["scope"] != "source"
+                    or row["record"] != _canonical(record)
+                    or row["spec"] != _canonical(spec)
+                    or row["parent"] is not None
+                    or row["next_offset"] != record["byte_length"]
+                ):
+                    raise AssetError("INPUT_CONFLICT")
+                prior = db.execute(
+                    "SELECT * FROM uploads WHERE owner=? AND operation_id=?", (owner, op)
+                ).fetchone()
+                if prior:
+                    # Finalization scratch paths belong to the origin volume only.
+                    if any(
+                        prior[k] != row[k]
+                        for k in row.keys()
+                        if k not in ("pending_record", "pending_object")
+                    ):
+                        raise AssetError("INPUT_CONFLICT")
+                    continue
+                if db.execute(
+                    "SELECT 1 FROM uploads WHERE upload_id=?", (row["upload_id"],)
+                ).fetchone():
+                    raise AssetError("INPUT_CONFLICT")
+                db.execute(
+                    "INSERT INTO uploads(upload_id,owner,scope,operation_id,trace_id,spec,mode,parent,next_offset,"
+                    "expires_at,state,record) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    tuple(
+                        row[k]
+                        for k in (
+                            "upload_id",
+                            "owner",
+                            "scope",
+                            "operation_id",
+                            "trace_id",
+                            "spec",
+                            "mode",
+                            "parent",
+                            "next_offset",
+                            "expires_at",
+                            "state",
+                            "record",
+                        )
+                    ),
+                )
+                restored += 1
+        return restored
+
     def begin(self, principal: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
         """Create or inspect an immutable-asset upload owned by the principal.
 

@@ -3915,3 +3915,19 @@ Generated Compose hashes, effective-config hash, historical VM113 source-bundle
 alternate hashes, and the `incomplete`/not-established scope remain unchanged.
 Review the candidate with the existing full-merge offline test before applying
 it. This tool does not authorize or start runtime.
+
+### Повтор RSS после импорта C05
+
+Для восстановления из полного архива VM113 переносить вместе с объектами исходный manifest.sqlite3 из согласованной копии. Проверять повтор той же операции именно в восстановленном экземпляре.
+
+При логическом переносе C05 записи объектов сохраняют свои ID, но новый журнал загрузок принадлежит импортёру. До возобновления сбора на изолированной копии после import_seal вызвать метод ниже с проверенным исходным хранилищем той же контрольной точки и полномочиями обслуживания.
+
+```python
+destination.restore_news_operations(
+    maintenance, source=original, instance_id=instance_id,
+    checkpoint_id=page["checkpoint_id"], manifest_sha256=page["manifest_sha256"],
+    total_revisions=total,
+)
+```
+
+Метод сверяет исходные завершённые операции и содержимое импорта, возвращает число перенесённых операций. Повтор возвращает ноль. Проверить совпадение ID, квитанции и SHA-256 при повторном put на копии. Если исходный журнал отсутствует или проверка завершилась ошибкой, сохранить паузу и восстановить согласованную копию. Автоматический вызов этого метода в штатном файловом восстановлении не требуется.

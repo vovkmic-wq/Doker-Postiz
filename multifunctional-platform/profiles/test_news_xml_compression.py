@@ -60,3 +60,21 @@ def test_rss_restored_archive_and_exact_replay(tmp_path, monkeypatch):
     assert dst.read_chunk(admin, {"asset": ref, "offset": 0, "max_bytes": len(data)}) == block
     assert adapter.put(data, expected_sha256=digest) == receipt
     assert len(list(src.objects.iterdir())) == len(list(dst.objects.iterdir())) == 1
+    with pytest.raises(AssetError, match="INPUT_CONFLICT"):
+        dst.restore_news_operations(
+            admin, source=src, instance_id="other-instance", **keys, total_revisions=1
+        )
+    with pytest.raises(AssetError, match="ACCESS_DENIED"):
+        dst.restore_news_operations(
+            worker, source=src, instance_id="news-ru-production-vm113", **keys, total_revisions=1
+        )
+    for expected in (1, 0):
+        assert (
+            dst.restore_news_operations(
+                admin, source=src, instance_id="news-ru-production-vm113", **keys, total_revisions=1
+            )
+            == expected
+        )
+    recovered = C05RawAssetAdapter(dst, principal=worker)
+    assert recovered.put(data, expected_sha256=digest) == receipt
+    assert len(list(dst.objects.iterdir())) == 1
