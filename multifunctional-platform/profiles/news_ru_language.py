@@ -32,6 +32,11 @@ def validate_russian_material(
     """Require both Russian script proportions and conservative lexical evidence."""
     if not isinstance(title, str) or not isinstance(text, str):
         return {"accepted": False, "reason_code": "NEWS_RU_LANGUAGE_TEXT_INVALID"}
+    # NFKC expands the numero sign into Latin "No". Only remove the
+    # original symbol in a numeric reference, never literal Latin letters.
+    if strict_uncertain_title:
+        title = re.sub(r"№(?=[ \u00a0\u202f]*[0-9])", " ", title)
+        text = re.sub(r"№(?=[ \u00a0\u202f]*[0-9])", " ", text)
     title = unicodedata.normalize("NFKC", title)
     text = unicodedata.normalize("NFKC", text)
     title_count, title_ratio = _script_ratio(title)

@@ -504,3 +504,11 @@ def test_cyrillic_body_without_language_markers_has_distinct_reason():
         "accepted": False,
         "reason_code": "NEWS_RU_BODY_LANGUAGE_UNCERTAIN",
     }
+
+
+@pytest.mark.parametrize("mark", ["№", "№ ", "№\u202f", "№\xa0", "No ", "NO ", "№ ABC ", "Nº "])
+def test_numero_before_digits_does_not_invent_latin_letters(mark):
+    title = f"В Гимназии {mark}397 им. Г. В. Старовойтовой состоялось районное родительское собрание"
+    body = f"В Петербурге в гимназии {mark}397 состоялось районное собрание. В нём приняли участие 110 родителей."
+    gate = validate_russian_material(title, body, "ru", allow_uncertain_title=True, strict_uncertain_title=True)
+    assert gate["accepted"] is (mark.strip() == "№")
