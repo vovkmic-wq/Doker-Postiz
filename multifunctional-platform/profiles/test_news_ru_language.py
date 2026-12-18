@@ -20,6 +20,26 @@ def test_strict_title_review_century_context(numeral, accepted):
     assert result["accepted"] is accepted
 
 
+@pytest.mark.parametrize("fragment,accepted", [
+    ("сообщает 78.ru. Ель украсили, пишет 78.ru.", True),
+    ("конца XVIII — начала XIX веков у памятника Николаю I.", True),
+    ("конца XVIII — начала XIX веков. News.", False),
+    ("памятника Николаю IIII.", False),
+    ("пишет 78.ru.com.", False),
+    ("пишет 78.ru/abc.", False),
+    ("пишет 78.ru. Foreign report.", False),
+    ("пишет 78.ru@почта.", False),
+    ("сообщает News.", False),
+])
+def test_strict_title_review_neutral_references(fragment, accepted):
+    title = "Краткий заголовок новости"
+    body = f"В Петербурге открыли новый музей для посетителей. Вход для школьников бесплатный. Об этом {fragment}"
+    assert validate_russian_material(title, body, "ru")["reason_code"] == "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN"
+    assert validate_russian_material(
+        title, body, "ru", allow_uncertain_title=True, strict_uncertain_title=True,
+    )["accepted"] is accepted
+
+
 def test_joint_recheck_recognizes_exact_vsevolozhsk_rss_pair():
     title = _VSEVOLOZHSK_TITLE
     body = _VSEVOLOZHSK_BODY

@@ -14,9 +14,14 @@ from max_postiz_agent.collectors import (
 
 
 _NON_RUSSIAN_CYRILLIC = NON_RUSSIAN_CYRILLIC_CHARS
-# Only canonical centuries I–XXI before an explicit Russian century noun.
-# Remove them from the strict script check, never from the stored source.
-_CENTURY = re.compile(r"\b(?:XXI?|X?(?:IX|IV|V?I{1,3}|V)|X)\b(?=\s+век(?:а|е|у|ом)?\b)")
+# Contextual references only affect the final script check. The original
+# body still supplies lexical evidence, language ratios and review input.
+_ROMAN = r"(?:XXI?|X?(?:IX|IV|V?I{1,3}|V)|X)"
+_REFERENCE = re.compile(
+    rf"\b{_ROMAN}(?:\s*[-–—]\s*(?:начала\s+)?{_ROMAN})?\b(?=\s+век(?:а|е|у|ом|ов|ах)?\b)"
+    rf"|\bпамятник[ауе]?\s+[А-ЯЁ][а-яё]+\s+{_ROMAN}\b"
+    r"|\b(?:сообщает|пишет)\s+[0-9]{1,3}\.ru(?=[.,!?]?(?:\s|$))"
+)
 
 
 def _script_ratio(text: str) -> tuple[int, float]:
@@ -88,7 +93,7 @@ def validate_russian_material(
     if (body_evidence["language"] != "ru" or strict_uncertain_title and (
             body_evidence["other_letters"] or body_evidence["latin_chars"]
             and any(char.isalpha() and char.casefold() not in "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
-                    for char in _CENTURY.sub("", text))
+                    for char in _REFERENCE.sub("", text))
     )):
         return {"accepted": False, "reason_code": "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN"}
     return {"accepted": True, "language": "ru", "title_cyrillic_ratio": title_ratio,
