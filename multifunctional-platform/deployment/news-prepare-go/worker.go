@@ -224,7 +224,7 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	if native && c.linked != (answer.Links != nil) {
 		return reject("NEWS_RU_DRAFT_RAW_INVALID")
 	}
-	draft, e := Project(t.Source, answer)
+	draft, e := projectNew(t.Source, answer)
 	repaired := false
 	if native && c.numericEvidence && e != nil && (c.linked || e.Error() == "NEWS_RU_SENTENCE_COPIED") {
 		if input, idx := repairInput(t.Source, answer); idx >= 0 {
@@ -238,7 +238,7 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 				if valid {
 					candidate = changed
 				}
-				if _, failure := Project(t.Source, candidate); failure != nil {
+				if _, failure := projectNew(t.Source, candidate); failure != nil {
 					// Diagnostic review cannot override a failed fact check.
 					if _, err := call(Reviewer, "verify", disputeContext(t.Source, candidate, failure.Error())); err != nil {
 						return err
@@ -249,7 +249,7 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 			if !valid {
 				return reject("NEWS_RU_DRAFT_RAW_INVALID")
 			}
-			draft, e = Project(t.Source, changed)
+			draft, e = projectNew(t.Source, changed)
 			repaired = true
 			if e == nil && selective && checkedRoute(t.Source, draft, repaired).Mode == "skipped" {
 				return reject("NEWS_RU_SENTENCE_COPIED")
