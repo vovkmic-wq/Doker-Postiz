@@ -39,12 +39,19 @@ func strictObject(data []byte, out any) bool {
 	return bytes.Equal(a, b)
 }
 func walk(d *json.Decoder, depth int) bool {
+	return walkJSON(d, depth, nil)
+}
+
+func walkJSON(d *json.Decoder, depth int, policyPath []string) bool {
 	if depth > 16 {
 		return false
 	}
 	t, e := d.Token()
-	if e != nil || t == nil {
+	if e != nil {
 		return false
+	}
+	if t == nil {
+		return retentionNull(policyPath)
 	}
 	delim, ok := t.(json.Delim)
 	if !ok {
@@ -52,6 +59,7 @@ func walk(d *json.Decoder, depth int) bool {
 	}
 	keys := map[string]bool{}
 	for d.More() {
+		field := ""
 		if delim == '{' {
 			k, e := d.Token()
 			key, ok := k.(string)
@@ -59,8 +67,13 @@ func walk(d *json.Decoder, depth int) bool {
 				return false
 			}
 			keys[key] = true
+			field = "." + key
 		}
-		if !walk(d, depth+1) {
+		var child []string
+		if policyPath != nil {
+			child = append(policyPath, field)
+		}
+		if !walkJSON(d, depth+1, child) {
 			return false
 		}
 	}

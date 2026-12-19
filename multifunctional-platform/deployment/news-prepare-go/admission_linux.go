@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 )
 
 // Authority must be configured from separately pinned public keys.
@@ -52,6 +53,31 @@ func signed(data []byte, keyID string, pub ed25519.PublicKey) bool {
 	}
 	return ed25519.Verify(pub, bytes.TrimSuffix(buf.Bytes(), []byte("\n")), signature)
 }
+func retentionNull(p []string) bool {
+	if len(p) == 5 && p[0] == ".mandate" && p[1] == ".rules" {
+		p = p[2:]
+	}
+	return len(p) == 3 && p[0] == ".data_classes" && p[1] == "" && (p[2] == ".archive_after_days" || p[2] == ".archive_retention_days" || p[2] == ".hot_retention_days")
+}
+
+func policyDocument(b []byte) obj {
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	if !utf8.Valid(b) || !walkJSON(d, 0, []string{}) {
+		return nil
+	}
+	if _, e := d.Token(); e != io.EOF {
+		return nil
+	}
+	d = json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	var v obj
+	if d.Decode(&v) != nil {
+		return nil
+	}
+	return v
+}
+
 func readAt(dir int, name string) ([]byte, error) {
 	fd, e := syscall.Openat(dir, name, syscall.O_NOFOLLOW|syscall.O_CLOEXEC|syscall.O_NONBLOCK|syscall.O_RDONLY, 0)
 	if e != nil {
@@ -64,7 +90,7 @@ func readAt(dir int, name string) ([]byte, error) {
 		return nil, ErrAdmission
 	}
 	b, e := io.ReadAll(io.LimitReader(f, 4<<20+1))
-	if e != nil || int64(len(b)) != st.Size() || !uniqueJSON(b) {
+	if e != nil || int64(len(b)) != st.Size() || (name == "policy.json" && policyDocument(b) == nil) || (name != "policy.json" && !uniqueJSON(b)) {
 		return nil, ErrAdmission
 	}
 	return b, nil

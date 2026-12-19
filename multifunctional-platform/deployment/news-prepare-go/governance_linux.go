@@ -253,7 +253,7 @@ func evaluateV4(ctx context.Context, t Task, pb, sb []byte) (json.RawMessage, er
 	return evaluateAt(ctx, t, pb, sb, time.Now())
 }
 func evaluateAt(ctx context.Context, t Task, pb, sb []byte, now time.Time) (json.RawMessage, error) {
-	p, s := parseDoc(pb), parseDoc(sb)
+	p, s := policyDocument(pb), parseDoc(sb)
 	if ctx.Err() != nil || !mandateOK(p) || !storageID.MatchString(str(p["policy_id"])) || num(p["revision"]) <= 0 || p["instance_id"] != t.Instance || len(s) != 11 || s["schema"] != "storage-snapshot-v2" || !storageID.MatchString(str(s["snapshot_id"])) || s["policy_revision"] != p["revision"] || s["policy_id"] != p["policy_id"] || s["profile"] != "news" || s["instance_id"] != t.Instance {
 		return nil, ErrAdmission
 	}

@@ -5,8 +5,42 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"os"
 	"testing"
 )
+
+func TestPolicyRetentionNull(t *testing.T) {
+	dir := t.TempDir()
+	f, e := os.Open(dir)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer f.Close()
+	for _, tc := range []struct {
+		body  string
+		valid bool
+	}{
+		{`{"data_classes":[{"archive_after_days":null,"archive_retention_days":null,"hot_retention_days":null}]}`, true},
+		{`{"mandate":{"rules":{"data_classes":[{"archive_after_days":null}]}}}`, true},
+		{`{"data_classes":[{"archive_after_days":null,"archive_after_days":2}]}`, false},
+		{`{"data_classes":[{"other":null}]}`, false},
+		{`{"mandate.rules.data_classes":[{"archive_after_days":null}]}`, false},
+		{`{"archive_after_days":null}`, false},
+	} {
+		if uniqueJSON([]byte(tc.body)) {
+			t.Fatal("model accepted null")
+		}
+		for _, name := range []string{"policy.json", "snapshot.json"} {
+			if e = os.WriteFile(dir+"/"+name, []byte(tc.body), 0600); e != nil {
+				t.Fatal(e)
+			}
+			_, e = readAt(int(f.Fd()), name)
+			if (e == nil) != (name == "policy.json" && tc.valid) {
+				t.Fatalf("%s %s: %v", name, tc.body, e)
+			}
+		}
+	}
+}
 
 func TestStorageProof(t *testing.T) {
 	pub, key, e := ed25519.GenerateKey(nil)
