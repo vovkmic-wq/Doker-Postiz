@@ -28,6 +28,7 @@ func TestDisposablePG(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	t.Run("diagnostic_digest", func(t *testing.T) { checkDigest(t, ctx, db) })
 	t.Run("shared_lock_is_not_leadership", func(t *testing.T) {
 		l, err := Acquire(ctx, db)
 		if err != nil {
