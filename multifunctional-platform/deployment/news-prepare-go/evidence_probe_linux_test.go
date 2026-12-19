@@ -64,6 +64,29 @@ func TestIsolatedEvidence(t *testing.T) {
 		t.Fatal("focus")
 	}
 	draft, e := Project(m, answer)
+	if input, idx := repairInput(m, answer); idx >= 0 && client.numericEvidence {
+		b, _ := json.Marshal(input)
+		if err = record("/probe/claims", "repair.intent.json", obj{"input_sha256": sha(b)}); err != nil {
+			t.Fatal(err)
+		}
+		var completion Completion
+		result, err := client.Generate(ctx, Writer, "repair", b, &completion)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = record("/probe/claims", "repair.receipt.json", obj{"native": completion}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := client.Replay(Writer, "repair", b, completion)
+		if err != nil || !bytes.Equal(got, result) {
+			t.Fatal("repair replay")
+		}
+		changed, ok := applyRepair(m, answer, result)
+		if !ok {
+			t.Fatal("repair response")
+		}
+		draft, e = Project(m, changed)
+	}
 	if e != nil || durationConflict(draft) {
 		t.Fatal("projection", e)
 	}

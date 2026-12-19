@@ -26,14 +26,15 @@ type PGJournal struct {
 	// rights and return the evidence SHA, not a caller-supplied receipt.
 	Revalidate func(context.Context, Task, HubBinding) (string, error)
 	// ActiveReady reads the new digest prior to the locked Gate check.
-	ActiveReady    func(context.Context) (string, error)
-	task           Task
-	id, dir, state string
-	index          int
-	inFlight       string
-	input          [32]byte
-	answer         Raw
-	review         Review
+	ActiveReady     func(context.Context) (string, error)
+	task            Task
+	id, dir, state  string
+	index           int
+	inFlight        string
+	input           [32]byte
+	answer          Raw
+	repairAttempted bool
+	review          Review
 }
 
 func (j *PGJournal) Selective() bool { return j.SelectiveReview }
@@ -107,7 +108,15 @@ func (j *PGJournal) guard(ctx context.Context, fn func() error) error {
 	})
 }
 func (j *PGJournal) Attempt(ctx context.Context, id, op string, input [32]byte) error {
-	if id == "" || id != j.id || j.index >= len(operations) || j.inFlight != "" || operations[j.index] != op || j.index < 2 && j.state != "claimed" || j.index >= 2 && j.state != "model_started" {
+	repair := op == "repair" && !j.repairAttempted && j.index == 4
+	if repair {
+		v, i := repairInput(j.task.Source, j.answer)
+		encoded, err := json.Marshal(v)
+		if i < 0 || err != nil || sha(encoded) != fmt.Sprintf("%x", input) {
+			return Unknown
+		}
+	}
+	if id == "" || id != j.id || j.index >= len(operations) || j.inFlight != "" || (!repair && operations[j.index] != op) || j.index < 2 && j.state != "claimed" || j.index >= 2 && j.state != "model_started" {
 		return Unknown
 	}
 	return j.guard(ctx, func() error {
@@ -120,6 +129,9 @@ func (j *PGJournal) Attempt(ctx context.Context, id, op string, input [32]byte) 
 			return Unknown
 		}
 		j.inFlight, j.input = op, input
+		if repair {
+			j.repairAttempted = true
+		}
 		return nil
 	})
 }
@@ -196,6 +208,10 @@ func (j *PGJournal) Receipt(ctx context.Context, id, op string, raw []byte, c Co
 		}
 	case "draft":
 		_ = json.Unmarshal(raw, &j.answer)
+	case "repair":
+		j.answer, _ = applyRepair(j.task.Source, j.answer, raw)
+		j.inFlight = ""
+		return nil
 	case "verify":
 		_ = json.Unmarshal(raw, &j.review)
 	}

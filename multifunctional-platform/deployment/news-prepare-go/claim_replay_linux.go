@@ -74,7 +74,16 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 	if route.Mode != "skipped" {
 		inputs["verify"] = reviewContext(m, d.Draft)
 	}
-	for _, op := range operations {
+	steps := operations
+	repair := present["repair.intent.json"] || present["repair.receipt.json"]
+	var original Raw
+	if repair {
+		if route.Mode == "skipped" || !client.numericEvidence {
+			return Reconcile
+		}
+		steps = []string{"language", "language_review", "classify", "draft", "repair", "verify"}
+	}
+	for _, op := range steps {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -130,7 +139,22 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 			}
 		case "draft":
 			var a Raw
-			if !strictObject(raw, &a) || !reflect.DeepEqual(a, d.Answer) {
+			if !strictObject(raw, &a) {
+				return Reconcile
+			}
+			if repair {
+				v, i := repairInput(m, a)
+				if i < 0 {
+					return Reconcile
+				}
+				inputs["repair"] = v
+				original = a
+			} else if !reflect.DeepEqual(a, d.Answer) {
+				return Reconcile
+			}
+		case "repair":
+			a, ok := applyRepair(m, original, raw)
+			if !ok || !reflect.DeepEqual(a, d.Answer) {
 				return Reconcile
 			}
 		case "verify":

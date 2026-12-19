@@ -11,6 +11,11 @@ import (
 //go:embed prompts/evidence_v1.md
 var evidenceInstruction string
 
+//go:embed prompts/evidence_numeric.md
+var numericPrompt string
+
+var numericInstruction = strings.TrimSpace(numericPrompt)
+
 //go:embed prompts/evidence_focus.md
 var focusInstruction string
 

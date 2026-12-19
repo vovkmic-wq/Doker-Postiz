@@ -9,6 +9,22 @@ import (
 	"time"
 )
 
+func TestNumericEvidenceModelView(t *testing.T) {
+	c := OpenCode{legacyDraft: "legacy", numericEvidence: true, prompts: map[string]string{"draft": "write"}}
+	m := Material{ID: "article-uuid", URL: "https://example.org/a", Published: time.Unix(1, 0)}
+	input := canon(draftContext(m, map[string]string{"1": "Первый факт.", "2": "Второй факт."}, nil))
+	before := string(input)
+	p, err := c.renderRequest(Writer, "draft", input)
+	if err != nil || strings.Contains(p, m.ID) || !strings.Contains(p, "Второй факт.") || !strings.HasSuffix(p, numericInstruction) || before != string(input) {
+		t.Fatal("numeric view", err)
+	}
+	c.numericEvidence = false
+	old, err := c.renderRequest(Writer, "draft", input)
+	if err != nil || !strings.Contains(old, m.ID) || strings.Contains(old, numericInstruction) {
+		t.Fatal("v1 changed", err)
+	}
+}
+
 func TestFocusCompleteLead(t *testing.T) {
 	parts := map[string]string{"1": "В Петербурге прошло заседание транспортного совета. ", "2": "Совет обсудил три транспортных проекта. "}
 	for _, k := range []string{"3", "4", "5", "6", "7", "8", "9", "10"} {

@@ -221,8 +221,27 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 		return reject("NEWS_RU_DRAFT_FOCUS_MISMATCH")
 	}
 	draft, e := Project(t.Source, answer)
+	if c, ok := w.Models.(*OpenCode); ok && c.numericEvidence && e != nil && e.Error() == "NEWS_RU_SENTENCE_COPIED" {
+		if input, idx := repairInput(t.Source, answer); idx >= 0 {
+			replacement, err := call(Writer, "repair", input)
+			if err != nil {
+				return err
+			}
+			changed, valid := applyRepair(t.Source, answer, replacement)
+			if !valid {
+				return reject("NEWS_RU_DRAFT_RAW_INVALID")
+			}
+			draft, e = Project(t.Source, changed)
+			if e == nil && selective && routeReview(t.Source, draft).Mode == "skipped" {
+				return reject("NEWS_RU_SENTENCE_COPIED")
+			}
+		}
+	}
 	if e != nil {
 		return reject(e.Error())
+	}
+	if unsupportedSequence(t.Source, draft) {
+		return reject("NEWS_RU_QUALIFIER_CHANGED")
 	}
 	if durationConflict(draft) {
 		return reject("NEWS_RU_DURATION_CONFLICT")

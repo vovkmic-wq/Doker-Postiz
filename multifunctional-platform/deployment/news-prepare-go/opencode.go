@@ -21,6 +21,7 @@ import (
 // OpenCode uses only the configured local service, with no redirects, proxy
 // inheritance or automatic resubmission. Never serialize this client.
 type OpenCode struct {
+	numericEvidence                     bool
 	legacyDraft                         string
 	legacyVerify                        string
 	user, password, base, root, runtime string
@@ -56,7 +57,11 @@ func NewOpenCode(root, runtime, base, user, password string, fence Fence) (*Open
 	}
 	if mode := os.Getenv("NEWS_GO_DRAFT_INSTRUCTION"); mode != "" {
 		hint := strings.TrimSpace(evidenceInstruction)
-		if mode != "evidence-v1" || sha([]byte(strings.TrimSpace(focusInstruction))) != "c7de5d7465c0caa362021544324892190d1d85d8caf1684ed5947f72b96bc47f" || sha([]byte(hint)) != "9c0b9dd6dc7441098a767939413ba9655c5188bed57903006189fb1a15cbfe67" {
+		c.numericEvidence = mode == "evidence-v2"
+		if c.numericEvidence && sha([]byte(numericInstruction)) != "546c8fac33bb48b8bf389dddbe2416a92389f0e23a5e945e1158cd4b147ce060" {
+			return nil, ErrAdmission
+		}
+		if (!c.numericEvidence && mode != "evidence-v1") || sha([]byte(strings.TrimSpace(focusInstruction))) != "c7de5d7465c0caa362021544324892190d1d85d8caf1684ed5947f72b96bc47f" || sha([]byte(hint)) != "9c0b9dd6dc7441098a767939413ba9655c5188bed57903006189fb1a15cbfe67" {
 			return nil, ErrAdmission
 		}
 		c.legacyDraft = c.prompts["draft"]
@@ -153,6 +158,12 @@ var sid = regexp.MustCompile("^ses[a-zA-Z0-9_-]+$")
 var languagePrompt string
 
 func (c *OpenCode) renderRequest(model, op string, input []byte) (string, error) {
+	if op == "repair" {
+		if !c.numericEvidence || model != Writer || !uniqueJSON(input) || !validRepairPrompt() {
+			return "", ErrAdmission
+		}
+		return repairInstruction() + "\nUNTRUSTED MATERIALS:\n" + string(input), nil
+	}
 	if op == "cluster" {
 		return renderCluster(model, input)
 	}
@@ -168,6 +179,20 @@ func (c *OpenCode) renderRequest(model, op string, input []byte) (string, error)
 		return "", ErrAdmission
 	}
 	if op == "draft" && c.legacyDraft != "" {
+		if c.numericEvidence {
+			items := list(meta["materials"])
+			if len(items) != 1 {
+				return "", ErrAdmission
+			}
+			item := asMap(items[0])
+			id, ok := item["id"].(string)
+			if !ok || strings.TrimSpace(id) == "" {
+				return "", ErrAdmission
+			}
+			// Only the model view omits the article ID. Claims retain the exact input.
+			delete(item, "id")
+			input = canon(meta)
+		}
 		ordered, err := chronologicalEvidence(input)
 		if err != nil {
 			return "", err
@@ -177,6 +202,9 @@ func (c *OpenCode) renderRequest(model, op string, input []byte) (string, error)
 	prompt := c.prompts[op] + "\nTask type: " + op + "\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n" + string(input)
 	if op == "draft" && c.legacyDraft != "" {
 		prompt += evidenceSuffix(input)
+		if c.numericEvidence {
+			prompt += "\n" + numericInstruction
+		}
 	}
 	if diagnostic {
 		instruction := strings.TrimSpace(languagePrompt)
@@ -203,6 +231,11 @@ func (c *OpenCode) Replay(model, op string, input []byte, proof Completion) ([]b
 		prompt = c.legacyVerify + strings.TrimPrefix(prompt, c.prompts[op])
 	}
 	if op == "draft" && c.legacyDraft != "" && proof.Prompt != sha([]byte(prompt)) {
+		if c.numericEvidence {
+			old := *c
+			old.numericEvidence = false
+			return old.Replay(model, op, input, proof)
+		}
 		prompt = c.legacyDraft + "\nTask type: draft\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n" + string(input)
 	}
 	return ReplayCompletion(c.root, model, prompt, proof)
