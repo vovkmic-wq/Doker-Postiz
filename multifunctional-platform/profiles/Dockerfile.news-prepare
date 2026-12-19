@@ -5,6 +5,7 @@ USER root
 RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
 
 WORKDIR /opt/news-prepare
+COPY multifunctional-platform/profiles/legacy_collector_adapter.py ./
 COPY multifunctional-platform/profiles/news_events.py ./
 COPY multifunctional-platform/profiles/news_filter.py ./
 COPY multifunctional-platform/profiles/news_model_editor.py ./
@@ -21,6 +22,17 @@ COPY multifunctional-platform/profiles/prompts/NEWS_RU_DRAFT_V10.md ./prompts/
 COPY multifunctional-platform/profiles/prompts/NEWS_RU_VERIFY.md ./prompts/
 COPY multifunctional-platform/profiles/prompts/NEWS_RU_VERIFY_V6.md ./prompts/
 COPY multifunctional-platform/profiles/prompts/NEWS_RU_VERIFY_V9.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_CLASSIFY_V12.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_COPY_V16.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_DRAFT_V11.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_DRAFT_V14.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_DRAFT_V16.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_DRAFT_V17.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_DRAFT_V18.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_VERIFY_V12.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_VERIFY_V15.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_VERIFY_V17.md ./prompts/
+COPY multifunctional-platform/profiles/prompts/NEWS_RU_VERIFY_V18.md ./prompts/
 COPY multifunctional-platform/profiles/news_opencode_native.py ./
 COPY multifunctional-platform/profiles/news_pipeline.py ./
 COPY multifunctional-platform/profiles/news_preview.py ./
@@ -49,6 +61,17 @@ COPY multifunctional-platform/profiles/profile.schema.json ./
 COPY multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json /opt/contracts/recipes-v1/specs/integration/
 COPY multifunctional-platform/deployment/e8/check_news_russian_language.py ./
 RUN chmod 0444 /opt/news-prepare/*.py /opt/news-prepare/*.json \
+    /opt/news-prepare/prompts/NEWS_RU_CLASSIFY_V12.md \
+    /opt/news-prepare/prompts/NEWS_RU_COPY_V16.md \
+    /opt/news-prepare/prompts/NEWS_RU_DRAFT_V11.md \
+    /opt/news-prepare/prompts/NEWS_RU_DRAFT_V14.md \
+    /opt/news-prepare/prompts/NEWS_RU_DRAFT_V16.md \
+    /opt/news-prepare/prompts/NEWS_RU_DRAFT_V17.md \
+    /opt/news-prepare/prompts/NEWS_RU_DRAFT_V18.md \
+    /opt/news-prepare/prompts/NEWS_RU_VERIFY_V12.md \
+    /opt/news-prepare/prompts/NEWS_RU_VERIFY_V15.md \
+    /opt/news-prepare/prompts/NEWS_RU_VERIFY_V17.md \
+    /opt/news-prepare/prompts/NEWS_RU_VERIFY_V18.md \
     /opt/news-prepare/prompts/NEWS_RU_DRAFT.md \
     /opt/news-prepare/prompts/NEWS_RU_DRAFT_V2.md \
     /opt/news-prepare/prompts/NEWS_RU_DRAFT_V3.md \
