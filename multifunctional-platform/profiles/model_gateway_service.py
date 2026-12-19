@@ -231,6 +231,8 @@ def _short_news_limit(payload) -> int | None:
     if not isinstance(data, dict):
         return None
     version = data.get("news_ru_draft_contract_version")
+    if version == "news-ru-draft-segments-v18" and digest == "464101075b2146a546e3d06e8bbcc39f0462c2bb26f30ed41111883028465680":
+        return 2
     if version == "news-ru-draft-segments-v17" and digest == (
         "eead0c4c8ebf84a91282f281f4b85283927c71f194699c2fbebb6cdb4916c16d"
     ):

@@ -1006,20 +1006,22 @@ def test_aif_attribution_budget_and_scope():
 
 @pytest.mark.parametrize("suffix,edition", [("", None), ("-timeout", None), ("-repeat", None), ("", "aif"),
                                          ("", "47"), ("", "78")])
-@pytest.mark.parametrize("exact", [False, True])
+@pytest.mark.parametrize("exact", [False, True, "v18"])
 def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix, edition, exact):
     from news_review_evidence import _replay_generation, replay_review
     monkeypatch.setenv("NEWS_RU_SHORT_DRAFT", "1")
     monkeypatch.setenv("NEWS_RU_COPY_REPAIR", "1")
+    title_review = exact == "v18"
+    monkeypatch.setenv("NEWS_RU_SOURCE_TITLE_REVIEW", "1" if title_review else "0")
     repair = "NEWS_RU_COPY_V16.md"
     module.NEWS_RU_DRAFT_PROMPT.with_name(repair).write_bytes(
         module.NEWS_RU_DRAFT_V2_PROMPT.with_name(repair).read_bytes())
     monkeypatch.setenv("NEWS_RU_EXACT_FACTS", "1" if exact else "0")
     if exact:
-        verify = "NEWS_RU_VERIFY_V17.md"
+        verify = "NEWS_RU_VERIFY_V18.md" if title_review else "NEWS_RU_VERIFY_V17.md"
         module.NEWS_RU_VERIFY_PROMPT.with_name(verify).write_bytes(
             module.NEWS_RU_DRAFT_V2_PROMPT.with_name(verify).read_bytes())
-    name = "NEWS_RU_DRAFT_V17.md" if exact else "NEWS_RU_DRAFT_V16.md"
+    name = "NEWS_RU_DRAFT_V18.md" if title_review else "NEWS_RU_DRAFT_V17.md" if exact else "NEWS_RU_DRAFT_V16.md"
     module.NEWS_RU_DRAFT_PROMPT.with_name(name).write_bytes(
         module.NEWS_RU_DRAFT_V2_PROMPT.with_name(name).read_bytes())
     base, _ = model_clients
@@ -1062,9 +1064,13 @@ def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix, edit
             host = "creativecommons.org" if edition in ("47", "78") else "www.aif.ru"
             tampered["draft"]["body"] = result["body"].replace(host, "example.invalid")
             with pytest.raises(ValueError):
-                module.news_ru_model_context(tampered, contract_version=(module.RAW_CONTRACT_VERSION_V17 if exact else module.RAW_CONTRACT_VERSION_V16))
+                module.news_ru_model_context(tampered, contract_version=(module.RAW_CONTRACT_VERSION_V18 if title_review else module.RAW_CONTRACT_VERSION_V17 if exact else module.RAW_CONTRACT_VERSION_V16))
         _, review_usage = editor.run("verify", review_input)
-        if exact:
+        if title_review:
+            assert review_usage["ru_verify_prompt_sha256"] == module.RAW_VERIFY_PROMPT_SHA256_V18
+            compact = module.news_ru_model_context(review_input, contract_version=module.RAW_CONTRACT_VERSION_V18)
+            assert compact["Оригинал"] == {"Заголовок источника": material["title"], "Полный текст": material["text"]}
+        elif exact:
             assert review_usage["ru_verify_prompt_sha256"] == module.RAW_VERIFY_PROMPT_SHA256_V17
         mixed = deepcopy(usage)
         mixed["copy_original"]["raw_contract_version"] = (
@@ -1097,3 +1103,26 @@ def test_v17_never_rounds_evidence_when_shortening():
     raw["segments"][1]["text"] = raw["segments"][1]["text"].replace("8%", "8,07%")
     result = project_versioned_news_ru_draft(raw, context, RAW_CONTRACT_VERSION_V17)
     assert "8,07%" in result["body"]
+
+
+@pytest.mark.parametrize("title,source,claim", [
+    ("Специалисты МЧС Петербурга рекомендуют установить извещатели",
+     "В домах устанавливают автономные дымовые пожарные извещатели.",
+     "Семьям устанавливают пожарные датчики."),
+    ("Почему не стоит покупать ели в тёплых павильонах",
+     "В Петербурге ёлочные базары начнут работать с 20 декабря.",
+     "В городе базары откроются 20 декабря."),
+], ids=["mchs", "trees"])
+def test_v18_title_and_unabridged_evidence(title, source, claim):
+    url = "https://example.invalid/story"
+    material = dict(id="story", language="ru", title=title, text=source, url=url, published_at=1796144744.0)
+    draft = dict(title="Короткая заметка", source_ids=["story"], payload={},
+                 body=claim + "\n\nИсточник: " + url,
+                 claims=[dict(material_id="story", text=claim, quote=source)])
+    context = dict(materials=[material], draft=draft)
+    view = module.news_ru_model_context(context, contract_version=module.RAW_CONTRACT_VERSION_V18)
+    assert view["Оригинал"] == {"Заголовок источника": title, "Полный текст": source}
+    assert view["Абзацы"] == [{"Текст": claim, "Опора": source}]
+    draft["claims"][0]["quote"] = claim
+    with pytest.raises(ValueError, match="NEWS_REVIEW_CONTEXT_MISMATCH"):
+        module.news_ru_model_context(context, contract_version=module.RAW_CONTRACT_VERSION_V18)

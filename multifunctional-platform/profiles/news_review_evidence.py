@@ -49,6 +49,7 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, tru
                                RAW_CONTRACT_VERSION_V9, RAW_VERIFY_PROMPT_SHA256_V9,
                                RAW_CONTRACT_VERSION_V10, RAW_CONTRACT_VERSION_V11, unnumber_draft_context,
                                RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14, RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16,
+                               RAW_CONTRACT_VERSION_V18, RAW_VERIFY_PROMPT_SHA256_V18,
                                RAW_CONTRACT_VERSION_V17, RAW_VERIFY_PROMPT_SHA256_V17,
                                copy_repair_request, merge_repair, repair_wire, COPY_PROMPT_SHA256,
                                RAW_VERIFY_PROMPT_SHA256_V15, RAW_VERIFY_PROMPT_SHA256_V12, NUMBERED_CONTRACTS,
@@ -84,7 +85,7 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, tru
             raise ValueError("NEWS_RU_CLASSIFY_REPLAY_INVALID")
     if "copy_original" in usage:
         if (copy_original or task != "draft"
-                or raw_contract_version not in (RAW_CONTRACT_VERSION_V16, RAW_CONTRACT_VERSION_V17)
+                or raw_contract_version not in (RAW_CONTRACT_VERSION_V16, RAW_CONTRACT_VERSION_V17, RAW_CONTRACT_VERSION_V18)
                 or not isinstance(usage["copy_original"], dict)
                 or usage["copy_original"].get("raw_contract_version") != raw_contract_version):
             raise ValueError("NEWS_RU_COPY_REPAIR_INVALID")
@@ -94,6 +95,7 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, tru
             or sha256(preface.encode("utf-8")).hexdigest() != expected_draft_prompt_sha):
         raise ValueError("NEWS_RU_DRAFT_REPLAY_INVALID")
     expected_verify_prompt_sha = (
+        RAW_VERIFY_PROMPT_SHA256_V18 if verify_contract_version == RAW_CONTRACT_VERSION_V18 else
         RAW_VERIFY_PROMPT_SHA256_V17 if verify_contract_version == RAW_CONTRACT_VERSION_V17 else
         RAW_VERIFY_PROMPT_SHA256_V15 if verify_contract_version in (RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16) else
         RAW_VERIFY_PROMPT_SHA256_V12 if verify_contract_version in (RAW_CONTRACT_VERSION_V12, RAW_CONTRACT_VERSION_V13, RAW_CONTRACT_VERSION_V14) else
@@ -155,7 +157,7 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, tru
         if require_budget:
             strip_keys.add("news_ru_draft_budget")
         if copy_original and (task != "draft" or raw_contract_version not in (
-                RAW_CONTRACT_VERSION_V16, RAW_CONTRACT_VERSION_V17)):
+                RAW_CONTRACT_VERSION_V16, RAW_CONTRACT_VERSION_V17, RAW_CONTRACT_VERSION_V18)):
             raise ValueError("NEWS_RU_COPY_REPAIR_INVALID")
         original = {key: value for key, value in context.items() if key not in strip_keys}
         if (task not in {"draft", "verify"}
@@ -163,7 +165,7 @@ def _replay_generation(root, usage, task, model_id, *, trusted_channel=None, tru
                 or NEWS_RU_PUBLICATION_TIME not in context
                 or require_budget and "news_ru_draft_budget" not in context):
             raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
-        if task == "verify" and verify_contract_version in (RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16, RAW_CONTRACT_VERSION_V17):
+        if task == "verify" and verify_contract_version in (RAW_CONTRACT_VERSION_V15, RAW_CONTRACT_VERSION_V16, RAW_CONTRACT_VERSION_V17, RAW_CONTRACT_VERSION_V18):
             # Rebuild the compact request from the independently supplied exact revision.
             if trusted_review is None:
                 raise ValueError("NEWS_REVIEW_CONTEXT_MISMATCH")
