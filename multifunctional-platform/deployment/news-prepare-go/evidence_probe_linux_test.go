@@ -52,7 +52,16 @@ func TestIsolatedEvidence(t *testing.T) {
 	var proof Completion
 	var raw []byte
 	reviewOnly := os.Getenv("NEWS_GO_ISOLATED_REVIEW_SAVED") == "1"
-	if reviewOnly {
+	proposed := os.Getenv("NEWS_GO_ISOLATED_PROPOSAL") == "1"
+	if proposed {
+		if !reviewOnly || !client.linked || os.Getenv("NEWS_GO_ISOLATED_REVIEW_LAYOUT") != "" || os.Getenv("NEWS_GO_ISOLATED_SCOPE_CASE") != "" {
+			t.Fatal("proposal scope")
+		}
+		raw, e = os.ReadFile("/probe/proposal.json")
+		if e != nil {
+			t.Fatal(e)
+		}
+	} else if reviewOnly {
 		var saved struct {
 			Native Completion `json:"native"`
 		}
@@ -77,9 +86,11 @@ func TestIsolatedEvidence(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	replay, e := client.Replay(Writer, "draft", input, proof)
-	if e != nil || !bytes.Equal(raw, replay) {
-		t.Fatal("proof")
+	if !proposed {
+		replay, e := client.Replay(Writer, "draft", input, proof)
+		if e != nil || !bytes.Equal(raw, replay) {
+			t.Fatal("proof")
+		}
 	}
 	var answer Raw
 	if !strictObject(raw, &answer) {
@@ -152,6 +163,9 @@ func TestIsolatedEvidence(t *testing.T) {
 		}
 		var expected *bool
 		scenario := os.Getenv("NEWS_GO_ISOLATED_SCOPE_CASE")
+		if proposed {
+			t.Log("isolated editorial proposal", sha(raw))
+		}
 		layout := os.Getenv("NEWS_GO_ISOLATED_REVIEW_LAYOUT")
 		if scenario != "" {
 			if (layout != "" && layout != "paired" && layout != "headline") || !strings.Contains(m.Text, "федеральный капитальный грант") || !strings.Contains(draft.Title, "ВСМ") {
