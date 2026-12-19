@@ -15,6 +15,7 @@ import (
 // be reconstructed from process memory or replayed after a lost commit reply.
 type PGJournal struct {
 	Events         *sql.DB
+	ingestDays     int
 	Store          RevisionStore
 	Binding        HubBinding
 	Evidence, Root string
@@ -204,7 +205,20 @@ func (j *PGJournal) BoundMaterial(ctx context.Context, id string, t Task) (obj, 
 	b := j.Binding
 	var input []byte
 	e := j.guard(ctx, func() error {
-		if e := ClaimHub(ctx, j.Store.Hub, j.Store.Leader, b, t.Source); e != nil {
+		var create func(context.Context, *sql.Tx) error
+		if j.ingestDays > 0 {
+			create = j.ingest
+		}
+		if e := claimHub(ctx, j.Store.Hub, j.Store.Leader, b, t.Source, create); e != nil {
+			if e == ErrDuplicate || e == ErrCluster {
+				state := "review_required"
+				if e == ErrDuplicate {
+					state = "duplicate"
+				}
+				if err := j.event(ctx, state, obj{"error_code": e.Error()}, nil); err != nil {
+					return err
+				}
+			}
 			return e
 		}
 		if e := j.event(ctx, "bound", obj{"hub_job_id": b.Job, "story_id": b.Story, "material_id": b.Material}, nil); e != nil {

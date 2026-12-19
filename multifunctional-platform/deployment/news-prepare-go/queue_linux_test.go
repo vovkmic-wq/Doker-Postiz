@@ -16,14 +16,25 @@ func checkQueue(t *testing.T, ctx context.Context, db *sql.DB, task Task, makeJo
 	exec(`INSERT INTO editorial_news.observations VALUES('test','r','queue-event',$1,$2,$3,$4,null,to_timestamp(5),'new_event','summary',true,'[]','queue-ext',$5)`, task.Observation, m.URL, m.Title, m.Published.Unix(), m.Text)
 	exec(`INSERT INTO editorial_news.source_poll_events(instance_id,source_id,created_at) VALUES('test','r',to_timestamp(5))`)
 	exec(`INSERT INTO editorial_news.source_observations VALUES('test','r',to_timestamp(5),$1,repeat('c',64),$2::jsonb)`, sourceHash(page), string(canon(page)))
-	exec(`INSERT INTO materials VALUES('queue-material','queue-story','r','queue-ext',$1,$2,$3,$4)`, m.URL, m.Title, m.Text, m.Published.Unix())
-	exec(`INSERT INTO jobs VALUES ('edit:main:queue-story:cfg','queue-job','queue-story','cfg','edit','queued',0,NULL,0,NULL)`)
+	exec(`CREATE TABLE stories(id text PRIMARY KEY,text_hash text UNIQUE,title text,text text,created_at double precision);
+ ALTER TABLE materials ADD text_hash text,ADD language text,ADD created_at double precision,ADD UNIQUE(source_id,external_id,text_hash);
+ ALTER TABLE jobs ADD due_at double precision,ADD UNIQUE(key)`)
+	task.Channel["enabled"] = true
 	newJournal := func() *PGJournal {
 		j := makeJournal()
 		j.Evidence = ""
 		j.Revalidate = nil
 		j.Store.Now = time.Now
-		j.Binding = HubBinding{"queue-story", "queue-material", "r", "queue-ext", "cfg", "queue-job"}
+		j.Binding = HubBinding{}
+		j.Store.Native["enabled"] = true
+		j.Store.Native["type"] = "rss"
+		j.Store.Native["purpose"] = "news"
+		j.Store.Native["language_hint"] = "ru"
+		j.Store.Native["article_url_policy"] = obj{"origin": "https://example.invalid", "path_prefixes": []any{"/news/"}}
+		asMap(j.Store.Native["rights"])["verified"] = true
+		if err := j.PlanIngest(ctx, "cfg", "r", "queue-ext", 7); err != nil {
+			t.Fatal(err)
+		}
 		return j
 	}
 	j := newJournal()
@@ -35,7 +46,7 @@ func checkQueue(t *testing.T, ctx context.Context, db *sql.DB, task Task, makeJo
 	if e != nil {
 		t.Fatal("bind", e)
 	}
-	if bound.Source.ID != "queue-material" || bound.Source.Text != m.Text || bound.Source.Language != "ru" {
+	if bound.Source.ID != j.Binding.Material || bound.Source.Text != m.Text || bound.Source.Language != "ru" {
 		t.Fatal("source mismatch")
 	}
 	foreign := newJournal()
@@ -52,12 +63,31 @@ func checkQueue(t *testing.T, ctx context.Context, db *sql.DB, task Task, makeJo
 		t.Fatal("changed input", err)
 	}
 	exec("UPDATE editorial_news.observations SET body=$1 WHERE observation_id=$2", m.Text, task.Observation)
+	// Force a job uniqueness failure after the story and material inserts.
+	probe := newJournal()
+	probe.task = bound
+	probe.task.Source.ID = probe.Binding.Material
+	probe.state = "claimed"
+	probe.index = 2
+	probe.Evidence = j.Evidence
+	key := "edit:main:" + probe.Binding.Story + ":cfg"
+	exec("INSERT INTO jobs(key,id) VALUES($1,'collision')", key)
+	if err := claimHub(ctx, db, probe.Store.Leader, probe.Binding, probe.task.Source, probe.ingest); err == nil {
+		t.Fatal("collision accepted")
+	}
+	var residue int
+	if err := db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM stories)+(SELECT count(*) FROM materials WHERE id=$1)", probe.Binding.Material).Scan(&residue); err != nil || residue != 0 {
+		t.Fatal("partial ingest", residue, err)
+	}
 	model := &syntheticModel{answer: raw}
 	if e = j.Execute(ctx, model, bound); e != nil || model.count != 5 || j.state != "completed" {
 		t.Fatal("execute", e, j.state, model.count)
 	}
 	if _, e = newJournal().BindCandidate(ctx, task, entries[0], ""); e != ErrScope {
 		t.Fatal("duplicate", e)
+	}
+	if err := claimHub(ctx, db, probe.Store.Leader, probe.Binding, probe.task.Source, probe.ingest); err != ErrDuplicate {
+		t.Fatal("duplicate content", err)
 	}
 	var n int
 	e = db.QueryRowContext(ctx, `SELECT count(*) FROM editorial_news.prepare_claims c

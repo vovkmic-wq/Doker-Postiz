@@ -26,6 +26,9 @@ func CheckWritable(ctx context.Context, tx *sql.Tx) error {
 // ClaimHub must run after the claim on the observation and before any model intent.
 // Only exact, previously queued native edit jobs can cross the boundary.
 func ClaimHub(ctx context.Context, db *sql.DB, leader Fence, b HubBinding, m Material) error {
+	return claimHub(ctx, db, leader, b, m, nil)
+}
+func claimHub(ctx context.Context, db *sql.DB, leader Fence, b HubBinding, m Material, create func(context.Context, *sql.Tx) error) error {
 	if b.Story == "" || b.Job == "" || b.Config == "" || b.Material == "" || b.Source == "" || b.ExternalID == "" || m.URL == "" || m.Text == "" || m.Title == "" {
 		return Reconcile
 	}
@@ -36,6 +39,11 @@ func ClaimHub(ctx context.Context, db *sql.DB, leader Fence, b HubBinding, m Mat
 	defer tx.Rollback()
 	if e = CheckWritable(ctx, tx); e != nil {
 		return e
+	}
+	if create != nil {
+		if err := create(ctx, tx); err != nil {
+			return err
+		}
 	}
 	var matched string
 	e = tx.QueryRowContext(ctx, `SELECT id FROM public.materials m WHERE id=$1 AND story_id=$2 AND source_id=$3 AND external_id=$4 AND url=$5 AND title=$6 AND text=$7

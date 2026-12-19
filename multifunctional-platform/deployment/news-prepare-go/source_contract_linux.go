@@ -31,7 +31,8 @@ func sourceTime(s string) bool {
 
 // Python serializes these separators literally. Preserve an escaped backslash
 // before a literal "u2028" or "u2029" in a cursor.
-func sourceHash(page obj) string {
+func sourceHash(page obj) string { return sourceHashValue(page) }
+func sourceHashValue(page any) string {
 	data := canon(page)
 	sum := sha256.New()
 	for i := 0; i < len(data); i++ {
