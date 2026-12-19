@@ -26,6 +26,9 @@ var factInstruction string
 //go:embed prompts/NEWS_RU_VERIFY_V23.md
 var summaryInstruction string
 
+//go:embed prompts/NEWS_RU_VERIFY_V24.md
+var semanticInstruction string
+
 type reviewCase struct {
 	ID                                                          string
 	SourceTitle, Source, Title, First, Second, Anchor1, Anchor2 string
@@ -159,6 +162,11 @@ func TestIsolatedReview19(t *testing.T) {
 		instruction = factInstruction
 	case "23":
 		instruction = summaryInstruction
+	case "24":
+		instruction = semanticInstruction
+		if sha([]byte(strings.TrimSpace(strings.ReplaceAll(instruction, "\r\n", "\n")))) != "bd8a937cb6185f2b4b44d755e522f23c0b603c75a263d19be57a7854bca64db1" {
+			t.Fatal("semantic pin")
+		}
 	case "", "19":
 	default:
 		t.Fatal("invalid review version")

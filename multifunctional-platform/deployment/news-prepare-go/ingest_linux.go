@@ -51,28 +51,6 @@ func textKey(text string) string {
 	return sourceHashValue(strings.Join(strings.Fields(cases.Fold().String(text)), " "))
 }
 
-// Refuse ambiguous matches until the independent cluster decision is available.
-// The multiset intersection is an upper bound on SequenceMatcher's match count.
-func needsCluster(text, other string) bool {
-	if parserSignal(text) != parserSignal(other) {
-		return true
-	}
-	a := []rune(strings.Join(strings.Fields(cases.Fold().String(text)), " "))
-	b := []rune(cases.Fold().String(other))
-	count := map[rune]int{}
-	for _, c := range a {
-		count[c]++
-	}
-	common := 0
-	for _, c := range b {
-		if count[c] > 0 {
-			common++
-			count[c]--
-		}
-	}
-	return 10*common >= 3*(len(a)+len(b))
-}
-
 func (j *PGJournal) PlanIngest(ctx context.Context, config, source, external string, windowDays int) error {
 	if j.id != "" || j.Evidence != "" || j.Binding != (HubBinding{}) || j.Store.Hub == nil || config == "" || source == "" || external == "" || windowDays < 1 || windowDays > 36500 {
 		return ErrScope
