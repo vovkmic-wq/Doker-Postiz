@@ -1,4 +1,4 @@
-// Package prepare implements the isolated NEWS RU 0.15.28 V17 projection.
+// Package prepare implements the isolated NEWS RU 0.15.28 V18 projection.
 package prepare
 
 import (
@@ -15,12 +15,23 @@ import (
 	"unicode/utf8"
 )
 
-const Version = "news-ru-draft-segments-v17"
+const previousVersion = "news-ru-draft-segments-v17"
+const Version = "news-ru-draft-segments-v18"
 const Writer = "proxmox/qwen35-9b"
 const Reviewer = "proxmox/qwen25-coder-7b"
 
 func ValidateInstruction(task, prompt string) error {
+	return validateVersionedInstruction(Version, task, prompt)
+}
+
+func validateVersionedInstruction(version, task, prompt string) error {
+	if version != Version && version != previousVersion {
+		return errors.New("NEWS_RU_PROMPT_PIN_MISMATCH")
+	}
 	expected := map[string]string{"draft": "eead0c4c8ebf84a91282f281f4b85283927c71f194699c2fbebb6cdb4916c16d", "verify": "18e91e0261bde7cd3f8d018631eb79e65281836f67d4eaebfc38371a6cde0612"}[task]
+	if version == Version {
+		expected = map[string]string{"draft": "464101075b2146a546e3d06e8bbcc39f0462c2bb26f30ed41111883028465680", "verify": "1909bcadaeb619bb98c555ac2be2120f4d35dd1fb3f32f7b5e0045d3bb34d4fc"}[task]
+	}
 	if task == "classify" {
 		expected = "896254b6f6a16efac6d5b7b85ae56adb5a26dad42b60d8f5bb97e1f7bed373b1"
 	}
@@ -218,9 +229,17 @@ func Project(m Material, raw Raw) (Draft, error) {
 }
 
 func reviewContext(m Material, d Draft) map[string]any {
+	ctx := previousReviewContext(m, d)
+	delete(ctx, "Заголовок источника")
+	ctx["Оригинал"] = map[string]string{"Заголовок источника": m.Title, "Полный текст": m.Text}
+	ctx["news_ru_draft_contract_version"] = Version
+	return ctx
+}
+
+func previousReviewContext(m Material, d Draft) map[string]any {
 	var lines []map[string]string
 	for _, c := range d.Claims {
 		lines = append(lines, map[string]string{"Текст": c.Text, "Опора": c.Quote})
 	}
-	return map[string]any{"Оригинал": m.Text, "Заголовок источника": m.Title, "Заголовок заметки": d.Title, "Абзацы": lines, "source_publication_time_utc": m.Published.UTC().Format(time.RFC3339Nano), "news_ru_draft_contract_version": Version}
+	return map[string]any{"Оригинал": m.Text, "Заголовок источника": m.Title, "Заголовок заметки": d.Title, "Абзацы": lines, "source_publication_time_utc": m.Published.UTC().Format(time.RFC3339Nano), "news_ru_draft_contract_version": previousVersion}
 }

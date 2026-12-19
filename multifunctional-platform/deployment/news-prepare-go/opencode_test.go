@@ -23,7 +23,7 @@ func TestOpenCode(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, "prompts"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"NEWS_RU_CLASSIFY_V12.md", "NEWS_RU_DRAFT_V17.md", "NEWS_RU_VERIFY_V17.md"} {
+	for _, name := range []string{"NEWS_RU_CLASSIFY_V12.md", "NEWS_RU_DRAFT_V18.md", "NEWS_RU_VERIFY_V18.md"} {
 		b, e := os.ReadFile("../../profiles/prompts/" + name)
 		if e != nil {
 			t.Fatal(e)

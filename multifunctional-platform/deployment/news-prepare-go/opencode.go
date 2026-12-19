@@ -33,7 +33,7 @@ func NewOpenCode(root, runtime, base, user, password string, fence Fence) (*Open
 	}
 	c := &OpenCode{root: root, runtime: runtime, base: base, user: user, password: password, fence: fence, prompts: map[string]string{}, client: &http.Client{Timeout: 20 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Transport: &http.Transport{DisableKeepAlives: true}}}
 	for _, op := range []string{"classify", "draft", "verify"} {
-		name := "NEWS_RU_" + strings.ToUpper(op) + "_V17.md"
+		name := "NEWS_RU_" + strings.ToUpper(op) + "_V18.md"
 		if op == "classify" {
 			name = "NEWS_RU_CLASSIFY_V12.md"
 		}

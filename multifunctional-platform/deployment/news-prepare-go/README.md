@@ -1,4 +1,4 @@
-# Изолированная проверка NEWS RU V17
+# Изолированная проверка NEWS RU V18
 
 ## OpenCode 2.6.4 для Go
 
@@ -26,7 +26,7 @@ docker build --network none --build-arg EDITORIAL_BASE="$EDITORIAL_BASE" -t loca
 ```sh
 go test -count=1 -v ./...
 go vet ./...
-go run ./cmd/compare < python-v17.json
+go run ./cmd/compare < python-v18.json
 sh isolated-pg.sh
 ```
 

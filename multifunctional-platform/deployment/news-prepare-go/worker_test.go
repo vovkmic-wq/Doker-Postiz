@@ -32,7 +32,7 @@ func fixture(t *testing.T) (Material, Raw) {
 	if e != nil || !reflect.DeepEqual(d, v.Draft) {
 		t.Fatalf("projection mismatch: %v %+v", e, d)
 	}
-	verify, _ := json.Marshal(reviewContext(v.Source, d))
+	verify, _ := json.Marshal(previousReviewContext(v.Source, d))
 	expected, _ := json.Marshal(v.Verify)
 	if string(verify) != string(expected) {
 		t.Fatal("review mismatch", string(verify), string(expected))
@@ -60,7 +60,11 @@ func TestParity(t *testing.T) {
 }
 func TestPrompts(t *testing.T) {
 	for _, task := range []string{"draft", "verify"} {
-		b, e := os.ReadFile("../../profiles/prompts/NEWS_RU_" + strings.ToUpper(task) + "_V17.md")
+		b, e := os.ReadFile("../../profiles/prompts/NEWS_RU_" + strings.ToUpper(task) + "_V18.md")
+		old, err := os.ReadFile("../../profiles/prompts/NEWS_RU_" + strings.ToUpper(task) + "_V17.md")
+		if err != nil || validateVersionedInstruction(previousVersion, task, string(old)) != nil || ValidateInstruction(task, string(old)) == nil || validateVersionedInstruction(previousVersion, task, string(b)) == nil {
+			t.Fatal("version mismatch", task)
+		}
 		if e != nil || ValidateInstruction(task, string(b)) != nil || ValidateInstruction(task, string(b)+"x") == nil {
 			t.Fatal(task)
 		}
