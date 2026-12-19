@@ -164,6 +164,11 @@ func checkRegistryAndHistory(t *testing.T, ctx context.Context, db *sql.DB, task
 	t.Run("recorded_park_review", func(t *testing.T) {
 		checkParkReview(t, ctx, db, task, makeJournal)
 	})
+	if os.Getenv("NEWS_GO_ISOLATED_INFERENCE") == "1" {
+		t.Run("isolated_inference", func(t *testing.T) {
+			checkNativeInference(t, db, task, makeJournal)
+		})
+	}
 }
 
 type syntheticModel struct {
