@@ -16,6 +16,7 @@ import (
 
 func TestOpenCode(t *testing.T) {
 	t.Setenv("NEWS_GO_VERIFY_INSTRUCTION", "")
+	t.Setenv("NEWS_GO_DRAFT_INSTRUCTION", "")
 	m, raw := fixture(t)
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "data", "opencode-requests"), 0700); err != nil {
@@ -43,6 +44,7 @@ func TestOpenCode(t *testing.T) {
 		t.Fatal("unknown instruction accepted")
 	}
 	t.Setenv("NEWS_GO_VERIFY_INSTRUCTION", "scope-v2")
+	t.Setenv("NEWS_GO_DRAFT_INSTRUCTION", "evidence-v1")
 	next, err := NewOpenCode(root, "/synthetic", c.base, "fixture", "fixture", j)
 	if err != nil || next.legacyVerify != c.prompts["verify"] || next.prompts["verify"] == next.legacyVerify {
 		t.Fatal("instruction pin", err)

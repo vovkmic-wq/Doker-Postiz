@@ -84,6 +84,7 @@ func diagnosticValid(raw []byte) bool {
 // Every transition must enforce the profile, current signed storage snapshot,
 // rights, geography, dedup and exact claim in the same commit as the change.
 type Journal interface {
+	RejectDraft(context.Context, string, string) error
 	Claim(context.Context, Task) (string, error)
 	BoundMaterial(context.Context, string, Task) (obj, error)
 	Attempt(context.Context, string, string, [32]byte) error
@@ -123,6 +124,12 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	}
 	if id == "" {
 		return Unknown
+	}
+	reject := func(code string) error {
+		if err := check(); err != nil {
+			return err
+		}
+		return w.Journal.RejectDraft(ctx, id, code)
 	}
 	finish := func(state string, d *Draft) error {
 		if err := check(); err != nil {
@@ -172,12 +179,12 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 		}
 		// Record both opinions, including disagreements. Only malformed protocol blocks.
 		if !diagnosticValid(raw) {
-			return finish("review_required", nil)
+			return reject("NEWS_RU_LANGUAGE_PROTOCOL_INVALID")
 		}
 	}
 	parts, e := Numbered(t.Source.Text)
 	if e != nil {
-		return finish("review_required", nil)
+		return reject(e.Error())
 	}
 	material, e := w.Journal.BoundMaterial(ctx, id, t)
 	if e != nil {
@@ -200,7 +207,7 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 		Reason    string  `json:"reason"`
 	}
 	if !strictObject(rawClass, &result) || result.Decision != "accept" || result.Relevance < q || result.Relevance > 1 || strings.TrimSpace(result.Reason) == "" {
-		return finish("review_required", nil)
+		return reject("NEWS_RU_CLASSIFICATION_NOT_ACCEPTED")
 	}
 	b, e := call(Writer, "draft", draftContext(t.Source, parts, t.Channel))
 	if e != nil {
@@ -208,11 +215,17 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	}
 	var answer Raw
 	if !strictObject(b, &answer) {
-		return finish("review_required", nil)
+		return reject("NEWS_RU_DRAFT_RAW_INVALID")
+	}
+	if client, ok := w.Models.(interface{ usesFocus(map[string]string) bool }); ok && client.usesFocus(parts) && answer.Decision == "accept" && (len(answer.Segments) != 2 || answer.Segments[0].EvidenceID != 1 || answer.Segments[1].EvidenceID != 2) {
+		return reject("NEWS_RU_DRAFT_FOCUS_MISMATCH")
 	}
 	draft, e := Project(t.Source, answer)
-	if e != nil || durationConflict(draft) {
-		return finish("review_required", nil)
+	if e != nil {
+		return reject(e.Error())
+	}
+	if durationConflict(draft) {
+		return reject("NEWS_RU_DURATION_CONFLICT")
 	}
 	if selective && routeReview(t.Source, draft).Mode == "skipped" {
 		return finish("completed", &draft)

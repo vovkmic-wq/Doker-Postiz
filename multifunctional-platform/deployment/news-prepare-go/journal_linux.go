@@ -145,8 +145,8 @@ func (j *PGJournal) event(ctx context.Context, event string, details obj, result
 		if result != nil {
 			resultJSON = string(canon(result))
 		}
-		r, e := tx.ExecContext(ctx, `UPDATE editorial_news.prepare_claims SET state=$4,hub_job_id=COALESCE($5,hub_job_id),material_id=COALESCE($6,material_id),story_id=COALESCE($7,story_id),draft_id=COALESCE($8,draft_id),draft_revision=COALESCE($9,draft_revision),draft_sha256=COALESCE($10,draft_sha256),result=COALESCE($11::jsonb,result),updated_at=now() WHERE instance_id=$1 AND observation_id=$2 AND claim_id=$3 AND state=$12`,
-			t.Instance, t.Observation, j.id, event, details["hub_job_id"], details["material_id"], details["story_id"], details["draft_id"], details["draft_revision"], details["draft_sha256"], resultJSON, old)
+		r, e := tx.ExecContext(ctx, `UPDATE editorial_news.prepare_claims SET state=$4,error_code=COALESCE($13,error_code),hub_job_id=COALESCE($5,hub_job_id),material_id=COALESCE($6,material_id),story_id=COALESCE($7,story_id),draft_id=COALESCE($8,draft_id),draft_revision=COALESCE($9,draft_revision),draft_sha256=COALESCE($10,draft_sha256),result=COALESCE($11::jsonb,result),updated_at=now() WHERE instance_id=$1 AND observation_id=$2 AND claim_id=$3 AND state=$12`,
+			t.Instance, t.Observation, j.id, event, details["hub_job_id"], details["material_id"], details["story_id"], details["draft_id"], details["draft_revision"], details["draft_sha256"], resultJSON, old, details["error_code"])
 		if e != nil {
 			return e
 		}
@@ -260,15 +260,28 @@ func (j *PGJournal) BoundMaterial(ctx context.Context, id string, t Task) (obj, 
 	}
 	return v, nil
 }
+func (j *PGJournal) RejectDraft(ctx context.Context, id, code string) error {
+	if id == "" || id != j.id || j.inFlight != "" || (j.state != "claimed" && j.state != "model_started") {
+		return Unknown
+	}
+	switch code {
+	case "NEWS_RU_LANGUAGE_PROTOCOL_INVALID", "NEWS_RU_CLASSIFICATION_NOT_ACCEPTED", "NEWS_RU_DRAFT_FOCUS_MISMATCH",
+		"NEWS_RU_DRAFT_RAW_INVALID", "NEWS_RU_DRAFT_QUOTE_INVALID", "NEWS_RU_QUALIFIER_CHANGED",
+		"NEWS_RU_SENTENCE_COPIED", "NEWS_RU_DRAFT_BUDGET_EXCEEDED", "NEWS_RU_DURATION_CONFLICT":
+		return j.event(ctx, "review_required", obj{"error_code": code}, obj{
+			"error_code": code, "publishable": false, "draft_created": false,
+		})
+	default:
+		return Reconcile
+	}
+}
+
 func (j *PGJournal) Finish(ctx context.Context, id, state string, d *Draft) error {
 	if id == "" || id != j.id || j.inFlight != "" || state != "completed" && state != "review_required" || j.state != "claimed" && j.state != "model_started" {
 		return Unknown
 	}
 	if d == nil {
-		if state != "review_required" {
-			return Unknown
-		}
-		return j.event(ctx, state, obj{}, nil)
+		return Unknown
 	}
 	var route ReviewRoute
 	expected := len(operations)

@@ -1,0 +1,57 @@
+package prepare
+
+import (
+	"context"
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestFocusCompleteLead(t *testing.T) {
+	parts := map[string]string{"1": "В Петербурге прошло заседание транспортного совета. ", "2": "Совет обсудил три транспортных проекта. "}
+	for _, k := range []string{"3", "4", "5", "6", "7", "8", "9", "10"} {
+		parts[k] = "Дополнительный материал."
+	}
+	client := OpenCode{legacyDraft: "v18"}
+	if !client.usesFocus(parts) || (&OpenCode{}).usesFocus(parts) {
+		t.Fatal("mode")
+	}
+	payload, _ := json.Marshal(obj{"materials": []obj{{"text": parts}}})
+	suffix := evidenceSuffix(payload)
+	if !strings.Contains(suffix, "evidence_id=1") || !strings.Contains(suffix, "evidence_id=2") || strings.Contains(suffix, parts["10"]) || strings.Contains(suffix, parts["1"]) {
+		t.Fatal("scope")
+	}
+	for _, bad := range []string{"Обсудили проекты.", "Фраза оборвалась на словах о строительстве", "«Нет оснований для изменения срока»."} {
+		parts["2"] = bad
+		if focusEvidence(parts) {
+			t.Fatal("ambiguous lead")
+		}
+	}
+}
+
+func TestDraftEvidenceOrder(t *testing.T) {
+	b := []byte(`{"materials":[{"text":{"1":"факт","10":"поезда","2":"совет","3":"три","4":"четыре","5":"пять","6":"шесть","7":"семь","8":"восемь","9":"девять"}}]}`)
+	ordered, e := chronologicalEvidence(b)
+	var a, z any
+	if e != nil || json.Unmarshal(b, &a) != nil || json.Unmarshal(ordered, &z) != nil || !reflect.DeepEqual(a, z) || strings.Index(string(ordered), "совет") > strings.Index(string(ordered), "поезда") {
+		t.Fatal(e)
+	}
+	if _, e = chronologicalEvidence([]byte(`{"materials":[{"text":{"2":"x"}}]}`)); e == nil {
+		t.Fatal("gap")
+	}
+}
+func TestTransportUnsupportedList(t *testing.T) {
+	m, r := fixture(t)
+	m.Text = "Совет провёл встречу в Петербурге. Участники обсудили три транспортных проекта. Среди них была КАД-2."
+	r.Title = "В Петербурге обсудили транспорт"
+	r.Segments = []Segment{{"В Петербурге прошло заседание совета.", 1}, {"Обсуждались КАД-2 и пригородные поезда.", 2}}
+	raw, _ := json.Marshal(r)
+	j := &journal{raw: raw}
+	w := Worker{j, j, j, func() time.Time { return m.Published.Add(time.Minute) }}
+	job := Task{map[string]any{"quality": obj{"min_relevance": 0.8}, "publication": map[string]int{"max_chars": 4000}}, "instance", "obs", "signed", "revision", m}
+	if e := w.Prepare(context.Background(), job); e != nil || j.state != "review_required" || j.rejection != quoteErr.Error() || j.calls != 4 {
+		t.Fatal(e, j.state, j.rejection, j.calls)
+	}
+}

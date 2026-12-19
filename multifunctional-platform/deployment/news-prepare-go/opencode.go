@@ -21,6 +21,7 @@ import (
 // OpenCode uses only the configured local service, with no redirects, proxy
 // inheritance or automatic resubmission. Never serialize this client.
 type OpenCode struct {
+	legacyDraft                         string
 	legacyVerify                        string
 	user, password, base, root, runtime string
 	prompts                             map[string]string
@@ -52,6 +53,14 @@ func NewOpenCode(root, runtime, base, user, password string, fence Fence) (*Open
 			return nil, ErrAdmission
 		}
 		c.legacyVerify, c.prompts["verify"] = c.prompts["verify"], scopeInstruction()
+	}
+	if mode := os.Getenv("NEWS_GO_DRAFT_INSTRUCTION"); mode != "" {
+		hint := strings.TrimSpace(evidenceInstruction)
+		if mode != "evidence-v1" || sha([]byte(strings.TrimSpace(focusInstruction))) != "c7de5d7465c0caa362021544324892190d1d85d8caf1684ed5947f72b96bc47f" || sha([]byte(hint)) != "9c0b9dd6dc7441098a767939413ba9655c5188bed57903006189fb1a15cbfe67" {
+			return nil, ErrAdmission
+		}
+		c.legacyDraft = c.prompts["draft"]
+		c.prompts["draft"] = hint + "\n" + c.legacyDraft
 	}
 	return c, nil
 }
@@ -158,7 +167,17 @@ func (c *OpenCode) renderRequest(model, op string, input []byte) (string, error)
 	if op == "classify" && (len(meta) != 2 || len(asMap(meta["channel"])) == 0 || len(list(meta["materials"])) != 1) {
 		return "", ErrAdmission
 	}
+	if op == "draft" && c.legacyDraft != "" {
+		ordered, err := chronologicalEvidence(input)
+		if err != nil {
+			return "", err
+		}
+		input = ordered
+	}
 	prompt := c.prompts[op] + "\nTask type: " + op + "\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n" + string(input)
+	if op == "draft" && c.legacyDraft != "" {
+		prompt += evidenceSuffix(input)
+	}
 	if diagnostic {
 		instruction := strings.TrimSpace(languagePrompt)
 		if sha([]byte(instruction)) != "47f1a6b95b5b1ecaca61a882d69b70c98fd49b215719c9ca81615d015c1ccca5" || len(meta) != 4 || meta["expected_language"] != "ru" || !validDiagnosisInput(meta) {
@@ -182,6 +201,9 @@ func (c *OpenCode) Replay(model, op string, input []byte, proof Completion) ([]b
 	if op == "verify" && c.legacyVerify != "" && proof.Prompt != sha([]byte(prompt)) {
 		// Only replay the previously pinned instruction with the same input.
 		prompt = c.legacyVerify + strings.TrimPrefix(prompt, c.prompts[op])
+	}
+	if op == "draft" && c.legacyDraft != "" && proof.Prompt != sha([]byte(prompt)) {
+		prompt = c.legacyDraft + "\nTask type: draft\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n" + string(input)
 	}
 	return ReplayCompletion(c.root, model, prompt, proof)
 }

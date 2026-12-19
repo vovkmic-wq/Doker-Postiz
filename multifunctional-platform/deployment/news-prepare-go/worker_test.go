@@ -72,6 +72,7 @@ func TestPrompts(t *testing.T) {
 }
 
 type journal struct {
+	rejection     string
 	raw           []byte
 	claimed, lost bool
 	state, mode   string
@@ -107,6 +108,10 @@ func (j *journal) Receipt(_ context.Context, id, op string, _ []byte, p Completi
 	}
 	j.proofs[p.Directory] = p
 	j.history = append(j.history, "receipt "+op)
+	return nil
+}
+func (j *journal) RejectDraft(_ context.Context, id, code string) error {
+	j.state, j.rejection = "review_required", code
 	return nil
 }
 func (j *journal) Finish(_ context.Context, id, state string, _ *Draft) error {

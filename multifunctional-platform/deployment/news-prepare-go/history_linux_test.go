@@ -164,6 +164,30 @@ func checkRegistryAndHistory(t *testing.T, ctx context.Context, db *sql.DB, task
 	t.Run("recorded_park_review", func(t *testing.T) {
 		checkParkReview(t, ctx, db, task, makeJournal)
 	})
+	t.Run("persist_rejection", func(t *testing.T) {
+		probe := task
+		probe.Observation = sha([]byte("test-reject-before-revision"))
+		j := makeJournal()
+		id, e := j.Claim(ctx, probe)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = j.RejectDraft(ctx, id, "untrusted response"); e != Reconcile {
+			t.Fatal(e)
+		}
+		if e = j.RejectDraft(ctx, id, quoteErr.Error()); e != nil {
+			t.Fatal(e)
+		}
+		var count int
+		e = db.QueryRowContext(ctx, `SELECT count(*) FROM editorial_news.prepare_claims c
+		JOIN editorial_news.prepare_claim_events e USING(claim_id)
+		WHERE c.claim_id=$1 AND c.state='review_required' AND e.event_type=c.state
+		AND c.draft_id IS NULL AND c.error_code=$2 AND e.payload->>'error_code'=$2
+		AND c.result->>'error_code'=$2 AND c.result->>'publishable'='false'`, id, quoteErr.Error()).Scan(&count)
+		if e != nil || count != 1 {
+			t.Fatal("missing rejection", count, e)
+		}
+	})
 	t.Run("queue_to_revision", func(t *testing.T) { checkQueue(t, ctx, db, task, makeJournal, exec) })
 	if os.Getenv("NEWS_GO_ISOLATED_INFERENCE") == "1" {
 		t.Run("isolated_inference", func(t *testing.T) {
