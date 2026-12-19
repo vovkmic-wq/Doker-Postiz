@@ -32,7 +32,9 @@ func serializeHub(value any) []byte {
 	if v == nil {
 		return nil
 	}
-	compact := canon(v)
+	return hubSpacing(canon(v))
+}
+func hubSpacing(compact []byte) []byte {
 	var buf bytes.Buffer
 	in, escape := false, false
 	for _, c := range compact {

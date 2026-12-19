@@ -43,6 +43,9 @@ func walk(d *json.Decoder, depth int) bool {
 }
 
 func walkJSON(d *json.Decoder, depth int, policyPath []string) bool {
+	return walkWithNulls(d, depth, policyPath, retentionNull)
+}
+func walkWithNulls(d *json.Decoder, depth int, policyPath []string, allow func([]string) bool) bool {
 	if depth > 16 {
 		return false
 	}
@@ -51,7 +54,7 @@ func walkJSON(d *json.Decoder, depth int, policyPath []string) bool {
 		return false
 	}
 	if t == nil {
-		return retentionNull(policyPath)
+		return allow(policyPath)
 	}
 	delim, ok := t.(json.Delim)
 	if !ok {
@@ -73,7 +76,7 @@ func walkJSON(d *json.Decoder, depth int, policyPath []string) bool {
 		if policyPath != nil {
 			child = append(policyPath, field)
 		}
-		if !walkJSON(d, depth+1, child) {
+		if !walkWithNulls(d, depth+1, child, allow) {
 			return false
 		}
 	}
