@@ -421,6 +421,48 @@ def test_postgres_long_russian_original_replay(pg_connection):
     assert replay["decision"] == "duplicate" and not replay["persisted"]
 
 
+def test_postgres_public_channels_and_rss_one_event(pg_connection):
+    from copy import deepcopy
+    from datetime import UTC, datetime
+    from news_public_channel import public_channel_candidates
+
+    p = profile("news-channel-fixture")
+    stamp = datetime.now(UTC).replace(microsecond=0).isoformat()
+    body = "Central bank statement on interest rates and local transport"
+    batch = [candidate(title=body, text=body)]
+    for platform, origin in (("telegram", "https://t.me"), ("max", "https://max.ru")):
+        src = deepcopy(p["sources"][0])
+        tg = platform == "telegram"
+        src.update(source_id=platform, kind="html", url=origin + ("/s/daily" if tg else "/daily"),
+                   article_url_policy={"origin": origin, "path_prefixes": ["/daily/"]})
+        src["collector"]["extraction_profile"] = platform + "_public_v1"
+        p["sources"].append(src)
+        url = origin + ("/daily/41" if tg else "/daily/ABC123")
+        date = f'<time datetime="{stamp}"></time>'
+        page = (f'<div class="tgme_widget_message" data-post="daily/41">'
+                f'<a class="tgme_widget_message_date" href="{url}">{date}</a>'
+                f'<p class="tgme_widget_message_text">{body}</p></div>' if tg else
+                f'<div class="channel-posts__item"><a class="channel-post" href="{url}">'
+                f'{date}<p class="channel-post__content">Central bank...</p></a></div>')
+        detail = (f'<link rel="canonical" href="{url}"><time class="date" datetime="{stamp}"></time>'
+                  f'<p class="paragraph">{body}</p>')
+        rows, errors = public_channel_candidates(src, page.encode(), details={url: detail.encode()})
+        assert not errors and len(rows) == 1
+        batch.extend(rows)
+    for attempt in range(2):
+        for item in batch:
+            result = record_candidate(pg_connection, profile=p, candidate=item)
+            assert not result["eligible_for_preparation"]
+            if attempt:
+                assert result["decision"] == "duplicate" and not result["persisted"]
+        rows = pg_connection.execute(
+            "SELECT source_id, canonical_url, event_id FROM editorial_news.observations WHERE instance_id=%s",
+            (p["instance_id"],),
+        ).fetchall()
+        assert len(rows) == 3 and len({row[2] for row in rows}) == 1
+        assert {(r[0], r[1]) for r in rows} == {(c["source_id"], c["url"]) for c in batch}
+
+
 def test_postgres_append_only_dedup_and_instance_isolation(pg_connection):
     first_profile = profile("news-fixture-a")
     replayable_candidate = candidate()
