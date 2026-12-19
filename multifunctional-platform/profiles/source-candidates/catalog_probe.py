@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import re
 from urllib.parse import urlsplit
 
 import feedparser
@@ -31,6 +32,16 @@ def read_rss_endpoints(path: Path) -> list[tuple[int, str]]:
     ]
 
 
+def _article_link(feed_url: str, link: str) -> str:
+    """Only the catalog probe may discard an anchor repeating the exact post ID."""
+    if feed_url == "https://spb-projects.ru/forum/feed.php" and re.fullmatch(
+        r"https://spb-projects\.ru/forum/viewtopic\.php\?t=[1-9][0-9]{0,18}&p=([1-9][0-9]{0,18})#p\1",
+        link,
+    ):
+        return link.partition("#")[0]
+    return link
+
+
 def inspect_body(raw: bytes, url: str, now: int) -> dict:
     feed = feedparser.parse(raw)
     if feed.bozo or not feed.get("version") or not feed.entries:
@@ -48,7 +59,7 @@ def inspect_body(raw: bytes, url: str, now: int) -> dict:
             dated_items += 1
             if stamp <= now:
                 latest = stamp if latest is None else max(latest, stamp)
-        link = entry.get("link", "")
+        link = _article_link(url, entry.get("link", ""))
         try:
             if urlsplit(link).netloc.casefold() != origin:
                 continue

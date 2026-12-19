@@ -59,3 +59,22 @@ def test_catalog_probe_requires_exact_https_endpoint_and_never_admits():
     assert redirect["result"] == "exact_endpoint_required" and redirect["admitted"] is False
     denied = catalog_probe.probe((1, RSS_URL), NOW, Denied)
     assert denied["reason_code"] == "SOURCE_HTTP_403" and denied["admitted"] is False
+
+
+def test_forum_post_fragment_only_when_redundant_for_pinned_feed():
+    url = dict(catalog_probe.read_rss_endpoints(ROOT / "565_candidates.disabled.json"))[540]
+    post = "https://spb-projects.ru/forum/viewtopic.php?t=1326&p=627637"
+    links = [post + "#p627637", post, post + "#p627638", post + "#other",
+             post + "&p=627637#p627637", post.replace("1326", "0") + "#p627637",
+             post.replace("viewtopic", "other") + "#p627637",
+             post.replace("https:", "http:") + "#p627637",
+             post.replace("spb-projects.ru", "elsewhere.org") + "#p627637"]
+    items = "".join(
+        f"<item><title>Test</title><link>{link.replace('&', '&amp;')}</link>"
+        "<pubDate>Sun, 13 Dec 2026 10:00:00 GMT</pubDate></item>" for link in links
+    )
+    raw = b'<rss version="2.0"><channel>' + items.encode() + b"</channel></rss>"
+    result = catalog_probe.inspect_body(raw, url, NOW)
+    assert result["same_https_origin_items"] == 2
+    assert result["unique_same_origin_links"] == result["fresh_same_origin_links_2h"] == 1
+    assert catalog_probe.inspect_body(raw, url + "?other", NOW)["same_https_origin_items"] == 1
