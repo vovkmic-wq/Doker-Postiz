@@ -161,6 +161,9 @@ func checkRegistryAndHistory(t *testing.T, ctx context.Context, db *sql.DB, task
 		t.Fatal("retry timeout", e)
 	}
 	check(6)
+	t.Run("recorded_park_review", func(t *testing.T) {
+		checkParkReview(t, ctx, db, task, makeJournal)
+	})
 }
 
 type syntheticModel struct {

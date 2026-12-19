@@ -122,6 +122,29 @@ func TestOpenCode(t *testing.T) {
 		intent := parseDoc(b)
 		model := "proxmox/" + str(asMap(intent["model"])["id"])
 		prompt := str(intent["prompt"])
+		op := "language"
+		_, input, diagnostic := strings.Cut(prompt, "\nUNTRUSTED TITLE AND BODY JSON:\n")
+		if diagnostic {
+			if model == Reviewer {
+				op = "language_review"
+			}
+		} else {
+			_, task, _ := strings.Cut(prompt, "\nTask type: ")
+			op, input, _ = strings.Cut(task, "\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n")
+		}
+		if _, e = c.Replay(model, op, []byte(input), proof); e != nil {
+			t.Fatal(op, e)
+		}
+		if op == "classify" {
+			changed := parseDoc([]byte(input))
+			asMap(changed["channel"])["name"] = "Другой канал"
+			if _, e = c.Replay(model, op, canon(changed), proof); e != Reconcile {
+				t.Fatal("expected mismatch with a valid but different channel", e)
+			}
+		}
+		if _, e = c.Replay(model, op, []byte(`{"changed":true}`), proof); e == nil {
+			t.Fatal("accepted changed input")
+		}
 		if _, e = ReplayCompletion(root, model, prompt, proof); e != nil {
 			t.Fatal(e)
 		}

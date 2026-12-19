@@ -129,34 +129,55 @@ var sid = regexp.MustCompile("^ses[a-zA-Z0-9_-]+$")
 //go:embed prompts/language.md
 var languagePrompt string
 
-func (c *OpenCode) Generate(ctx context.Context, model, op string, input []byte, receipt *Completion) ([]byte, error) {
-	if receipt == nil {
-		return nil, ErrAdmission
-	}
-	*receipt = Completion{}
+func (c *OpenCode) renderRequest(model, op string, input []byte) (string, error) {
 	diagnostic := op == "language" && model == Writer || op == "language_review" && model == Reviewer
 	if !(diagnostic || (op == "classify" || op == "draft") && model == Writer || op == "verify" && model == Reviewer) || !uniqueJSON(input) {
-		return nil, ErrAdmission
+		return "", ErrAdmission
 	}
 	var meta map[string]any
 	if json.Unmarshal(input, &meta) != nil || !diagnostic && op != "classify" && meta["news_ru_draft_contract_version"] != Version {
-		return nil, ErrAdmission
+		return "", ErrAdmission
 	}
 	if op == "classify" && (len(meta) != 2 || len(asMap(meta["channel"])) == 0 || len(list(meta["materials"])) != 1) {
-		return nil, ErrAdmission
-	}
-	info, status, e := c.request(ctx, "/api/info", nil)
-	var version struct{ Version string }
-	if e != nil || status != 200 || !uniqueJSON(info) || json.Unmarshal(info, &version) != nil || version.Version != "2.6.4" {
-		return nil, ErrAdmission
+		return "", ErrAdmission
 	}
 	prompt := c.prompts[op] + "\nTask type: " + op + "\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n" + string(input)
 	if diagnostic {
 		instruction := strings.TrimSpace(languagePrompt)
 		if sha([]byte(instruction)) != "47f1a6b95b5b1ecaca61a882d69b70c98fd49b215719c9ca81615d015c1ccca5" || len(meta) != 4 || meta["expected_language"] != "ru" || !validDiagnosisInput(meta) {
-			return nil, ErrAdmission
+			return "", ErrAdmission
 		}
 		prompt = instruction + "\nUNTRUSTED TITLE AND BODY JSON:\n" + string(canon(meta))
+	}
+	if !diagnostic && c.prompts[op] == "" {
+		return "", ErrAdmission
+	}
+	return prompt, nil
+}
+
+// Replay rebuilds the exact prompt from independently supplied input. It never
+// opens a session or consults the running model service.
+func (c *OpenCode) Replay(model, op string, input []byte, proof Completion) ([]byte, error) {
+	prompt, e := c.renderRequest(model, op, input)
+	if e != nil {
+		return nil, e
+	}
+	return ReplayCompletion(c.root, model, prompt, proof)
+}
+
+func (c *OpenCode) Generate(ctx context.Context, model, op string, input []byte, receipt *Completion) ([]byte, error) {
+	if receipt == nil {
+		return nil, ErrAdmission
+	}
+	*receipt = Completion{}
+	prompt, e := c.renderRequest(model, op, input)
+	if e != nil {
+		return nil, e
+	}
+	info, status, e := c.request(ctx, "/api/info", nil)
+	var version struct{ Version string }
+	if e != nil || status != 200 || !uniqueJSON(info) || json.Unmarshal(info, &version) != nil || version.Version != "2.6.4" {
+		return nil, ErrAdmission
 	}
 	sum := sha([]byte(prompt))
 	m := map[string]string{"providerID": "proxmox", "id": strings.TrimPrefix(model, "proxmox/")}
