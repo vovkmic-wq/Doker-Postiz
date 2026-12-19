@@ -90,7 +90,8 @@ func TestIsolatedEvidence(t *testing.T) {
 	}
 	draft, e := Project(m, answer)
 	if reviewOnly {
-		if e != nil || durationConflict(draft) || os.Getenv("NEWS_GO_VERIFY_INSTRUCTION") != "scope-v2" {
+		dispute := os.Getenv("NEWS_GO_ISOLATED_DISPUTE") == "1"
+		if (!dispute && e != nil) || durationConflict(draft) || os.Getenv("NEWS_GO_VERIFY_INSTRUCTION") != "scope-v2" {
 			t.Fatal("saved projection or instruction", e)
 		}
 		var expected *bool
@@ -114,6 +115,34 @@ func TestIsolatedEvidence(t *testing.T) {
 			}
 		}
 		input := reviewContext(m, draft)
+		if dispute {
+			if !client.linked || e == nil || e.Error() != "NEWS_RU_SENTENCE_COPIED" || layout != "" || scenario != "" {
+				t.Fatal("expected saved copy rejection")
+			}
+			plan, idx := repairInput(m, answer)
+			var saved struct {
+				Native Completion `json:"native"`
+			}
+			proofBytes, err := os.ReadFile("/probe/claims/repair.receipt.json")
+			if idx < 0 || err != nil || !strictObject(proofBytes, &saved) {
+				t.Fatal("missing repair evidence")
+			}
+			body, err := json.Marshal(plan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fixed, err := client.Replay(Writer, "repair", body, saved.Native)
+			if err != nil {
+				t.Fatal("repair replay", err)
+			}
+			candidate, ok := applyRepair(m, answer, fixed)
+			_, failure := Project(m, candidate)
+			if !ok || failure == nil || failure.Error() != e.Error() {
+				t.Fatal("expected repeated copy")
+			}
+			input = disputeContext(m, candidate, failure.Error())
+			t.Log("diagnostic only", failure)
+		}
 		switch layout {
 		case "":
 		case "paired":
