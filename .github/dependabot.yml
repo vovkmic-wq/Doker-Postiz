@@ -4,24 +4,61 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+      day: monday
+      time: "09:00"
+      timezone: Europe/Moscow
     groups:
       python-compatible:
+        applies-to: version-updates
         update-types: [minor, patch]
+      python-major:
+        applies-to: version-updates
+        update-types: [major]
+    open-pull-requests-limit: 5
   - package-ecosystem: pip
     directory: /deployment/translation
     schedule:
       interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Europe/Moscow
+    groups:
+      translation-compatible:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      translation-major:
+        applies-to: version-updates
+        update-types: [major]
     open-pull-requests-limit: 3
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Europe/Moscow
+    groups:
+      node-compatible:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      node-major:
+        applies-to: version-updates
+        update-types: [major]
     open-pull-requests-limit: 3
   - package-ecosystem: npm
     directory: /.github/ci-node
     schedule:
       interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Europe/Moscow
+    groups:
+      ci-node-compatible:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      ci-node-major:
+        applies-to: version-updates
+        update-types: [major]
     open-pull-requests-limit: 3
     # Версия компилятора является частью сохранённых hashes Postiz.
     ignore:
@@ -31,4 +68,59 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Europe/Moscow
+    groups:
+      actions-compatible:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      actions-major:
+        applies-to: version-updates
+        update-types: [major]
     open-pull-requests-limit: 5
+  - package-ecosystem: gomod
+    directory: /multifunctional-platform/deployment/model-gateway-go
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Europe/Moscow
+    groups:
+      gateway-go-compatible:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      gateway-go-major:
+        applies-to: version-updates
+        update-types: [major]
+    open-pull-requests-limit: 3
+  - package-ecosystem: gomod
+    directory: /multifunctional-platform/deployment/news-prepare-go
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Europe/Moscow
+    groups:
+      prepare-go-compatible:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      prepare-go-major:
+        applies-to: version-updates
+        update-types: [major]
+    open-pull-requests-limit: 3
+  - package-ecosystem: gomod
+    directory: /multifunctional-platform/deployment/storage-scan
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Europe/Moscow
+    groups:
+      storage-go-compatible:
+        applies-to: version-updates
+        update-types: [minor, patch]
+      storage-go-major:
+        applies-to: version-updates
+        update-types: [major]
+    open-pull-requests-limit: 3
