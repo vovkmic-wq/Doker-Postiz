@@ -29,7 +29,7 @@ func checkRegistryAndHistory(t *testing.T, ctx context.Context, db *sql.DB, task
 	m.Language = "mixed"
 	digest := strings.Repeat("a", 64)
 	topic := []any{"Петербурге"}
-	cfg := obj{"profile": "news", "instance_id": "test", "state": "paused", "pipeline": obj{"translation": "none"}, "freshness": obj{"max_publish_age_seconds": 7200}, "topics": obj{"languages": []string{"ru"}, "include": topic, "exclude": []string{"спорт"}, "places": topic}, "sources": []obj{{"source_id": "r", "url": "https://example.invalid/rss", "rights": obj{"status": "verified", "evidence_hashes": []string{digest}, "allowed_uses": []string{"summary"}}}}}
+	cfg := obj{"profile": "news", "instance_id": "test", "state": "paused", "pipeline": obj{"translation": "none"}, "freshness": obj{"max_publish_age_seconds": 7200}, "topics": obj{"languages": []string{"ru"}, "include": topic, "exclude": []string{"спорт"}, "places": topic}, "sources": []obj{{"source_id": "r", "url": "https://example.invalid/rss", "rights": obj{"basis": "permit", "status": "verified", "evidence_hashes": []string{digest}, "allowed_uses": []string{"summary"}}}}}
 	task.Channel = obj{"include_topics": topic, "exclude_topics": []any{"спорт"}, "publication": obj{"mode": "review"}}
 	native := obj{"id": "r", "endpoint": "https://example.invalid/rss", "channel_ids": []any{"main"}, "rights": obj{"allow_derivative": true, "evidence_ref": "sha256:" + digest}}
 	exec := func(q string, a ...any) {
@@ -164,6 +164,7 @@ func checkRegistryAndHistory(t *testing.T, ctx context.Context, db *sql.DB, task
 	t.Run("recorded_park_review", func(t *testing.T) {
 		checkParkReview(t, ctx, db, task, makeJournal)
 	})
+	t.Run("queue_to_revision", func(t *testing.T) { checkQueue(t, ctx, db, task, makeJournal, exec) })
 	if os.Getenv("NEWS_GO_ISOLATED_INFERENCE") == "1" {
 		t.Run("isolated_inference", func(t *testing.T) {
 			checkNativeInference(t, db, task, makeJournal)

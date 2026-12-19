@@ -1,0 +1,71 @@
+package prepare
+
+import (
+	"context"
+	"database/sql"
+	"strings"
+	"testing"
+	"time"
+)
+
+func checkQueue(t *testing.T, ctx context.Context, db *sql.DB, task Task, makeJournal func() *PGJournal, exec func(string, ...any)) {
+	m, raw := fixture(t)
+	m.Published = time.Now().UTC().Truncate(time.Second).Add(-time.Minute)
+	task.Observation = strings.Repeat("7", 64)
+	page := obj{"contract": "SourceObservation/v1", "instance_id": "test", "source_id": "r", "url": "https://example.invalid/rss", "parser_version": "rss-v1", "cursor": nil, "completeness": "complete", "raw_hash": "sha256:" + strings.Repeat("c", 64), "fetched_at": m.Published.Format(time.RFC3339), "rights": obj{"basis": "permit", "status": "verified", "evidence_hashes": []any{"sha256:" + strings.Repeat("a", 64)}}}
+	exec(`INSERT INTO editorial_news.observations VALUES('test','r','queue-event',$1,$2,$3,$4,null,to_timestamp(5),'new_event','summary',true,'[]','queue-ext',$5)`, task.Observation, m.URL, m.Title, m.Published.Unix(), m.Text)
+	exec(`INSERT INTO editorial_news.source_poll_events(instance_id,source_id,created_at) VALUES('test','r',to_timestamp(5))`)
+	exec(`INSERT INTO editorial_news.source_observations VALUES('test','r',to_timestamp(5),$1,repeat('c',64),$2::jsonb)`, sourceHash(page), string(canon(page)))
+	exec(`INSERT INTO materials VALUES('queue-material','queue-story','r','queue-ext',$1,$2,$3,$4)`, m.URL, m.Title, m.Text, m.Published.Unix())
+	exec(`INSERT INTO jobs VALUES ('edit:main:queue-story:cfg','queue-job','queue-story','cfg','edit','queued',0,NULL,0,NULL)`)
+	newJournal := func() *PGJournal {
+		j := makeJournal()
+		j.Evidence = ""
+		j.Revalidate = nil
+		j.Store.Now = time.Now
+		j.Binding = HubBinding{"queue-story", "queue-material", "r", "queue-ext", "cfg", "queue-job"}
+		return j
+	}
+	j := newJournal()
+	entries, e := ReadDiagnosticDigest(ctx, db, j.Store.Binding.Config, "", task.Observation)
+	if e != nil || len(entries) != 1 {
+		t.Fatal(entries, e)
+	}
+	bound, e := j.BindCandidate(ctx, task, entries[0], "")
+	if e != nil {
+		t.Fatal("bind", e)
+	}
+	if bound.Source.ID != "queue-material" || bound.Source.Text != m.Text || bound.Source.Language != "ru" {
+		t.Fatal("source mismatch")
+	}
+	foreign := newJournal()
+	if _, err := foreign.BindCandidate(ctx, task, entries[0], ""); err != nil {
+		t.Fatal(err)
+	}
+	foreign.id = "00000000-0000-0000-0000-000000000001"
+	foreign.state = "claimed"
+	if _, err := foreign.Revalidate(ctx, bound, foreign.Binding); err == nil {
+		t.Fatal("missing claim accepted")
+	}
+	exec("UPDATE editorial_news.observations SET body=body||' Изменение.' WHERE observation_id=$1", task.Observation)
+	if _, err := j.Revalidate(ctx, bound, j.Binding); err != Reconcile {
+		t.Fatal("changed input", err)
+	}
+	exec("UPDATE editorial_news.observations SET body=$1 WHERE observation_id=$2", m.Text, task.Observation)
+	model := &syntheticModel{answer: raw}
+	if e = j.Execute(ctx, model, bound); e != nil || model.count != 5 || j.state != "completed" {
+		t.Fatal("execute", e, j.state, model.count)
+	}
+	if _, e = newJournal().BindCandidate(ctx, task, entries[0], ""); e != ErrScope {
+		t.Fatal("duplicate", e)
+	}
+	var n int
+	e = db.QueryRowContext(ctx, `SELECT count(*) FROM editorial_news.prepare_claims c
+ JOIN public.draft_revisions r ON r.draft_id=c.draft_id AND r.revision=c.draft_revision
+ WHERE c.instance_id=$1 AND c.observation_id=$2 AND c.claim_id=$3 AND c.state='completed'
+ AND c.evidence_sha256=$4 AND c.draft_revision=1 AND c.result->'publishable'='false'::jsonb`,
+		bound.Instance, bound.Observation, j.id, j.Evidence).Scan(&n)
+	if e != nil || n != 1 {
+		t.Fatal("revision readback", n, e)
+	}
+}

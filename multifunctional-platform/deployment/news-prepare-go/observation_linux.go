@@ -27,10 +27,18 @@ const sourceInputSQL = `WITH eligible AS (` + digestSQL + `)
  WHERE o.source_id=$9 AND o.decision='new_event' AND o.event_id=$5 AND o.canonical_url=$6 AND o.title=$7 AND e.recheck_title=$8
  AND NOT EXISTS (SELECT FROM editorial_news.observations l WHERE l.instance_id=o.instance_id AND l.event_id=o.event_id
  AND l.received_at>=o.received_at AND l.decision IN ('possible_update','conflict_review'))
- AND NOT EXISTS (SELECT FROM editorial_news.prepare_claims c WHERE c.instance_id=o.instance_id AND c.observation_id=o.observation_id)
+ AND CASE WHEN $10::text='' THEN NOT EXISTS (
+    SELECT FROM editorial_news.prepare_claims c WHERE c.instance_id=o.instance_id AND c.observation_id=o.observation_id)
+ ELSE EXISTS (SELECT FROM editorial_news.prepare_claims c WHERE c.instance_id=o.instance_id AND c.observation_id=o.observation_id
+    AND c.claim_id::text=$10 AND c.profile_revision=$11 AND c.evidence_sha256=$12 AND c.state=$13
+    AND c.state IN ('claimed','bound','model_started')) END
  LIMIT 2`
 
 func ReadSourceInput(ctx context.Context, db *sql.DB, b RegistryBinding, d DigestEntry, exclusions string) (SourceInput, error) {
+	return readSourceInput(ctx, db, b, d, exclusions, "", "", "")
+}
+
+func readSourceInput(ctx context.Context, db *sql.DB, b RegistryBinding, d DigestEntry, exclusions, id, evidence, state string) (SourceInput, error) {
 	var zero, v SourceInput
 	r := asMap(b.SourceConfig["rights"])
 	var age int64
@@ -47,7 +55,7 @@ func ReadSourceInput(ctx context.Context, db *sql.DB, b RegistryBinding, d Diges
 		return zero, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, sourceInputSQL, b.Instance, sources, d.Observation, age, d.Event, d.URL, d.Title, d.Recheck, d.Source)
+	rows, err := tx.QueryContext(ctx, sourceInputSQL, b.Instance, sources, d.Observation, age, d.Event, d.URL, d.Title, d.Recheck, d.Source, id, b.Revision, evidence, state)
 	if err != nil {
 		return zero, err
 	}
