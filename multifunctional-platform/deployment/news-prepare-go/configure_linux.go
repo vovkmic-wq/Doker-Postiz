@@ -10,7 +10,7 @@ import (
 
 func (c *PreparationCycle) Configure(ctx context.Context) error {
 	c.Root = os.Getenv("EDITORIAL_SETTINGS_ROOT")
-	c.Runtime = "/runtime/data/opencode-runtime"
+	c.Runtime = "/srv/editorial/data/opencode-session"
 	c.Base = os.Getenv("OPENCODE_BASE_URL")
 	c.User = "opencode"
 	c.Exclusions = os.Getenv("EDITORIAL_NEWS_PREPARE_EXCLUDED_SOURCE_IDS")

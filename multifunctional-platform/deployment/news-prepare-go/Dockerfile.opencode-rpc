@@ -1,0 +1,10 @@
+ARG OPENCODE_IMAGE
+ARG EDITORIAL_RPC_BASE
+FROM ${OPENCODE_IMAGE} AS cli
+FROM ${EDITORIAL_RPC_BASE}
+USER root
+COPY --from=cli /usr/local/bin/opencode /usr/local/bin/opencode
+RUN echo '8d9d02c4bc679046fe5bf91b9f6a073b35f6a0993da8d37f72b330208cb5be77  /usr/local/bin/opencode' | sha256sum -c - \
+ && /opt/venv/bin/python -c "from importlib.metadata import version; assert version('max-postiz-agent') == '0.15.28'"
+USER 10001:10001
+ENTRYPOINT ["/opt/venv/bin/python","-m","news_opencode_native_rpc"]

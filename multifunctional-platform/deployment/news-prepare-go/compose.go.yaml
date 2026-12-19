@@ -1,0 +1,41 @@
+services:
+  model-gateway:
+    image: ${NEWS_GO_GATEWAY_IMAGE:?pin gateway image}
+    pull_policy: never
+    entrypoint: ["/model-gateway"]
+    command: []
+    healthcheck:
+      test: ["CMD", "/model-gateway", "healthcheck"]
+  news-prepare-opencode:
+    image: ${NEWS_GO_RPC_IMAGE:?pin RPC image}
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/python", "-m", "news_opencode_native_rpc"]
+    command: []
+  news-prepare:
+    image: ${NEWS_GO_WORKER_IMAGE:?pin worker image}
+    pull_policy: never
+    entrypoint: ["/usr/local/bin/news-prepare-go"]
+    command: []
+    working_dir: /srv/editorial
+    environment:
+      NEWS_GO_REVIEW_MODE: ${NEWS_GO_REVIEW_MODE:?select review policy}
+      NEWS_GO_APP_SHA256: ${NEWS_GO_APP_SHA256:?pin application}
+      NEWS_GO_CONFIG_SHA256: ${NEWS_GO_CONFIG_SHA256:?pin settings}
+    volumes:
+      - type: bind
+        source: ${NEWS_GO_CLAIMS_DIR:?provide durable claims directory}
+        target: /srv/editorial/claims
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${NEWS_GO_PROMPTS_DIR:?provide pinned prompts}
+        target: /srv/editorial/prompts
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/news-prepare-go", "--healthcheck"]
+      timeout: 25s
+      interval: 30s
+      start_period: 90s
+      retries: 3
