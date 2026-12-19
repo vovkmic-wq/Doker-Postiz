@@ -171,6 +171,25 @@ func scopeFormat() obj {
 	}}}
 }
 
+func linkedFormat() obj {
+	// Decode a private copy. Other requests still use the immutable V18 schema.
+	var local obj
+	if err := json.Unmarshal(schemas, &local); err != nil {
+		panic(err)
+	}
+	format := local["2"].(obj)
+	contract := format["json_schema"].(obj)
+	contract["name"] = "news_linked_v1"
+	schema := contract["schema"].(obj)
+	props := schema["properties"].(obj)
+	props["segments"].(obj)["minItems"] = 1
+	props["segments"].(obj)["maxItems"] = 1
+	props["evidence_ids"] = obj{"type": "array", "minItems": 1, "maxItems": 1, "items": obj{"type": "array", "minItems": 1, "maxItems": 3, "items": obj{"type": "integer", "minimum": 1}}}
+	props["payload"].(obj)["properties"].(obj)["optional_trailing_segments"] = obj{"enum": []int{0}}
+	schema["required"] = []string{"title", "segments", "evidence_ids", "decision", "confidence", "reason_codes", "payload"}
+	return format
+}
+
 func project(m obj, p policy) {
 	delete(m, "store")
 	if !reflect.DeepEqual(m["response_format"], obj{"type": "json_object"}) {
@@ -223,6 +242,10 @@ func project(m obj, p policy) {
 		return
 	}
 	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(prefix)))
+	if hash == "175b1832e4dc405a0b2c1359929d57ac4b70222ad1a22088ea2e22d2e685632a" && m["model"] == writer && data["news_ru_draft_contract_version"] == "news-ru-draft-segments-v18" {
+		m["response_format"] = linkedFormat()
+		return
+	}
 	if hash == "d8d4bde085076a7879c23cdd20a701739dae763a41211fc3543172a1622faccc" {
 		if len(data) != 1 {
 			return
