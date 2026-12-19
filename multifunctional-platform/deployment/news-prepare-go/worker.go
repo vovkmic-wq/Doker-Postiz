@@ -38,7 +38,7 @@ func Acquire(ctx context.Context, db *sql.DB) (*Leader, error) {
 func (l *Leader) Check(ctx context.Context) error {
 	var held bool
 	e := l.conn.QueryRowContext(ctx, `SELECT pg_backend_pid()=$2 AND EXISTS (
- SELECT 1 FROM pg_locks WHERE locktype='advisory' AND pid=pg_backend_pid()
+ SELECT 1 FROM pg_locks WHERE locktype='advisory' AND pid=pg_backend_pid() AND mode='ExclusiveLock'
  AND classid=((hashtextextended($1,0)>>32)&4294967295)::oid
  AND objid=(hashtextextended($1,0)&4294967295)::oid AND objsubid=1 AND granted)`, lockName, l.pid).Scan(&held)
 	if e != nil || !held {

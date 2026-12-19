@@ -28,6 +28,22 @@ func TestDisposablePG(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	t.Run("shared_lock_is_not_leadership", func(t *testing.T) {
+		l, err := Acquire(ctx, db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.Close()
+		if _, err := l.conn.ExecContext(ctx, "SELECT pg_advisory_unlock_all()"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := l.conn.ExecContext(ctx, "SELECT pg_advisory_lock_shared(hashtextextended($1,0))", lockName); err != nil {
+			t.Fatal(err)
+		}
+		if !errors.Is(l.Check(ctx), Lost) {
+			t.Fatal("shared lock accepted as exclusive leadership")
+		}
+	})
 	a, e := Acquire(ctx, db)
 	if e != nil {
 		t.Fatal(e)
