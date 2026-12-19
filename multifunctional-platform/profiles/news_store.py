@@ -599,7 +599,7 @@ def _record_validated_candidate(connection, *, profile: dict[str, Any],
                      observation["publisher_group_evidence_hash"], plan["decision"],
                      json.dumps(plan["reason_codes"], ensure_ascii=False),
                      plan["gate"]["accepted"],
-                     json.dumps(plan["gate"]["reason_codes"], ensure_ascii=False),
+                     json.dumps(plan["gate"]["reason_codes"] + plan["gate"].get("language_diagnostics", []), ensure_ascii=False),
                      plan["gate"]["requested_use"]),
                 )
                 inserted = cursor.fetchone() is not None
@@ -1015,6 +1015,20 @@ TITLE_LANGUAGE_RECHECK_CONDITION_SQL = (
 )
 
 
+def language_recheck_sql(config):
+    from news_filter import INPUT_LANGUAGE_DIAGNOSTICS, input_language_diagnostic
+
+    if not input_language_diagnostic(config):
+        return TITLE_LANGUAGE_RECHECK_CONDITION_SQL, ()
+    return (
+        "NOT gate_accepted AND jsonb_typeof(gate_reason_codes)='array' "
+        "AND gate_reason_codes <> '[]'::jsonb AND gate_reason_codes <@ %s::jsonb "
+        "AND event_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM editorial_news.observations sibling "
+        "WHERE sibling.instance_id=o.instance_id AND sibling.event_id=o.event_id "
+        "AND sibling.observation_id<>o.observation_id)", (json.dumps(INPUT_LANGUAGE_DIAGNOSTICS),)
+    )
+
+
 def read_event_digest(connection, profile_record: dict[str, Any], *,
                       observation_id: str | None = None,
                       excluded_source_ids: frozenset[str] = frozenset(),
@@ -1029,6 +1043,7 @@ def read_event_digest(connection, profile_record: dict[str, Any], *,
                and "summary" in source["rights"]["allowed_uses"]]
     projection = ""
     priority = ""
+    recheck_condition, language_params = language_recheck_sql(config)
     gate = "gate_accepted"
     claim_filter = ""
     if prepare_title_rechecks:
@@ -1040,7 +1055,7 @@ def read_event_digest(connection, profile_record: dict[str, Any], *,
         # наплыве заголовков, которым нужна дополнительная языковая проверка.
         priority = "recheck_title ASC, "
         gate = (
-            "gate_accepted OR (" + TITLE_LANGUAGE_RECHECK_CONDITION_SQL
+            "gate_accepted OR (" + recheck_condition
             + " AND decision='new_event' AND published_at BETWEEN extract(epoch FROM now()) - %s "
             "AND extract(epoch FROM now()))"
         )
@@ -1050,7 +1065,7 @@ def read_event_digest(connection, profile_record: dict[str, Any], *,
             "AND claim.state IN ('completed','review_required','duplicate','blocked_unknown')) "
         )
     max_age = config["freshness"]["max_publish_age_seconds"]
-    recheck_params = (max_age,) if prepare_title_rechecks else ()
+    recheck_params = (*language_params, max_age) if prepare_title_rechecks else ()
     with connection.transaction(), connection.cursor() as cursor:
         cursor.execute("SET TRANSACTION READ ONLY")
         cursor.execute(

@@ -3,11 +3,29 @@
 from __future__ import annotations
 
 import re
+import os
 import math
 import time
 from typing import Any
 
 from news_events import MAX_TEXT_CHARS
+
+
+INPUT_LANGUAGE_DIAGNOSTICS = (
+    "LANGUAGE_NOT_ALLOWED_OR_UNKNOWN", "NEWS_RU_PARSER_LANGUAGE_UNCONFIRMED",
+    "NEWS_RU_MATERIAL_TOO_SHORT", "NEWS_RU_MATERIAL_MIXED_OR_NON_RUSSIAN",
+    "NEWS_RU_BODY_LANGUAGE_UNCERTAIN", "NEWS_RU_LANGUAGE_TEXT_UNCONFIRMED",
+    "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN", "NEWS_RU_TITLE_NOT_RUSSIAN",
+)
+
+
+def input_language_diagnostic(profile):
+    """Apply the VM113 exception only to source text, never to the final draft."""
+    return (os.environ.get("NEWS_RU_INPUT_DIAGNOSTIC") == "1"
+            and profile.get("profile") == "news"
+            and profile.get("instance_id") == "news-ru-production-vm113"
+            and profile.get("topics", {}).get("languages") == ["ru"]
+            and profile.get("pipeline", {}).get("translation") == "none")
 
 
 def _terms(value: Any, field: str) -> list[str]:
@@ -125,6 +143,7 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
         if not matched_metadata["publisher_groups"]:
             reasons.append("PUBLISHER_GROUP_NOT_MATCHED")
 
+    language_start = len(reasons)
     language = candidate.get("language")
     allowed_languages = profile.get("topics", {}).get("languages", [])
     if not isinstance(language, str) or language == "auto" or language not in allowed_languages:
@@ -137,6 +156,10 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
                            "NEWS_RU_TITLE_LANGUAGE_UNCERTAIN", "NEWS_RU_TITLE_NOT_RUSSIAN"}:
         reasons.append(language_reason)
 
+    diagnostics = []
+    if input_language_diagnostic(profile):
+        diagnostics = [x for x in reasons[language_start:] if x in INPUT_LANGUAGE_DIAGNOSTICS]
+        reasons[language_start:] = [x for x in reasons[language_start:] if x not in diagnostics]
     published_at = candidate.get("published_at")
     current_time = time.time() if now is None else now
     if not _finite_number(current_time):
@@ -170,6 +193,7 @@ def evaluate_news_candidate(profile: dict[str, Any], candidate: dict[str, Any], 
     return {
         "accepted": not reasons,
         "reason_codes": reasons,
+        **({"language_diagnostics": diagnostics} if diagnostics else {}),
         "requested_use": requested_use if valid_requested_use else "invalid",
         **({"matched_metadata": matched_metadata} if matched_metadata else {}),
         "matched_include_terms": matched_include,

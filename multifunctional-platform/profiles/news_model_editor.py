@@ -145,7 +145,9 @@ def validate_language_classification(result):
 def _language_prompt(context):
     if (not isinstance(context, dict) or set(context) != {"expected_language", "parser_signal", "title", "text"}
             or context.get("expected_language") != "ru"
-            or context.get("parser_signal") != "ru"
+            or (context.get("parser_signal") != "ru" and not (
+                os.environ.get("NEWS_RU_INPUT_DIAGNOSTIC") == "1"
+                and context.get("parser_signal") in ("en", "und", "unknown")))
             or any(not isinstance(context.get(key), str) or not context[key].strip()
                    for key in ("title", "text"))):
         raise AgentError("NEWS_LANGUAGE_INPUT_INVALID")

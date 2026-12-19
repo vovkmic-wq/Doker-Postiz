@@ -532,3 +532,60 @@ def test_numero_before_digits_does_not_invent_latin_letters(mark):
     body = f"В Петербурге в гимназии {mark}397 состоялось районное собрание. В нём приняли участие 110 родителей."
     gate = validate_russian_material(title, body, "ru", allow_uncertain_title=True, strict_uncertain_title=True)
     assert gate["accepted"] is (mark.strip() == "№")
+
+
+def test_vm113_hub_diagnostic(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import sessionmaker
+
+    from max_postiz_agent.collectors import Item
+    from max_postiz_agent.db import Audit, Cursor, Database, Material, Story
+    from max_postiz_agent.service import Service
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'news.db'}")
+    for model in (Audit, Cursor, Material, Story):
+        model.__table__.create(engine)
+    db = Database.__new__(Database)
+    db.session = sessionmaker(engine)
+    source = {
+        "enabled": True, "rights": {"verified": True}, "purpose": "news",
+        "language_hint": "ru", "type": "rss", "max_items_per_run": 10,
+        "article_url_policy": {"origin": "https://news.example.test", "path_prefixes": ["/spb"]},
+        "channel_ids": [], "interval_seconds": 3600,
+    }
+    service = Service.__new__(Service)
+    service.settings = SimpleNamespace(source=lambda _: source)
+    service.db = db
+    service.editor = SimpleNamespace(mode="dry_run")
+
+    title = "Мокрый снег и плюсовая температура ожидаются в Петербурге"
+    body = "Температура воздуха в течение суток составит от −1 до +1 градуса."
+    item = Item("weather", title, body, "https://news.example.test/spb/event-1", 1_798_000_000, "ru")
+    from max_postiz_agent.collectors import detect_language
+
+    diagnostic = {"parser_signal": detect_language(title + " " + body),
+                  "check": {"accepted": False, "reason_code": "NEWS_RU_BODY_LANGUAGE_UNCERTAIN"}}
+    try:
+        monkeypatch.setenv("NEWS_RU_INPUT_DIAGNOSTIC", "1")
+        monkeypatch.setenv("EDITORIAL_INSTANCE_ID", "news-ru-production-vm113")
+        with pytest.raises(ValueError, match="NEWS_RU_DIAGNOSTIC_INVALID"):
+            service.ingest("spb-feed", [item], input_language_diagnostic=diagnostic)
+        def ingest():
+            return service.ingest("spb-feed", [item], record_poll_cursor=False,
+                                  input_language_diagnostic=diagnostic)
+
+        with monkeypatch.context() as wrong:
+            wrong.setenv("EDITORIAL_INSTANCE_ID", "another-instance")
+            with pytest.raises(ValueError, match="NEWS_RU_DIAGNOSTIC_INVALID"):
+                ingest()
+        assert ingest() == 1
+        assert ingest() == 0
+        with db.session() as conn:
+            assert conn.scalars(select(Material)).one().text == body
+            audit = conn.scalars(select(Audit)).one()
+            assert audit.action == "source_language_diagnostic"
+            assert audit.details["language_evidence"]["input_language_diagnostic"] == diagnostic
+    finally:
+        engine.dispose()

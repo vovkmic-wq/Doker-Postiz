@@ -537,7 +537,10 @@ def prepare_one(core, control, events, *, instance_id: str,
         language_checks = []
         recorded_language_models = set()
         try:
-            language_context = {"expected_language": "ru", "parser_signal": item.language,
+            from news_filter import input_language_diagnostic
+            diagnostic = input_language_diagnostic(config) and "input_language_diagnostic" in proof
+            signal = proof["input_language_diagnostic"]["parser_signal"] if diagnostic else item.language
+            language_context = {"expected_language": "ru", "parser_signal": signal,
                                "title": item.title, "text": item.text}
             qwen_result, qwen_usage = core.editor.run("language", language_context)
             language_checks.append(_language_check_receipt(
@@ -556,9 +559,10 @@ def prepare_one(core, control, events, *, instance_id: str,
                 claim_id=claim["claim_id"], receipt=language_checks[-1],
             )
             recorded_language_models.add(language_checks[-1]["model"])
-            if (any(row["language"] != "ru" or row["confidence"] < 0.95
-                    or row["reason_code"] != "RU_CONFIRMED" for row in language_checks)
-                    or len({row["model"] for row in language_checks}) != 2):
+            if (len({row["model"] for row in language_checks}) != 2
+                    or (not diagnostic and any(
+                        row["language"] != "ru" or row["confidence"] < 0.95
+                        or row["reason_code"] != "RU_CONFIRMED" for row in language_checks))):
                 transition_claim(events, instance_id=instance_id, observation_id=observation_id,
                                 claim_id=claim["claim_id"], expected_state="claimed",
                                 state="review_required",
@@ -570,6 +574,7 @@ def prepare_one(core, control, events, *, instance_id: str,
             # RSS polling has already committed its own cursor in editorial_news.
             accepted = core.ingest(
                 proof["source_id"], [item], record_poll_cursor=False,
+                **({"input_language_diagnostic": proof["input_language_diagnostic"]} if diagnostic else {}),
                 pinned_title_review=proof.get("recheck") in {
                     "news-ru-title-uncertain-v1", "news-ru-title-uncertain-auto-v1",
                 },

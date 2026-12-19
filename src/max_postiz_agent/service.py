@@ -259,7 +259,7 @@ class Service:
 
     # Сохраняем материал и связываем его с историей обработки.
     def ingest(self, source_id, items, cursor=None, *, record_poll_cursor=True,
-               pinned_title_review=False):
+               pinned_title_review=False, input_language_diagnostic=None):
         if not record_poll_cursor and cursor is not None:
             raise ValueError("SOURCE_CURSOR_WITHOUT_POLL")
         source = self.settings.source(source_id)
@@ -268,6 +268,8 @@ class Service:
             raise AgentError("SOURCE_DISABLED")
         bounded_items = items[: source["max_items_per_run"]]
         news_ru = source.get("purpose") == "news" and str(source.get("language_hint", "")).lower().startswith("ru")
+        if input_language_diagnostic is not None and (not news_ru or len(items) != 1):
+            raise ValueError("NEWS_RU_DIAGNOSTIC_INVALID")
         prepared_items = []
         for item in bounded_items:
             article_url = item.url
@@ -331,6 +333,19 @@ class Service:
                               else "SOURCE_LANGUAGE_UNCERTAIN")
                 elif reviewed_uncertain_title:
                     evidence["pinned_title_review"] = True
+                if input_language_diagnostic is not None:
+                    import os
+                    if (record_poll_cursor or pinned_title_review
+                            or os.environ.get("NEWS_RU_INPUT_DIAGNOSTIC") != "1"
+                            or os.environ.get("EDITORIAL_INSTANCE_ID") != "news-ru-production-vm113"
+                            or not isinstance(input_language_diagnostic, dict)
+                            or input_language_diagnostic.get("parser_signal") != detect_language(
+                                item.title + " " + item.text
+                            )):
+                        raise ValueError("NEWS_RU_DIAGNOSTIC_INVALID")
+                    evidence["input_language_diagnostic"] = input_language_diagnostic
+                    evidence["diagnostic_reason"] = reason
+                    reason = None
             else:
                 evidence = {}
             prepared_items.append((item, article_url, evidence, reason))
@@ -434,7 +449,8 @@ class Service:
                 session.add(material)
                 session.flush()
                 if news_ru:
-                    self.db.audit(session, "collector", "source_language_verified",
+                    self.db.audit(session, "collector", "source_language_diagnostic" if input_language_diagnostic is not None
+                                  else "source_language_verified",
                                   "sha256:" + fingerprint(str(item.external_id)), source_id=source_id,
                                   language_evidence=evidence)
                 # Обрабатываем ветвь при условии: source['rights'].get('allow_media').

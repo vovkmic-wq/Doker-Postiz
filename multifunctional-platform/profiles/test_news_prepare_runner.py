@@ -1228,3 +1228,64 @@ def test_unknown_hub_source_does_not_starve_other_sources(monkeypatch, capsys):
         with pytest.raises(AgentError) as err:
             prepare_one(object(), object(), EVENT_CONNECTION, instance_id="e3-news", observation_id=requested)
         assert err.value.code == "UNKNOWN_SOURCE"
+
+
+def test_aif_mixed_qwen_is_diagnostic(monkeypatch, persisted_language_checks):
+    monkeypatch.setenv("NEWS_RU_INPUT_DIAGNOSTIC", "1")
+    import news_preview
+    import news_prepare_claims
+    import news_store
+    import registry
+    from types import SimpleNamespace
+
+    observation_id = "synthetic-language-check"
+    record = {"config": {"instance_id": "news-ru-production-vm113", "profile": "news",
+                          "topics": {"languages": ["ru"]},
+                          "pipeline": {"translation": "none", "independent_review": "required"}},
+              "revision": 7}
+    monkeypatch.setattr(registry, "get_current_profile", lambda *_: record)
+    monkeypatch.setattr(registry, "get_source_polling_activation",
+                        lambda *_: {"state": "polling", "profile_revision": 7, "source_ids": ["source-a"]})
+    monkeypatch.setattr(news_store, "read_event_digest",
+                        lambda *_, **_kwargs: {"events": [{"observation_id": observation_id, "source_id": "source-a"}]})
+    item = SimpleNamespace(language="ru", title="Мокрый снег и плюсовая температура ожидаются в Петербурге", text="Температура воздуха в течение суток составит от −1 до +1 градуса.")
+    monkeypatch.setattr(news_preview, "preview_news_item", lambda *_: (item, {
+        "input_language_diagnostic": {"parser_signal": "ru"}, "source_id": "source-a", "evidence_sha256": "a" * 64}))
+    monkeypatch.setattr("news_prepare_runner._profile_source_binding", lambda *_: {})
+    monkeypatch.setenv("EDITORIAL_NEWS_TRANSLATION_MODE", "none")
+    claim = {"created": True, "claim_id": "claim-language"}
+    monkeypatch.setattr(news_prepare_claims, "begin_claim", lambda *_a, **_k: claim)
+    monkeypatch.setattr(news_prepare_claims, "read_claim", lambda *_a, **_k: None)
+    transitions = []
+    monkeypatch.setattr(news_prepare_claims, "transition_claim", lambda *_a, **kwargs: transitions.append(kwargs))
+    monkeypatch.setattr("news_prepare_runner._language_check_receipt",
+                        lambda result, usage, **_: {"language": result["language"],
+                            "confidence": result["confidence"], "reason_code": result["reason_code"],
+                            "model": usage, "context_sha256": "a" * 64, "result_sha256": "b" * 64,
+                            "native_completion": {"fixture": True}})
+
+    class Core:
+        ingest_calls = 0
+        edit_calls = 0
+        def __init__(self):
+            self.editor = type("Editor", (), {"run": lambda _self, task, _context:
+                (({"language": "mixed", "confidence": 0.95, "reason_code": "MIXED"},
+                  "proxmox/qwen35-9b") if task == "language" else
+                 ({"language": "ru", "confidence": 1.0, "reason_code": "RU_CONFIRMED"},
+                  "proxmox/qwen25-coder-7b"))})()
+        def ingest(self, *_a, record_poll_cursor, pinned_title_review, input_language_diagnostic):
+            assert input_language_diagnostic["parser_signal"] == "ru"
+            assert record_poll_cursor is False
+            assert pinned_title_review is False
+            self.ingest_calls += 1
+            return 0
+        def edit_story(self, *_a):
+            self.edit_calls += 1
+            raise AssertionError("unconfirmed language must not create a draft")
+
+    core = Core()
+    result = prepare_one(core, object(), EVENT_CONNECTION, instance_id="news-ru-production-vm113")
+    assert result["state"] == "no_candidate"
+    assert core.ingest_calls == 1 and core.edit_calls == 0
+    assert transitions[0]["state"] == "duplicate"
+    assert [row["language"] for row in persisted_language_checks] == ["mixed", "ru"]

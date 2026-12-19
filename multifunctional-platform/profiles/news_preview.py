@@ -5,8 +5,8 @@ import json
 import re
 
 from max_postiz_agent.collectors import Item, detect_language
-from news_filter import evaluate_news_candidate
-from news_store import TITLE_LANGUAGE_RECHECK_CONDITION_SQL, NewsStoreError, _require_terms_receipt_identity
+from news_filter import evaluate_news_candidate, input_language_diagnostic
+from news_store import language_recheck_sql, NewsStoreError, _require_terms_receipt_identity
 from source_observation import validate_source_observation
 
 
@@ -28,12 +28,13 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
             raise NewsStoreError("NEWS_RU_NO_TRANSLATION_PROFILE_REQUIRED")
         # A pinned language-only refusal may be reconsidered once. Do not
         # change the intake verdict or supersede any other event member.
+    recheck_condition, language_params = language_recheck_sql(profile)
     with events.cursor() as cursor:
         cursor.execute(
             "SELECT source_id, external_id, canonical_url, title, body, published_at, updated_at, "  # noqa: S608 - fixed SQL fragments, all values bound
             "event_id, received_at, extract(epoch FROM clock_timestamp()) "
             "FROM editorial_news.observations o WHERE instance_id=%s AND observation_id=%s "
-            "AND CASE WHEN %s THEN " + TITLE_LANGUAGE_RECHECK_CONDITION_SQL + " ELSE gate_accepted END "
+            "AND CASE WHEN %s THEN " + recheck_condition + " ELSE gate_accepted END "
             "AND (%s::text IS NULL OR source_id=%s) "
             "AND gate_requested_use='summary' AND decision='new_event' "
             "AND NOT EXISTS (SELECT 1 FROM editorial_news.observations later "
@@ -42,7 +43,7 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
             "AND NOT EXISTS (SELECT 1 FROM editorial_news.source_poll_events p "
             "WHERE p.instance_id=o.instance_id AND p.source_id=o.source_id AND p.created_at>=o.received_at "
             "AND p.error_code IN ('SOURCE_LICENSE_TERMS_CHANGED','SOURCE_LICENSE_URL_CHANGED'))",
-            (instance, observation_id, recheck_title, expected_source_id, expected_source_id),
+            (instance, observation_id, recheck_title, *language_params, expected_source_id, expected_source_id),
         )
         row = cursor.fetchone()
         if not row:
@@ -115,6 +116,7 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
             source_verified = source_verified or page["url"] == source["url"]
     if not source_verified or not terms_verified:
         raise NewsStoreError("NEWS_PREVIEW_RAW_UNAVAILABLE")
+    diagnosis = None
     language = source["collector"]["language_hint"]
     if profile.get("pipeline", {}).get("translation") == "none":
         # The pinned RSS collector copies language_hint from the feed itself;
@@ -127,11 +129,12 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
 
         if profile.get("profile") != "news" or profile.get("topics", {}).get("languages") != ["ru"]:
             raise NewsStoreError("NEWS_RU_NO_TRANSLATION_PROFILE_REQUIRED")
-        # A pinned language-only refusal still requires a confirmed Russian
-        # body and both model language checks before the runner can ingest it.
+        # Сохраняем исходную оценку даже при диагностическом режиме VM113.
         language_gate = validate_russian_material(title, body, language, allow_uncertain_title=recheck_title,
                                                   strict_uncertain_title=auto_title_recheck)
-        if not language_gate["accepted"]:
+        if input_language_diagnostic(profile) and language_gate.get("reason_code") != "NEWS_RU_LANGUAGE_TEXT_INVALID":
+            diagnosis = {"parser_signal": language, "check": language_gate}
+        elif not language_gate["accepted"]:
             raise NewsStoreError(str(language_gate["reason_code"]))
         language = "ru"
     candidate = dict(source_id=source_id, title=title, text=body, language=language,
@@ -145,7 +148,11 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
                     raw_sha256=source_hashes, rights_hashes=sorted(hashes),
                     body_sha256=sha256(body.encode()).hexdigest(), title_sha256=sha256(title.encode()).hexdigest(),
                     license_terms_sha256=rights.get("license_terms_sha256"), requested_use="summary")
-    if recheck_title:
+    if diagnosis is not None:
+        evidence["input_language_diagnostic"] = diagnosis
+        if recheck_title:
+            evidence["recheck"] = "news-ru-language-diagnostic-v1"
+    elif recheck_title:
         evidence["recheck"] = ("news-ru-title-uncertain-auto-v1" if auto_title_recheck
                                else "news-ru-title-uncertain-v1")
     if terms_format is not None:
