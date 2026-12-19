@@ -38,6 +38,19 @@ func checkQueue(t *testing.T, ctx context.Context, db *sql.DB, task Task, makeJo
 		return j
 	}
 	j := newJournal()
+	selectOne := func() (Task, error) {
+		probe := newJournal()
+		probe.Binding = HubBinding{}
+		return probe.SelectNext(ctx, task.Instance, NativeSettings{Channel: task.Channel, Sources: map[string]obj{"r": probe.Store.Native}, ConfigID: "cfg", WindowDays: 7}, "", task.Observation)
+	}
+	exec("INSERT INTO editorial_control.source_poll_pause_requests VALUES ('test','pending')")
+	if _, err := selectOne(); err != sql.ErrNoRows {
+		t.Fatal("pause", err)
+	}
+	exec("UPDATE editorial_control.source_poll_pause_requests SET state='completed' WHERE instance_id='test'")
+	if selected, err := selectOne(); err != nil || selected.Observation != task.Observation || selected.Source.Text != m.Text {
+		t.Fatal("selection", err)
+	}
 	entries, e := ReadDiagnosticDigest(ctx, db, j.Store.Binding.Config, "", task.Observation)
 	if e != nil || len(entries) != 1 {
 		t.Fatal(entries, e)
@@ -146,13 +159,13 @@ func checkQueue(t *testing.T, ctx context.Context, db *sql.DB, task Task, makeJo
 			}
 			return nil
 		}
-		items, err := ReadDiagnosticDigest(ctx, db, job.Store.Binding.Config, "", obs)
-		if err != nil || len(items) != 1 {
-			t.Fatal(err)
+		job.Binding = HubBinding{}
+		exec("INSERT INTO editorial_news.prepare_claims(instance_id,observation_id,claim_id,state) VALUES('test','other',gen_random_uuid(),'model_started')")
+		if _, err := selectOne(); err != Reconcile {
+			t.Fatal("interrupted", err)
 		}
-		testTask := task
-		testTask.Observation = obs
-		current, err := job.BindCandidate(ctx, testTask, items[0], "")
+		exec("UPDATE editorial_news.prepare_claims SET state='blocked_unknown' WHERE instance_id='test' AND observation_id='other'")
+		current, err := job.SelectNext(ctx, task.Instance, NativeSettings{Channel: task.Channel, Sources: map[string]obj{"r": job.Store.Native}, ConfigID: "cfg", WindowDays: 7}, "", obs)
 		if err != nil {
 			t.Fatal(err)
 		}
