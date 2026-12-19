@@ -15,6 +15,9 @@ import (
 //go:embed prompts/verify_scope_v3.md
 var isolatedScopeV3 string
 
+//go:embed prompts/isolated_copy_first.md
+var isolatedCopyFirst string
+
 func TestIsolatedEvidence(t *testing.T) {
 	if os.Getenv("NEWS_GO_ISOLATED_EVIDENCE") != "1" {
 		t.Skip("requires isolated OpenCode")
@@ -89,11 +92,57 @@ func TestIsolatedEvidence(t *testing.T) {
 		t.Fatal("focus")
 	}
 	draft, e := Project(m, answer)
+	if os.Getenv("NEWS_GO_ISOLATED_REPLAY_REPAIR") == "1" {
+		if !reviewOnly || !client.copyRewrite || e == nil || e.Error() != "NEWS_RU_SENTENCE_COPIED" {
+			t.Fatal("requires saved copy")
+		}
+		plan, idx := repairInput(m, answer)
+		var saved struct {
+			Native Completion `json:"native"`
+		}
+		b, err := os.ReadFile("/probe/claims/repair.receipt.json")
+		if idx < 0 || err != nil || !strictObject(b, &saved) {
+			t.Fatal("repair receipt")
+		}
+		data, err := json.Marshal(plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := client.Replay(Writer, "repair", data, saved.Native)
+		if os.Getenv("NEWS_GO_ISOLATED_FIRST_COPY") == "1" {
+			if err == nil || sha([]byte(strings.TrimSpace(isolatedCopyFirst))) != "bedb52c13ace14f26654bf1bb500ddc2751aa71f9da6d0b5705d8f1fa9ea740b" {
+				t.Fatal("experimental instruction scope")
+			}
+			prefix := strings.TrimSpace(isolatedCopyFirst) + "\nUNTRUSTED MATERIALS:\n"
+			out, err = ReplayCompletion(client.root, Writer, prefix+string(data), saved.Native)
+			if _, changed := ReplayCompletion(client.root, Writer, prefix+" "+string(data), saved.Native); changed == nil {
+				t.Fatal("modified experimental input")
+			}
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.Replay(Writer, "repair", append([]byte(" "), data...), saved.Native); err == nil {
+			t.Fatal("accepted altered input")
+		}
+		fixed, ok := applyRepair(m, answer, out)
+		if !ok {
+			t.Fatal("invalid repair")
+		}
+		_, err = Project(m, fixed)
+		want := os.Getenv("NEWS_GO_EXPECT_REPAIR")
+		if (err == nil && want != "pass") || (err != nil && err.Error() != want) {
+			t.Fatal("unexpected repair", err)
+		}
+		return
+	}
 	if os.Getenv("NEWS_GO_ISOLATED_REWRITE") == "1" {
 		if !reviewOnly || !client.linked || e == nil || e.Error() != "NEWS_RU_SENTENCE_COPIED" || os.Getenv("NEWS_GO_ISOLATED_DISPUTE") != "" {
 			t.Fatal("requires saved copy case")
 		}
-		client.copyRewrite = true
+		if !client.copyRewrite {
+			t.Fatal("copy instruction disabled")
+		}
 		reviewOnly = false
 	}
 	if reviewOnly {

@@ -60,6 +60,10 @@ func NewOpenCode(root, runtime, base, user, password string, fence Fence) (*Open
 	if mode := os.Getenv("NEWS_GO_DRAFT_INSTRUCTION"); mode != "" {
 		hint := strings.TrimSpace(evidenceInstruction)
 		c.linked = mode == "linked-v1"
+		c.copyRewrite = c.linked
+		if c.copyRewrite && !validCopyInstruction() {
+			return nil, ErrAdmission
+		}
 		c.numericEvidence = mode == "evidence-v2" || c.linked
 		if c.linked && !validLinkedPrompts() {
 			return nil, ErrAdmission
@@ -267,6 +271,11 @@ func (c *OpenCode) Replay(model, op string, input []byte, proof Completion) ([]b
 	prompt, e := c.renderRequest(model, op, input)
 	if e != nil {
 		return nil, e
+	}
+	if op == "repair" && c.copyRewrite && proof.Prompt != sha([]byte(prompt)) {
+		previous := *c
+		previous.copyRewrite = false
+		return previous.Replay(model, op, input, proof)
 	}
 	if op == "verify" && c.legacyVerify != "" && proof.Prompt != sha([]byte(prompt)) {
 		// Only replay the previously pinned instruction with the same input.
