@@ -78,17 +78,17 @@ func (j *PGJournal) ingest(ctx context.Context, tx *sql.Tx) error {
 		return ErrDuplicate
 	}
 	now := float64(time.Now().UnixMicro()) / 1e6
-	rows, err := tx.QueryContext(ctx, "SELECT text FROM public.stories WHERE created_at>=$1 ORDER BY created_at DESC,id LIMIT 20", now-float64(j.ingestDays)*86400)
+	rows, err := tx.QueryContext(ctx, recentStories, now-float64(j.ingestDays)*86400)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var other string
-		if e := rows.Scan(&other); e != nil {
+		var story, other string
+		if e := rows.Scan(&story, &other); e != nil {
 			return e
 		}
-		if needsCluster(m.Text, other) {
+		if needsCluster(m.Text, other) && j.distinct[story] != sha([]byte(other)) {
 			return ErrCluster
 		}
 	}

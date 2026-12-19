@@ -14,6 +14,8 @@ import (
 // PGJournal is allocated once per observation. An interrupted attempt cannot
 // be reconstructed from process memory or replayed after a lost commit reply.
 type PGJournal struct {
+	cluster        clusterClient
+	distinct       map[string]string
 	Events         *sql.DB
 	ingestDays     int
 	Store          RevisionStore
@@ -204,6 +206,20 @@ func (j *PGJournal) BoundMaterial(ctx context.Context, id string, t Task) (obj, 
 	}
 	b := j.Binding
 	var input []byte
+	if j.ingestDays > 0 {
+		if err := j.resolveClusters(ctx); err != nil {
+			if err == ErrDuplicate || err == ErrCluster {
+				state := "review_required"
+				if err == ErrDuplicate {
+					state = "duplicate"
+				}
+				if e := j.guard(ctx, func() error { return j.event(ctx, state, obj{"error_code": err.Error()}, nil) }); e != nil {
+					return nil, e
+				}
+			}
+			return nil, err
+		}
+	}
 	e := j.guard(ctx, func() error {
 		var create func(context.Context, *sql.Tx) error
 		if j.ingestDays > 0 {
@@ -277,6 +293,7 @@ func (j *PGJournal) Execute(ctx context.Context, models Models, t Task) error {
 	if j.id != "" || j.Store.Now == nil || j.Store.Leader == nil || models == nil {
 		return ErrScope
 	}
+	j.cluster, _ = models.(clusterClient)
 	w := Worker{j.Store.Leader, j, models, j.Store.Now}
 	e := w.Prepare(ctx, t)
 	if e == nil || j.id == "" {

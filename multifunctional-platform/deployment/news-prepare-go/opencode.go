@@ -130,6 +130,9 @@ var sid = regexp.MustCompile("^ses[a-zA-Z0-9_-]+$")
 var languagePrompt string
 
 func (c *OpenCode) renderRequest(model, op string, input []byte) (string, error) {
+	if op == "cluster" {
+		return renderCluster(model, input)
+	}
 	diagnostic := op == "language" && model == Writer || op == "language_review" && model == Reviewer
 	if !(diagnostic || (op == "classify" || op == "draft") && model == Writer || op == "verify" && model == Reviewer) || !uniqueJSON(input) {
 		return "", ErrAdmission

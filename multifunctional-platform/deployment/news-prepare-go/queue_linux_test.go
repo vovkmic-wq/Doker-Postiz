@@ -79,8 +79,43 @@ func checkQueue(t *testing.T, ctx context.Context, db *sql.DB, task Task, makeJo
 	if err := db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM stories)+(SELECT count(*) FROM materials WHERE id=$1)", probe.Binding.Material).Scan(&residue); err != nil || residue != 0 {
 		t.Fatal("partial ingest", residue, err)
 	}
-	model := &syntheticModel{answer: raw}
-	if e = j.Execute(ctx, model, bound); e != nil || model.count != 5 || j.state != "completed" {
+	other := strings.Replace(m.Text, "817", "819", 1)
+	exec("INSERT INTO stories VALUES('previous',$1,'other',$2,$3)", textKey(other), other, m.Published.Unix())
+	for _, tc := range []struct {
+		key, state string
+		response   []byte
+		want       error
+	}{
+		{"8", "duplicate", []byte(`{"same_event":true,"reason":"same event"}`), ErrDuplicate},
+		{"9", "blocked_unknown", nil, Unknown},
+		{"6", "review_required", []byte(`{"reason":"missing decision"}`), ErrCluster},
+	} {
+		observed := strings.Repeat(tc.key, 64)
+		exec(`INSERT INTO editorial_news.observations VALUES('test','r',$1,$2,$3,$4,$5,null,to_timestamp(5),'new_event','summary',true,'[]','queue-ext',$6)`, "check-"+tc.key, observed, m.URL, m.Title, m.Published.Unix(), m.Text)
+		items, err := ReadDiagnosticDigest(ctx, db, j.Store.Binding.Config, "", observed)
+		if err != nil || len(items) != 1 {
+			t.Fatal(err)
+		}
+		testTask := task
+		testTask.Observation = observed
+		testJournal := newJournal()
+		candidate, err := testJournal.BindCandidate(ctx, testTask, items[0], "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		fake := &clusterMock{syntheticModel: &syntheticModel{answer: raw}, response: tc.response}
+		if err = testJournal.Execute(ctx, fake, candidate); err != tc.want || testJournal.state != tc.state || fake.calls != 1 || fake.count != 2 {
+			t.Fatal("cluster", tc.state, testJournal.state, err, fake.calls, fake.count)
+		}
+		if _, err = newJournal().BindCandidate(ctx, testTask, items[0], ""); err != ErrScope {
+			t.Fatal("repeat after cluster", err)
+		}
+		if err = db.QueryRowContext(ctx, "SELECT count(*) FROM materials WHERE external_id='queue-ext'").Scan(&residue); err != nil || residue != 0 {
+			t.Fatal("unexpected material", residue, err)
+		}
+	}
+	model := &clusterMock{syntheticModel: &syntheticModel{answer: raw}, response: []byte(`{"same_event":false,"reason":"different event"}`)}
+	if e = j.Execute(ctx, model, bound); e != nil || model.calls != 1 || model.count != 5 || j.state != "completed" {
 		t.Fatal("execute", e, j.state, model.count)
 	}
 	if _, e = newJournal().BindCandidate(ctx, task, entries[0], ""); e != ErrScope {
