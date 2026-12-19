@@ -1,0 +1,5057 @@
+{
+  "schemas": {
+    "DeliveryTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "platform",
+        "target_id"
+      ],
+      "properties": {
+        "platform": {
+          "enum": [
+            "max",
+            "telegram"
+          ]
+        },
+        "target_id": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    "DeliveryWindow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "not_before",
+        "expires_at"
+      ],
+      "properties": {
+        "not_before": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/UtcTime"
+        }
+      }
+    },
+    "DeliveryPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_id",
+        "version",
+        "policy_sha256"
+      ],
+      "properties": {
+        "policy_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "version": {
+          "$ref": "#/$defs/Id"
+        },
+        "policy_sha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      }
+    },
+    "DeliveryRevisionRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "revision",
+        "sha256"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      }
+    },
+    "DeliveryNativePlace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "platform",
+        "target_id",
+        "remote_ids"
+      ],
+      "properties": {
+        "platform": {
+          "enum": [
+            "max",
+            "telegram"
+          ]
+        },
+        "target_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "remote_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "group_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "permalink": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2048
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "platform": {
+                "const": "max"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "remote_ids": {
+                "maxItems": 1
+              }
+            },
+            "not": {
+              "required": [
+                "group_id"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryMedia": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "asset",
+        "source_asset",
+        "source_url",
+        "credit",
+        "rights_evidence",
+        "transport_evidence"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "opening_photo",
+            "photo",
+            "original_video"
+          ]
+        },
+        "asset": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "source_asset": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "source_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2048
+        },
+        "credit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "rights_evidence": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "transport_evidence": {
+          "$ref": "#/$defs/AssetRef"
+        }
+      }
+    },
+    "DeliveryNativeEntity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "offset",
+        "length"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "bold",
+            "link"
+          ]
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "href": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2048
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "link"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "href"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "bold"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "href"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryRender": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "native_profile",
+        "text",
+        "text_sha256",
+        "entities",
+        "media",
+        "links",
+        "ordering"
+      ],
+      "properties": {
+        "native_profile": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100000
+        },
+        "text_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "entities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeliveryNativeEntity"
+          },
+          "minItems": 0,
+          "maxItems": 256,
+          "uniqueItems": true
+        },
+        "media": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeliveryMedia"
+          },
+          "minItems": 0,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 2048
+          },
+          "minItems": 0,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "ordering": {
+          "enum": [
+            "media_before_text",
+            "text_only"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      }
+    },
+    "DeliveryThread": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "thread_id"
+      ],
+      "properties": {
+        "thread_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "parent_remote_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "in_reply_to": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    "DeliveryOwnerActor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "role",
+        "actor_id",
+        "delegation_id"
+      ],
+      "properties": {
+        "kind": {
+          "const": "person"
+        },
+        "role": {
+          "const": "owner"
+        },
+        "actor_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "delegation_id": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    "DeliveryApprover": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/DeliveryOwnerActor"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "role",
+            "actor_id",
+            "delegation_id"
+          ],
+          "properties": {
+            "kind": {
+              "const": "person"
+            },
+            "role": {
+              "const": "editor"
+            },
+            "actor_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "delegation_id": {
+              "$ref": "#/$defs/Id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "role",
+            "policy"
+          ],
+          "properties": {
+            "kind": {
+              "const": "policy"
+            },
+            "role": {
+              "enum": [
+                "S02",
+                "S27"
+              ]
+            },
+            "policy": {
+              "$ref": "#/$defs/DeliveryPolicy"
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryPlacement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "placement_policy",
+        "placement_policy_decision",
+        "requirements_evidence",
+        "required_disclosures",
+        "link_destinations"
+      ],
+      "properties": {
+        "placement_policy": {
+          "$ref": "#/$defs/DeliveryPolicy"
+        },
+        "requirements_evidence": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "required_disclosures": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "minItems": 0,
+          "maxItems": 20,
+          "uniqueItems": true
+        },
+        "link_destinations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 2048
+          },
+          "minItems": 0,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "placement_policy_decision": {
+          "$ref": "#/$defs/AssetRef"
+        }
+      }
+    },
+    "DeliveryReaderReservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "reservation_id",
+        "reader_quota_id",
+        "share_quota_id",
+        "reader_subject_id",
+        "local_day",
+        "timezone",
+        "policy"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "reservation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "reader_quota_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "share_quota_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "reader_subject_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "local_day": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^(UTC|[A-Za-z_+-]+(?:/[A-Za-z0-9_+-]+)+)$"
+        },
+        "policy": {
+          "$ref": "#/$defs/DeliveryPolicy"
+        }
+      }
+    },
+    "DeliveryAdReservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reservation_id",
+        "quota_id",
+        "logical_ad_id",
+        "local_day",
+        "timezone",
+        "allocation",
+        "policy",
+        "allocation_owner_decision"
+      ],
+      "properties": {
+        "reservation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "quota_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "logical_ad_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "local_day": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^(UTC|[A-Za-z_+-]+(?:/[A-Za-z0-9_+-]+)+)$"
+        },
+        "allocation": {
+          "enum": [
+            "shared_logical",
+            "target_allocations"
+          ]
+        },
+        "policy": {
+          "$ref": "#/$defs/DeliveryPolicy"
+        },
+        "allocation_owner_decision": {
+          "$ref": "#/$defs/AssetRef"
+        }
+      }
+    },
+    "DeliverySnapshotBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch_id",
+        "logical_id",
+        "slot_id",
+        "target",
+        "route",
+        "schedule_at",
+        "timezone",
+        "local_day",
+        "window",
+        "policy",
+        "publication_type",
+        "render"
+      ],
+      "properties": {
+        "dispatch_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "logical_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "slot_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "target": {
+          "$ref": "#/$defs/DeliveryTarget"
+        },
+        "route": {
+          "enum": [
+            "postiz_max",
+            "direct_max_reply",
+            "direct_telegram"
+          ]
+        },
+        "schedule_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^(UTC|[A-Za-z_+-]+(?:/[A-Za-z0-9_+-]+)+)$"
+        },
+        "local_day": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "window": {
+          "$ref": "#/$defs/DeliveryWindow"
+        },
+        "policy": {
+          "$ref": "#/$defs/DeliveryPolicy"
+        },
+        "publication_type": {
+          "enum": [
+            "recipe",
+            "ad",
+            "reply"
+          ]
+        },
+        "render": {
+          "$ref": "#/$defs/DeliveryRender"
+        },
+        "recipe": {
+          "$ref": "#/$defs/DeliveryRevisionRef"
+        },
+        "ready_snapshot": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "source_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2048
+        },
+        "quality_evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "rights_evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "campaign": {
+          "$ref": "#/$defs/DeliveryRevisionRef"
+        },
+        "ad_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "creative": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "placement": {
+          "$ref": "#/$defs/DeliveryPlacement"
+        },
+        "feedback_ticket_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "thread": {
+          "$ref": "#/$defs/DeliveryThread"
+        },
+        "reply_evidence": {
+          "$ref": "#/$defs/AssetRef"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "route": {
+                "const": "postiz_max"
+              }
+            },
+            "required": [
+              "route"
+            ]
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "properties": {
+                  "platform": {
+                    "const": "max"
+                  }
+                }
+              },
+              "publication_type": {
+                "enum": [
+                  "recipe",
+                  "ad"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "route": {
+                "const": "direct_max_reply"
+              }
+            },
+            "required": [
+              "route"
+            ]
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "properties": {
+                  "platform": {
+                    "const": "max"
+                  }
+                }
+              },
+              "publication_type": {
+                "const": "reply"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "route": {
+                "const": "direct_telegram"
+              }
+            },
+            "required": [
+              "route"
+            ]
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "properties": {
+                  "platform": {
+                    "const": "telegram"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "publication_type": {
+                "const": "recipe"
+              }
+            },
+            "required": [
+              "publication_type"
+            ]
+          },
+          "then": {
+            "required": [
+              "recipe",
+              "ready_snapshot",
+              "source_url",
+              "quality_evidence",
+              "rights_evidence"
+            ],
+            "properties": {
+              "render": {
+                "required": [
+                  "title"
+                ],
+                "properties": {
+                  "ordering": {
+                    "const": "media_before_text"
+                  },
+                  "media": {
+                    "minItems": 1,
+                    "prefixItems": [
+                      {
+                        "properties": {
+                          "kind": {
+                            "const": "opening_photo"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "links": {
+                    "minItems": 1
+                  },
+                  "entities": {
+                    "contains": {
+                      "properties": {
+                        "kind": {
+                          "const": "bold"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "campaign"
+                  ]
+                },
+                {
+                  "required": [
+                    "ad_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "creative"
+                  ]
+                },
+                {
+                  "required": [
+                    "placement"
+                  ]
+                },
+                {
+                  "required": [
+                    "feedback_ticket_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "thread"
+                  ]
+                },
+                {
+                  "required": [
+                    "reply_evidence"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "publication_type": {
+                "const": "ad"
+              }
+            },
+            "required": [
+              "publication_type"
+            ]
+          },
+          "then": {
+            "required": [
+              "campaign",
+              "ad_id",
+              "creative",
+              "placement",
+              "rights_evidence"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "recipe"
+                  ]
+                },
+                {
+                  "required": [
+                    "ready_snapshot"
+                  ]
+                },
+                {
+                  "required": [
+                    "source_url"
+                  ]
+                },
+                {
+                  "required": [
+                    "quality_evidence"
+                  ]
+                },
+                {
+                  "required": [
+                    "feedback_ticket_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "thread"
+                  ]
+                },
+                {
+                  "required": [
+                    "reply_evidence"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "publication_type": {
+                "const": "reply"
+              }
+            },
+            "required": [
+              "publication_type"
+            ]
+          },
+          "then": {
+            "required": [
+              "feedback_ticket_id",
+              "thread",
+              "reply_evidence"
+            ],
+            "properties": {
+              "render": {
+                "properties": {
+                  "media": {
+                    "maxItems": 0
+                  },
+                  "ordering": {
+                    "const": "text_only"
+                  }
+                }
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "recipe"
+                  ]
+                },
+                {
+                  "required": [
+                    "ready_snapshot"
+                  ]
+                },
+                {
+                  "required": [
+                    "source_url"
+                  ]
+                },
+                {
+                  "required": [
+                    "quality_evidence"
+                  ]
+                },
+                {
+                  "required": [
+                    "campaign"
+                  ]
+                },
+                {
+                  "required": [
+                    "ad_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "creative"
+                  ]
+                },
+                {
+                  "required": [
+                    "placement"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryApproval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decision_id",
+        "decision_revision",
+        "decision",
+        "actor",
+        "subject_revision",
+        "snapshot_hash",
+        "target",
+        "schedule_at",
+        "audit_id",
+        "evidence"
+      ],
+      "properties": {
+        "decision_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "decision_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "decision": {
+          "const": "approve"
+        },
+        "actor": {
+          "$ref": "#/$defs/DeliveryApprover"
+        },
+        "subject_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "snapshot_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "target": {
+          "$ref": "#/$defs/DeliveryTarget"
+        },
+        "schedule_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "audit_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        }
+      }
+    },
+    "DeliverySnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "body",
+        "snapshot_hash",
+        "snapshot_asset",
+        "approval"
+      ],
+      "properties": {
+        "body": {
+          "$ref": "#/$defs/DeliverySnapshotBody"
+        },
+        "snapshot_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "snapshot_asset": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "approval": {
+          "$ref": "#/$defs/DeliveryApproval"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "publication_type": {
+                    "const": "ad"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "approval": {
+                "properties": {
+                  "actor": {
+                    "$ref": "#/$defs/DeliveryOwnerActor"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "publication_type": {
+                    "const": "recipe"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "approval": {
+                "properties": {
+                  "actor": {
+                    "if": {
+                      "properties": {
+                        "kind": {
+                          "const": "policy"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "role": {
+                          "const": "S02"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "body": {
+                "properties": {
+                  "publication_type": {
+                    "const": "reply"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "approval": {
+                "properties": {
+                  "actor": {
+                    "if": {
+                      "properties": {
+                        "kind": {
+                          "const": "policy"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "role": {
+                          "const": "S27"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryMutationLease": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lease_id",
+        "target",
+        "fence",
+        "not_after"
+      ],
+      "properties": {
+        "lease_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "target": {
+          "$ref": "#/$defs/DeliveryTarget"
+        },
+        "fence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "not_after": {
+          "$ref": "#/$defs/UtcTime"
+        }
+      }
+    },
+    "DeliveryEffectRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "effect_id",
+        "operation_id",
+        "input_hash"
+      ],
+      "properties": {
+        "effect_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "input_hash": {
+          "$ref": "#/$defs/Sha256"
+        }
+      }
+    },
+    "DeliveryDispatchRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch_id",
+        "dispatch_revision",
+        "operation_id",
+        "snapshot_hash"
+      ],
+      "properties": {
+        "dispatch_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "dispatch_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "operation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "snapshot_hash": {
+          "$ref": "#/$defs/Sha256"
+        }
+      }
+    },
+    "DeliveryPostizMapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "post_id",
+        "integration_id",
+        "mapping_revision",
+        "dispatch_id",
+        "schedule_at",
+        "target",
+        "snapshot_hash",
+        "remote_cas_sha256"
+      ],
+      "properties": {
+        "post_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "integration_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "mapping_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "dispatch_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "schedule_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "target": {
+          "$ref": "#/$defs/DeliveryTarget",
+          "properties": {
+            "platform": {
+              "const": "max"
+            }
+          }
+        },
+        "snapshot_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "remote_cas_sha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      }
+    },
+    "DeliveryMaxSendRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "snapshot",
+        "lease",
+        "grant",
+        "permit",
+        "trace_id"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/DeliverySnapshot"
+        },
+        "lease": {
+          "$ref": "#/$defs/DeliveryMutationLease"
+        },
+        "grant": {
+          "$ref": "#/$defs/CoreGrantProof"
+        },
+        "permit": {
+          "$ref": "#/$defs/CoreEffectPermit"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "snapshot": {
+              "properties": {
+                "body": {
+                  "properties": {
+                    "route": {
+                      "enum": [
+                        "postiz_max",
+                        "direct_max_reply"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "permit": {
+              "properties": {
+                "executor_role": {
+                  "const": "S23"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryTelegramSendRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "snapshot",
+        "lease",
+        "grant",
+        "permit",
+        "trace_id"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/DeliverySnapshot"
+        },
+        "lease": {
+          "$ref": "#/$defs/DeliveryMutationLease"
+        },
+        "grant": {
+          "$ref": "#/$defs/CoreGrantProof"
+        },
+        "permit": {
+          "$ref": "#/$defs/CoreEffectPermit"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "snapshot": {
+              "properties": {
+                "body": {
+                  "properties": {
+                    "route": {
+                      "const": "direct_telegram"
+                    }
+                  }
+                }
+              }
+            },
+            "permit": {
+              "properties": {
+                "executor_role": {
+                  "const": "S24"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryMaxDispatchRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "dispatch",
+            "snapshot",
+            "lease",
+            "grant",
+            "permit",
+            "trace_id",
+            "ingress",
+            "postiz"
+          ],
+          "properties": {
+            "dispatch": {
+              "$ref": "#/$defs/DeliveryDispatchRef"
+            },
+            "snapshot": {
+              "$ref": "#/$defs/DeliverySnapshot"
+            },
+            "lease": {
+              "$ref": "#/$defs/DeliveryMutationLease"
+            },
+            "grant": {
+              "$ref": "#/$defs/CoreGrantProof"
+            },
+            "permit": {
+              "$ref": "#/$defs/CoreEffectPermit"
+            },
+            "trace_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "ingress": {
+              "const": "postiz_provider"
+            },
+            "postiz": {
+              "$ref": "#/$defs/DeliveryPostizMapping"
+            }
+          },
+          "allOf": [
+            {
+              "properties": {
+                "snapshot": {
+                  "properties": {
+                    "body": {
+                      "properties": {
+                        "route": {
+                          "enum": [
+                            "postiz_max",
+                            "direct_max_reply"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "permit": {
+                  "properties": {
+                    "executor_role": {
+                      "const": "S23"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "properties": {
+                "snapshot": {
+                  "properties": {
+                    "body": {
+                      "properties": {
+                        "route": {
+                          "const": "postiz_max"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "dispatch",
+            "snapshot",
+            "lease",
+            "grant",
+            "permit",
+            "trace_id",
+            "ingress"
+          ],
+          "properties": {
+            "dispatch": {
+              "$ref": "#/$defs/DeliveryDispatchRef"
+            },
+            "snapshot": {
+              "$ref": "#/$defs/DeliverySnapshot"
+            },
+            "lease": {
+              "$ref": "#/$defs/DeliveryMutationLease"
+            },
+            "grant": {
+              "$ref": "#/$defs/CoreGrantProof"
+            },
+            "permit": {
+              "$ref": "#/$defs/CoreEffectPermit"
+            },
+            "trace_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "ingress": {
+              "const": "publisher_reply"
+            }
+          },
+          "allOf": [
+            {
+              "properties": {
+                "snapshot": {
+                  "properties": {
+                    "body": {
+                      "properties": {
+                        "route": {
+                          "enum": [
+                            "postiz_max",
+                            "direct_max_reply"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "permit": {
+                  "properties": {
+                    "executor_role": {
+                      "const": "S23"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "properties": {
+                "snapshot": {
+                  "properties": {
+                    "body": {
+                      "properties": {
+                        "route": {
+                          "const": "direct_max_reply"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "DeliveryPostizExecuteMaxRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "snapshot",
+        "lease",
+        "grant",
+        "permit",
+        "trace_id",
+        "postiz"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/DeliverySnapshot"
+        },
+        "lease": {
+          "$ref": "#/$defs/DeliveryMutationLease"
+        },
+        "grant": {
+          "$ref": "#/$defs/CoreGrantProof"
+        },
+        "permit": {
+          "$ref": "#/$defs/CoreEffectPermit"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "postiz": {
+          "$ref": "#/$defs/DeliveryPostizMapping"
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "snapshot": {
+              "properties": {
+                "body": {
+                  "properties": {
+                    "route": {
+                      "enum": [
+                        "postiz_max",
+                        "direct_max_reply"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "permit": {
+              "properties": {
+                "executor_role": {
+                  "const": "S23"
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "snapshot": {
+              "properties": {
+                "body": {
+                  "properties": {
+                    "route": {
+                      "const": "postiz_max"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryTransportReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "effect",
+        "target",
+        "transport_role",
+        "receipt_id",
+        "recorded_at",
+        "state",
+        "evidence"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "effect": {
+          "$ref": "#/$defs/DeliveryEffectRef"
+        },
+        "target": {
+          "$ref": "#/$defs/DeliveryTarget"
+        },
+        "transport_role": {
+          "enum": [
+            "S23",
+            "S24"
+          ]
+        },
+        "receipt_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "recorded_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "state": {
+          "enum": [
+            "published_unverified",
+            "failed_known",
+            "unknown"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "native_result": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "native_remote": {
+          "$ref": "#/$defs/DeliveryNativePlace"
+        },
+        "native_reported_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "failure": {
+          "$ref": "#/$defs/ErrorBody"
+        },
+        "absence_evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "published_unverified"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "required": [
+              "native_result",
+              "native_remote"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "failure"
+                  ]
+                },
+                {
+                  "required": [
+                    "absence_evidence"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "failed_known"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "required": [
+              "failure",
+              "absence_evidence"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "native_remote"
+                  ]
+                },
+                {
+                  "required": [
+                    "native_reported_at"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "unknown"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "required": [
+              "failure"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "absence_evidence"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "transport_role": {
+                "const": "S23"
+              }
+            },
+            "required": [
+              "transport_role"
+            ]
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "properties": {
+                  "platform": {
+                    "const": "max"
+                  }
+                }
+              },
+              "native_remote": {
+                "properties": {
+                  "platform": {
+                    "const": "max"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "transport_role": {
+                "const": "S24"
+              }
+            },
+            "required": [
+              "transport_role"
+            ]
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "properties": {
+                  "platform": {
+                    "const": "telegram"
+                  }
+                }
+              },
+              "native_remote": {
+                "properties": {
+                  "platform": {
+                    "const": "telegram"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryPostizDraftRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "snapshot",
+        "lease",
+        "trace_id",
+        "effect"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/DeliverySnapshot"
+        },
+        "lease": {
+          "$ref": "#/$defs/DeliveryMutationLease"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "effect": {
+          "$ref": "#/$defs/DeliveryEffectRef"
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "snapshot": {
+              "properties": {
+                "body": {
+                  "required": [
+                    "route"
+                  ],
+                  "properties": {
+                    "route": {
+                      "const": "postiz_max"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryPostizQueueRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "snapshot",
+        "lease",
+        "trace_id",
+        "effect",
+        "expected_mapping"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/DeliverySnapshot"
+        },
+        "lease": {
+          "$ref": "#/$defs/DeliveryMutationLease"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "effect": {
+          "$ref": "#/$defs/DeliveryEffectRef"
+        },
+        "expected_mapping": {
+          "$ref": "#/$defs/DeliveryPostizMapping"
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "snapshot": {
+              "properties": {
+                "body": {
+                  "required": [
+                    "route"
+                  ],
+                  "properties": {
+                    "route": {
+                      "const": "postiz_max"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryPostizProjectionReply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "effect",
+        "recorded_at",
+        "evidence",
+        "state"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "effect": {
+          "$ref": "#/$defs/DeliveryEffectRef"
+        },
+        "recorded_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "state": {
+          "enum": [
+            "draft",
+            "queued",
+            "failed_known",
+            "unknown"
+          ]
+        },
+        "mapping": {
+          "$ref": "#/$defs/DeliveryPostizMapping"
+        },
+        "failure": {
+          "$ref": "#/$defs/ErrorBody"
+        },
+        "absence_evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "draft"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "required": [
+              "mapping"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "failure"
+                  ]
+                },
+                {
+                  "required": [
+                    "absence_evidence"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "queued"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "required": [
+              "mapping"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "failure"
+                  ]
+                },
+                {
+                  "required": [
+                    "absence_evidence"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "failed_known"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "required": [
+              "failure",
+              "absence_evidence"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "unknown"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "required": [
+              "failure"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "absence_evidence"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryPostizInspectRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "target",
+        "trace_id"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "target": {
+          "$ref": "#/$defs/DeliveryTarget"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "effect": {
+          "$ref": "#/$defs/DeliveryEffectRef"
+        },
+        "mapping": {
+          "$ref": "#/$defs/DeliveryPostizMapping"
+        }
+      }
+    },
+    "DeliveryPostizInspectReply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "finding",
+        "observed_at",
+        "evidence"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "finding": {
+          "enum": [
+            "exact",
+            "mismatch",
+            "proven_absent",
+            "insufficient"
+          ]
+        },
+        "observed_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "mapping": {
+          "$ref": "#/$defs/DeliveryPostizMapping"
+        },
+        "observed_postiz_state": {
+          "enum": [
+            "draft",
+            "queue",
+            "published",
+            "other"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "finding": {
+                "const": "exact"
+              }
+            },
+            "required": [
+              "finding"
+            ]
+          },
+          "then": {
+            "required": [
+              "mapping",
+              "observed_postiz_state"
+            ]
+          }
+        }
+      ]
+    },
+    "DeliveryReadbackLookup": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "native_remote"
+          ],
+          "properties": {
+            "kind": {
+              "const": "remote_ids"
+            },
+            "native_remote": {
+              "$ref": "#/$defs/DeliveryNativePlace"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "expected_fingerprint",
+            "search_from",
+            "search_until",
+            "result_limit"
+          ],
+          "properties": {
+            "kind": {
+              "const": "bounded_fingerprint"
+            },
+            "expected_fingerprint": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "search_from": {
+              "$ref": "#/$defs/UtcTime"
+            },
+            "search_until": {
+              "$ref": "#/$defs/UtcTime"
+            },
+            "result_limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryMaxReadbackRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "snapshot",
+        "effect",
+        "trace_id",
+        "lookup"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/DeliverySnapshot"
+        },
+        "effect": {
+          "$ref": "#/$defs/DeliveryEffectRef"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "lookup": {
+          "$ref": "#/$defs/DeliveryReadbackLookup"
+        },
+        "sender_receipt": {
+          "$ref": "#/$defs/AssetRef"
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "snapshot": {
+              "properties": {
+                "body": {
+                  "properties": {
+                    "target": {
+                      "properties": {
+                        "platform": {
+                          "const": "max"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "lookup": {
+              "properties": {
+                "native_remote": {
+                  "properties": {
+                    "platform": {
+                      "const": "max"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryTelegramReadbackRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "snapshot",
+        "effect",
+        "trace_id",
+        "lookup"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/DeliverySnapshot"
+        },
+        "effect": {
+          "$ref": "#/$defs/DeliveryEffectRef"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "lookup": {
+          "$ref": "#/$defs/DeliveryReadbackLookup"
+        },
+        "sender_receipt": {
+          "$ref": "#/$defs/AssetRef"
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "snapshot": {
+              "properties": {
+                "body": {
+                  "properties": {
+                    "target": {
+                      "properties": {
+                        "platform": {
+                          "const": "telegram"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "lookup": {
+              "properties": {
+                "native_remote": {
+                  "properties": {
+                    "platform": {
+                      "const": "telegram"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryReadbackChecks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target",
+        "remote_identity",
+        "actual_time",
+        "exact_text",
+        "links",
+        "native_entities",
+        "media_order",
+        "media_identity",
+        "credit",
+        "reply_context",
+        "ad_disclosures"
+      ],
+      "properties": {
+        "target": {
+          "enum": [
+            "match",
+            "mismatch",
+            "unobserved",
+            "not_applicable"
+          ]
+        },
+        "remote_identity": {
+          "enum": [
+            "match",
+            "mismatch",
+            "unobserved",
+            "not_applicable"
+          ]
+        },
+        "actual_time": {
+          "enum": [
+            "match",
+            "mismatch",
+            "unobserved",
+            "not_applicable"
+          ]
+        },
+        "exact_text": {
+          "enum": [
+            "match",
+            "mismatch",
+            "unobserved",
+            "not_applicable"
+          ]
+        },
+        "links": {
+          "enum": [
+            "match",
+            "mismatch",
+            "unobserved",
+            "not_applicable"
+          ]
+        },
+        "native_entities": {
+          "enum": [
+            "match",
+            "mismatch",
+            "unobserved",
+            "not_applicable"
+          ]
+        },
+        "media_order": {
+          "enum": [
+            "match",
+            "mismatch",
+            "unobserved",
+            "not_applicable"
+          ]
+        },
+        "media_identity": {
+          "enum": [
+            "match",
+            "mismatch",
+            "unobserved",
+            "not_applicable"
+          ]
+        },
+        "credit": {
+          "enum": [
+            "match",
+            "mismatch",
+            "unobserved",
+            "not_applicable"
+          ]
+        },
+        "reply_context": {
+          "enum": [
+            "match",
+            "mismatch",
+            "unobserved",
+            "not_applicable"
+          ]
+        },
+        "ad_disclosures": {
+          "enum": [
+            "match",
+            "mismatch",
+            "unobserved",
+            "not_applicable"
+          ]
+        }
+      }
+    },
+    "DeliveryReadbackMedia": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "expected",
+        "status",
+        "proof"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "expected": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "status": {
+          "enum": [
+            "match",
+            "mismatch",
+            "unobserved"
+          ]
+        },
+        "proof": {
+          "enum": [
+            "bytes_sha256",
+            "platform_lineage",
+            "visual_only",
+            "unavailable"
+          ]
+        },
+        "observed_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "platform_media_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "observation": {
+          "$ref": "#/$defs/AssetRef"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "proof": {
+                "const": "bytes_sha256"
+              }
+            },
+            "required": [
+              "proof"
+            ]
+          },
+          "then": {
+            "required": [
+              "observed_sha256",
+              "observation"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "proof": {
+                "const": "platform_lineage"
+              }
+            },
+            "required": [
+              "proof"
+            ]
+          },
+          "then": {
+            "required": [
+              "platform_media_id",
+              "observation"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "proof": {
+                "const": "visual_only"
+              }
+            },
+            "required": [
+              "proof"
+            ]
+          },
+          "then": {
+            "required": [
+              "observation"
+            ],
+            "properties": {
+              "status": {
+                "enum": [
+                  "mismatch",
+                  "unobserved"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "proof": {
+                "const": "unavailable"
+              }
+            },
+            "required": [
+              "proof"
+            ]
+          },
+          "then": {
+            "properties": {
+              "status": {
+                "const": "unobserved"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryReadbackReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "effect",
+        "target",
+        "publication_type",
+        "verifier_role",
+        "method",
+        "method_manifest",
+        "report_id",
+        "read_at",
+        "verdict",
+        "checks",
+        "media",
+        "evidence",
+        "observation_asset",
+        "authentication"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "effect": {
+          "$ref": "#/$defs/DeliveryEffectRef"
+        },
+        "target": {
+          "$ref": "#/$defs/DeliveryTarget"
+        },
+        "publication_type": {
+          "enum": [
+            "recipe",
+            "ad",
+            "reply"
+          ]
+        },
+        "verifier_role": {
+          "enum": [
+            "S25",
+            "S26"
+          ]
+        },
+        "method": {
+          "enum": [
+            "max_independent_reload",
+            "telegram_independent_read"
+          ]
+        },
+        "method_manifest": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "report_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "read_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "verdict": {
+          "enum": [
+            "verified",
+            "mismatch",
+            "proven_absent",
+            "insufficient"
+          ]
+        },
+        "checks": {
+          "$ref": "#/$defs/DeliveryReadbackChecks"
+        },
+        "media": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeliveryReadbackMedia"
+          },
+          "minItems": 0,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "native_remote": {
+          "$ref": "#/$defs/DeliveryNativePlace"
+        },
+        "delivered_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "observed_text_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "absence_evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "observation_asset": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "authentication": {
+          "$ref": "#/$defs/DeliveryReadbackAuthentication"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "verifier_role": {
+                "const": "S25"
+              }
+            },
+            "required": [
+              "verifier_role"
+            ]
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "properties": {
+                  "platform": {
+                    "const": "max"
+                  }
+                }
+              },
+              "method": {
+                "const": "max_independent_reload"
+              },
+              "native_remote": {
+                "properties": {
+                  "platform": {
+                    "const": "max"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "verifier_role": {
+                "const": "S26"
+              }
+            },
+            "required": [
+              "verifier_role"
+            ]
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "properties": {
+                  "platform": {
+                    "const": "telegram"
+                  }
+                }
+              },
+              "method": {
+                "const": "telegram_independent_read"
+              },
+              "native_remote": {
+                "properties": {
+                  "platform": {
+                    "const": "telegram"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "verdict": {
+                "const": "proven_absent"
+              }
+            },
+            "required": [
+              "verdict"
+            ]
+          },
+          "then": {
+            "required": [
+              "absence_evidence"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "native_remote"
+                  ]
+                },
+                {
+                  "required": [
+                    "delivered_at"
+                  ]
+                },
+                {
+                  "required": [
+                    "observed_text_sha256"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "verdict": {
+                "const": "verified"
+              }
+            },
+            "required": [
+              "verdict"
+            ]
+          },
+          "then": {
+            "required": [
+              "native_remote",
+              "delivered_at",
+              "observed_text_sha256"
+            ],
+            "properties": {
+              "checks": {
+                "properties": {
+                  "target": {
+                    "const": "match"
+                  },
+                  "remote_identity": {
+                    "const": "match"
+                  },
+                  "actual_time": {
+                    "const": "match"
+                  },
+                  "exact_text": {
+                    "const": "match"
+                  },
+                  "links": {
+                    "enum": [
+                      "match",
+                      "not_applicable"
+                    ]
+                  },
+                  "native_entities": {
+                    "enum": [
+                      "match",
+                      "not_applicable"
+                    ]
+                  },
+                  "media_order": {
+                    "enum": [
+                      "match",
+                      "not_applicable"
+                    ]
+                  },
+                  "media_identity": {
+                    "enum": [
+                      "match",
+                      "not_applicable"
+                    ]
+                  },
+                  "credit": {
+                    "enum": [
+                      "match",
+                      "not_applicable"
+                    ]
+                  },
+                  "reply_context": {
+                    "enum": [
+                      "match",
+                      "not_applicable"
+                    ]
+                  },
+                  "ad_disclosures": {
+                    "enum": [
+                      "match",
+                      "not_applicable"
+                    ]
+                  }
+                }
+              },
+              "media": {
+                "items": {
+                  "properties": {
+                    "status": {
+                      "const": "match"
+                    }
+                  }
+                }
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "absence_evidence"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "verdict": {
+                "const": "verified"
+              },
+              "publication_type": {
+                "const": "recipe"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "checks": {
+                "properties": {
+                  "links": {
+                    "const": "match"
+                  },
+                  "native_entities": {
+                    "const": "match"
+                  },
+                  "media_order": {
+                    "const": "match"
+                  },
+                  "media_identity": {
+                    "const": "match"
+                  },
+                  "credit": {
+                    "const": "match"
+                  }
+                }
+              },
+              "media": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "verdict": {
+                "const": "verified"
+              },
+              "publication_type": {
+                "const": "ad"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "checks": {
+                "properties": {
+                  "ad_disclosures": {
+                    "const": "match"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "verdict": {
+                "const": "verified"
+              },
+              "publication_type": {
+                "const": "reply"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "checks": {
+                "properties": {
+                  "reply_context": {
+                    "const": "match"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryPublishInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "snapshot",
+        "slot_revision"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/DeliverySnapshot"
+        },
+        "slot_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "calendar_reservation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "reader_reservation": {
+          "$ref": "#/$defs/DeliveryReaderReservation"
+        },
+        "ad_reservation": {
+          "$ref": "#/$defs/DeliveryAdReservation"
+        },
+        "postiz": {
+          "$ref": "#/$defs/DeliveryPostizMapping"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "snapshot": {
+                "properties": {
+                  "body": {
+                    "required": [
+                      "publication_type"
+                    ],
+                    "properties": {
+                      "publication_type": {
+                        "const": "recipe"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "calendar_reservation_id"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "ad_reservation"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "snapshot": {
+                "properties": {
+                  "body": {
+                    "required": [
+                      "publication_type"
+                    ],
+                    "properties": {
+                      "publication_type": {
+                        "const": "ad"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "calendar_reservation_id",
+              "ad_reservation"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "reader_reservation"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "snapshot": {
+                "properties": {
+                  "body": {
+                    "required": [
+                      "publication_type"
+                    ],
+                    "properties": {
+                      "publication_type": {
+                        "const": "reply"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "calendar_reservation_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "reader_reservation"
+                  ]
+                },
+                {
+                  "required": [
+                    "ad_reservation"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "snapshot": {
+                "properties": {
+                  "body": {
+                    "required": [
+                      "route"
+                    ],
+                    "properties": {
+                      "route": {
+                        "const": "postiz_max"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "postiz"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "postiz"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryPublishOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "delivery",
+        "delivery_revision",
+        "audit_id"
+      ],
+      "properties": {
+        "delivery": {
+          "$ref": "#/$defs/CoreDeliveryRecord"
+        },
+        "delivery_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "audit_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "transport_receipt": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "postiz_mapping": {
+          "$ref": "#/$defs/DeliveryPostizMapping"
+        },
+        "reconcile_outbox_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "delivery": {
+              "properties": {
+                "state": {
+                  "enum": [
+                    "draft",
+                    "queued",
+                    "sending",
+                    "published_unverified",
+                    "failed_known",
+                    "unknown",
+                    "cancelled"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryReconcileOutput": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "stage",
+            "delivery",
+            "delivery_revision",
+            "audit_id",
+            "readback",
+            "evidence_asset"
+          ],
+          "properties": {
+            "stage": {
+              "const": "platform_send"
+            },
+            "delivery": {
+              "$ref": "#/$defs/CoreDeliveryRecord"
+            },
+            "delivery_revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "audit_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "readback": {
+              "$ref": "#/$defs/DeliveryReadbackReport"
+            },
+            "evidence_asset": {
+              "$ref": "#/$defs/AssetRef"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "stage",
+            "delivery",
+            "delivery_revision",
+            "audit_id",
+            "projection",
+            "evidence_asset"
+          ],
+          "properties": {
+            "stage": {
+              "const": "postiz_projection"
+            },
+            "delivery": {
+              "$ref": "#/$defs/CoreDeliveryRecord"
+            },
+            "delivery_revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "audit_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "projection": {
+              "$ref": "#/$defs/DeliveryPostizInspectReply"
+            },
+            "evidence_asset": {
+              "$ref": "#/$defs/AssetRef"
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryReaderIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "platform_subject_id",
+        "scope",
+        "quota_subject_id"
+      ],
+      "properties": {
+        "source": {
+          "enum": [
+            "max",
+            "telegram",
+            "form"
+          ]
+        },
+        "platform_subject_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "scope": {
+          "enum": [
+            "platform",
+            "linked"
+          ]
+        },
+        "quota_subject_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "verified_link": {
+          "$ref": "#/$defs/AssetRef"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "scope": {
+                "const": "linked"
+              }
+            },
+            "required": [
+              "scope"
+            ]
+          },
+          "then": {
+            "required": [
+              "verified_link"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "scope": {
+                "const": "platform"
+              }
+            },
+            "required": [
+              "scope"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "verified_link"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryVerifiedContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "delivery_id",
+        "snapshot_hash",
+        "remote",
+        "readback"
+      ],
+      "properties": {
+        "delivery_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "snapshot_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "remote": {
+          "$ref": "#/$defs/DeliveryNativePlace"
+        },
+        "readback": {
+          "$ref": "#/$defs/AssetRef"
+        }
+      }
+    },
+    "DeliveryFeedbackEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "connector_id",
+        "event_id",
+        "event_type",
+        "received_at",
+        "occurred_at",
+        "reader",
+        "thread",
+        "body",
+        "authentication_evidence"
+      ],
+      "properties": {
+        "source": {
+          "enum": [
+            "max",
+            "telegram",
+            "form"
+          ]
+        },
+        "connector_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "event_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "event_type": {
+          "enum": [
+            "comment",
+            "private_message",
+            "recipe_request"
+          ]
+        },
+        "received_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "occurred_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "reader": {
+          "$ref": "#/$defs/DeliveryReaderIdentity"
+        },
+        "thread": {
+          "$ref": "#/$defs/DeliveryThread"
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12000
+        },
+        "authentication_evidence": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "target": {
+          "$ref": "#/$defs/DeliveryTarget"
+        },
+        "context": {
+          "$ref": "#/$defs/DeliveryVerifiedContext"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "max"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "required": [
+              "target"
+            ],
+            "properties": {
+              "target": {
+                "properties": {
+                  "platform": {
+                    "const": "max"
+                  }
+                }
+              },
+              "reader": {
+                "properties": {
+                  "source": {
+                    "const": "max"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "telegram"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "required": [
+              "target"
+            ],
+            "properties": {
+              "target": {
+                "properties": {
+                  "platform": {
+                    "const": "telegram"
+                  }
+                }
+              },
+              "reader": {
+                "properties": {
+                  "source": {
+                    "const": "telegram"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "form"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reader": {
+                "properties": {
+                  "source": {
+                    "const": "form"
+                  }
+                }
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "target"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryFeedbackIngestRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event",
+        "event_hash",
+        "trace_id",
+        "operation_id"
+      ],
+      "properties": {
+        "event": {
+          "$ref": "#/$defs/DeliveryFeedbackEvent"
+        },
+        "event_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    "DeliveryFeedbackIngestReply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ticket_id",
+        "thread_id",
+        "status",
+        "ticket_revision",
+        "outbox_id",
+        "audit_id"
+      ],
+      "properties": {
+        "ticket_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "thread_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "status": {
+          "enum": [
+            "accepted",
+            "duplicate"
+          ]
+        },
+        "ticket_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "outbox_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "audit_id": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    "DeliveryTemplateField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "value",
+        "verified_evidence"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/Id"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "verified_evidence": {
+          "$ref": "#/$defs/AssetRef"
+        }
+      }
+    },
+    "DeliveryTemplateProposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "template_id",
+        "template_revision",
+        "template_sha256",
+        "verified_fields",
+        "rendered_text",
+        "reply_hash",
+        "policy"
+      ],
+      "properties": {
+        "template_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "template_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "template_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "verified_fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeliveryTemplateField"
+          },
+          "minItems": 0,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "rendered_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12000
+        },
+        "reply_hash": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "policy": {
+          "$ref": "#/$defs/DeliveryPolicy"
+        },
+        "verified_link_context": {
+          "$ref": "#/$defs/DeliveryVerifiedContext"
+        }
+      }
+    },
+    "DeliveryReaderOrder": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "dish",
+        "reader",
+        "plan_day",
+        "timezone",
+        "lookup",
+        "state",
+        "per_reader_day_limit",
+        "logical_plan_share_percent"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "dish": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "reader": {
+          "$ref": "#/$defs/DeliveryReaderIdentity"
+        },
+        "plan_day": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^(UTC|[A-Za-z_+-]+(?:/[A-Za-z0-9_+-]+)+)$"
+        },
+        "lookup": {
+          "enum": [
+            "new",
+            "existing_ready",
+            "previously_published",
+            "duplicate_open"
+          ]
+        },
+        "state": {
+          "enum": [
+            "proposed",
+            "blocked",
+            "reserved",
+            "fulfilled"
+          ]
+        },
+        "per_reader_day_limit": {
+          "const": 1
+        },
+        "logical_plan_share_percent": {
+          "const": 10
+        },
+        "recipe_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "reservation": {
+          "$ref": "#/$defs/DeliveryReaderReservation"
+        },
+        "verified_delivery": {
+          "$ref": "#/$defs/DeliveryVerifiedContext"
+        },
+        "reason": {
+          "$ref": "#/$defs/ErrorBody"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "reserved"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "required": [
+              "reservation"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "fulfilled"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "required": [
+              "reservation",
+              "verified_delivery"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "blocked"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "required": [
+              "reason"
+            ]
+          }
+        }
+      ]
+    },
+    "DeliveryFeedbackWorkInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ticket_id",
+        "expected_revision",
+        "event",
+        "policy"
+      ],
+      "properties": {
+        "ticket_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "event": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "policy": {
+          "$ref": "#/$defs/DeliveryPolicy"
+        }
+      }
+    },
+    "DeliveryFeedbackWorkOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ticket_id",
+        "ticket_revision",
+        "thread_id",
+        "audit_id",
+        "classification",
+        "evidence"
+      ],
+      "properties": {
+        "ticket_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "ticket_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "thread_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "audit_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "classification": {
+          "enum": [
+            "template_reply",
+            "editor_escalation",
+            "reader_order",
+            "ignored"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "template": {
+          "$ref": "#/$defs/DeliveryTemplateProposal"
+        },
+        "order": {
+          "$ref": "#/$defs/DeliveryReaderOrder"
+        },
+        "editor_reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "reply_outbox_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "classification": {
+                "const": "template_reply"
+              }
+            },
+            "required": [
+              "classification"
+            ]
+          },
+          "then": {
+            "required": [
+              "template"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "order"
+                  ]
+                },
+                {
+                  "required": [
+                    "editor_reason"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "classification": {
+                "const": "editor_escalation"
+              }
+            },
+            "required": [
+              "classification"
+            ]
+          },
+          "then": {
+            "required": [
+              "editor_reason"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "template"
+                  ]
+                },
+                {
+                  "required": [
+                    "order"
+                  ]
+                },
+                {
+                  "required": [
+                    "reply_outbox_id"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "classification": {
+                "const": "reader_order"
+              }
+            },
+            "required": [
+              "classification"
+            ]
+          },
+          "then": {
+            "required": [
+              "order"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "template"
+                  ]
+                },
+                {
+                  "required": [
+                    "reply_outbox_id"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "classification": {
+                "const": "ignored"
+              }
+            },
+            "required": [
+              "classification"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "template"
+                  ]
+                },
+                {
+                  "required": [
+                    "order"
+                  ]
+                },
+                {
+                  "required": [
+                    "reply_outbox_id"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryFeedbackInspectRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ticket_id",
+        "trace_id",
+        "actor"
+      ],
+      "properties": {
+        "ticket_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "actor": {
+          "$ref": "#/$defs/CoreStateActor"
+        }
+      }
+    },
+    "DeliveryFeedbackInspectReply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ticket_id",
+        "ticket_revision",
+        "thread_id",
+        "state"
+      ],
+      "properties": {
+        "ticket_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "ticket_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "thread_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "state": {
+          "enum": [
+            "received",
+            "escalated",
+            "accepted",
+            "declined",
+            "scheduled",
+            "fulfilled",
+            "blocked"
+          ]
+        },
+        "classification": {
+          "$ref": "#/$defs/DeliveryFeedbackWorkOutput"
+        },
+        "reply_delivery_id": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    "DeliveryCampaignPlacement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target",
+        "schedule_at",
+        "timezone",
+        "placement"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/DeliveryTarget"
+        },
+        "schedule_at": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^(UTC|[A-Za-z_+-]+(?:/[A-Za-z0-9_+-]+)+)$"
+        },
+        "placement": {
+          "$ref": "#/$defs/DeliveryPlacement"
+        }
+      }
+    },
+    "DeliveryCampaignRevision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "campaign_id",
+        "revision",
+        "ad_id",
+        "advertiser_id",
+        "creative_text",
+        "creative_media",
+        "creative_links",
+        "rights_evidence",
+        "window",
+        "placements",
+        "policy"
+      ],
+      "properties": {
+        "campaign_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "ad_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "advertiser_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "creative_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24000
+        },
+        "creative_media": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeliveryMedia"
+          },
+          "minItems": 0,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "creative_links": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 2048
+          },
+          "minItems": 0,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "rights_evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "window": {
+          "$ref": "#/$defs/DeliveryWindow"
+        },
+        "placements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeliveryCampaignPlacement"
+          },
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "policy": {
+          "$ref": "#/$defs/DeliveryPolicy"
+        }
+      }
+    },
+    "DeliveryCampaignWorkInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "campaign_id",
+        "expected_revision",
+        "campaign_asset",
+        "as_of",
+        "ad_policy",
+        "owner_decisions"
+      ],
+      "properties": {
+        "campaign_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "campaign_asset": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "as_of": {
+          "$ref": "#/$defs/UtcTime"
+        },
+        "ad_policy": {
+          "$ref": "#/$defs/PrepAdPolicy"
+        },
+        "owner_decisions": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/DeliveryApproval",
+            "properties": {
+              "actor": {
+                "$ref": "#/$defs/DeliveryOwnerActor"
+              }
+            }
+          }
+        }
+      }
+    },
+    "DeliveryCampaignWorkOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "campaign_id",
+        "campaign_revision",
+        "campaign_asset",
+        "audit_id",
+        "state",
+        "proposals",
+        "evidence"
+      ],
+      "properties": {
+        "campaign_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "campaign_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "campaign_asset": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "audit_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "state": {
+          "enum": [
+            "blocked",
+            "eligible"
+          ]
+        },
+        "proposals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrepAdSnapshot"
+          },
+          "minItems": 0,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssetRef"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "reason": {
+          "$ref": "#/$defs/ErrorBody"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "blocked"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "proposals": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "eligible"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "proposals": {
+                "minItems": 1
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "reason"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryCampaignInspectRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "campaign_id",
+        "trace_id",
+        "actor"
+      ],
+      "properties": {
+        "campaign_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "actor": {
+          "$ref": "#/$defs/CoreStateActor"
+        },
+        "cursor": {
+          "$ref": "#/$defs/Id"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      }
+    },
+    "DeliveryCampaignInspectReply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "campaign_id",
+        "campaign_revision",
+        "campaign_asset",
+        "state",
+        "ad_policy",
+        "quota_ledger",
+        "placements"
+      ],
+      "properties": {
+        "campaign_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "campaign_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "campaign_asset": {
+          "$ref": "#/$defs/AssetRef"
+        },
+        "state": {
+          "enum": [
+            "draft",
+            "blocked",
+            "approved",
+            "paused",
+            "expired"
+          ]
+        },
+        "ad_policy": {
+          "$ref": "#/$defs/PrepAdPolicy"
+        },
+        "quota_ledger": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CoreQuotaRecord"
+          },
+          "minItems": 0,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "placements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "target",
+              "delivery"
+            ],
+            "properties": {
+              "target": {
+                "$ref": "#/$defs/DeliveryTarget"
+              },
+              "delivery": {
+                "$ref": "#/$defs/CoreDeliveryRecord"
+              },
+              "receipt": {
+                "$ref": "#/$defs/AssetRef"
+              },
+              "readback": {
+                "$ref": "#/$defs/AssetRef"
+              }
+            }
+          },
+          "minItems": 0,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "next_cursor": {
+          "$ref": "#/$defs/Id"
+        },
+        "block_reason": {
+          "$ref": "#/$defs/ErrorBody"
+        }
+      }
+    },
+    "DeliveryProjectInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "snapshot",
+        "slot_revision",
+        "calendar_reservation_id"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/DeliverySnapshot"
+        },
+        "slot_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "calendar_reservation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "reader_reservation": {
+          "$ref": "#/$defs/DeliveryReaderReservation"
+        },
+        "ad_reservation": {
+          "$ref": "#/$defs/DeliveryAdReservation"
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "snapshot": {
+              "properties": {
+                "body": {
+                  "required": [
+                    "route"
+                  ],
+                  "properties": {
+                    "route": {
+                      "const": "postiz_max"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "snapshot": {
+                "properties": {
+                  "body": {
+                    "required": [
+                      "publication_type"
+                    ],
+                    "properties": {
+                      "publication_type": {
+                        "const": "ad"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "ad_reservation"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "reader_reservation"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "snapshot": {
+                "properties": {
+                  "body": {
+                    "required": [
+                      "publication_type"
+                    ],
+                    "properties": {
+                      "publication_type": {
+                        "const": "recipe"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "ad_reservation"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryProjectOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "delivery",
+        "delivery_revision",
+        "audit_id",
+        "projection"
+      ],
+      "properties": {
+        "delivery": {
+          "$ref": "#/$defs/CoreDeliveryRecord"
+        },
+        "delivery_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "audit_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "projection": {
+          "$ref": "#/$defs/DeliveryPostizProjectionReply"
+        },
+        "publish_outbox_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "projection": {
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "queued"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "publish_outbox_id"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "publish_outbox_id"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "DeliverySendReconcileInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "snapshot",
+        "effect",
+        "trace_id",
+        "lookup"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/DeliverySnapshot"
+        },
+        "effect": {
+          "$ref": "#/$defs/DeliveryEffectRef"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "lookup": {
+          "$ref": "#/$defs/DeliveryReadbackLookup"
+        },
+        "sender_receipt": {
+          "$ref": "#/$defs/AssetRef"
+        }
+      }
+    },
+    "DeliveryProjectionReconcileInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dispatch",
+        "target",
+        "trace_id",
+        "effect",
+        "projection_step"
+      ],
+      "properties": {
+        "dispatch": {
+          "$ref": "#/$defs/DeliveryDispatchRef"
+        },
+        "target": {
+          "$ref": "#/$defs/DeliveryTarget"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "effect": {
+          "$ref": "#/$defs/DeliveryEffectRef"
+        },
+        "mapping": {
+          "$ref": "#/$defs/DeliveryPostizMapping"
+        },
+        "projection_step": {
+          "enum": [
+            "postiz_draft",
+            "postiz_queue"
+          ]
+        }
+      }
+    },
+    "DeliveryReconcileInput": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "stage",
+            "request"
+          ],
+          "properties": {
+            "stage": {
+              "const": "platform_send"
+            },
+            "request": {
+              "$ref": "#/$defs/DeliverySendReconcileInput"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "stage",
+            "request"
+          ],
+          "properties": {
+            "stage": {
+              "const": "postiz_projection"
+            },
+            "request": {
+              "$ref": "#/$defs/DeliveryProjectionReconcileInput"
+            }
+          }
+        }
+      ]
+    },
+    "DeliveryReadbackAuthentication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "key_id",
+        "verifier_identity",
+        "signature_b64"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "Ed25519"
+        },
+        "key_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "verifier_identity": {
+          "$ref": "#/$defs/Id"
+        },
+        "signature_b64": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{86}==$"
+        }
+      }
+    }
+  },
+  "operations": [
+    {
+      "id": "postiz.draft",
+      "provider": "S29",
+      "callers": [
+        "S21"
+      ],
+      "method": "POST",
+      "path": "/v1/postiz/draft",
+      "request": "DeliveryPostizDraftRequest",
+      "response": "DeliveryPostizProjectionReply",
+      "contract": "I05",
+      "effect": "write",
+      "semantics": "Сохраняет инертное представление снимка после подтверждённого use_effect S21. Сохраняет mapping/CAS и не вызывает provider Send."
+    },
+    {
+      "id": "postiz.queue",
+      "provider": "S29",
+      "callers": [
+        "S21"
+      ],
+      "method": "POST",
+      "path": "/v1/postiz/queue",
+      "request": "DeliveryPostizQueueRequest",
+      "response": "DeliveryPostizProjectionReply",
+      "contract": "I05",
+      "effect": "write",
+      "semantics": "Сравнивает прежнюю точную версию и показывает слот в календаре. Не создаёт исполняемую публикационную задачу в Postiz."
+    },
+    {
+      "id": "postiz.inspect",
+      "provider": "S29",
+      "callers": [
+        "S21"
+      ],
+      "method": "POST",
+      "path": "/v1/postiz/inspect",
+      "request": "DeliveryPostizInspectRequest",
+      "response": "DeliveryPostizInspectReply",
+      "contract": "I05",
+      "effect": "read",
+      "semantics": "Сверяет durable mapping и точную запись Postiz без новой записи. Нативный PUBLISHED остаётся показанием панели."
+    },
+    {
+      "id": "postiz.execute_max",
+      "provider": "S29",
+      "callers": [
+        "S21"
+      ],
+      "method": "POST",
+      "path": "/v1/postiz/execute-max",
+      "request": "DeliveryPostizExecuteMaxRequest",
+      "response": "DeliveryTransportReceipt",
+      "contract": "I05",
+      "effect": "external",
+      "semantics": "Проверяет exact inert mapping и передаёт один callback S22 с исходным C03 permit. Нативный scheduler не вызывает этот фасад."
+    },
+    {
+      "id": "max.dispatch",
+      "provider": "S22",
+      "callers": [
+        "S21",
+        "S29"
+      ],
+      "method": "POST",
+      "path": "/v1/max-bridge/dispatch",
+      "request": "DeliveryMaxDispatchRequest",
+      "response": "DeliveryTransportReceipt",
+      "contract": "C11",
+      "effect": "external",
+      "semantics": "Принимает S29 для recipe/ad и S21 для reply. Передаёт исходный permit и snapshot в S23. По повтору читает исходный журнал."
+    },
+    {
+      "id": "max_browser.send",
+      "provider": "S23",
+      "callers": [
+        "S22"
+      ],
+      "method": "POST",
+      "path": "/v1/max-browser/send",
+      "request": "DeliveryMaxSendRequest",
+      "response": "DeliveryTransportReceipt",
+      "contract": "I04",
+      "effect": "external",
+      "semantics": "Проверяет редактор и адресата, расходует ровно один C03 permit и выполняет один native Send. Возвращает receipt без verified."
+    },
+    {
+      "id": "telegram.send",
+      "provider": "S24",
+      "callers": [
+        "S21"
+      ],
+      "method": "POST",
+      "path": "/v1/telegram-adapter/send",
+      "request": "DeliveryTelegramSendRequest",
+      "response": "DeliveryTransportReceipt",
+      "contract": "C11",
+      "effect": "external",
+      "semantics": "Проверяет exact Telegram план и расходует один C03 permit для одной нативной публикации. Возвращает receipt без verified."
+    },
+    {
+      "id": "max_verifier.readback",
+      "provider": "S25",
+      "callers": [
+        "S21"
+      ],
+      "method": "POST",
+      "path": "/v1/max-verifier/readback",
+      "request": "DeliveryMaxReadbackRequest",
+      "response": "DeliveryReadbackReport",
+      "contract": "C11",
+      "effect": "read",
+      "semantics": "Читает MAX с отдельными полномочиями и reload. Возвращает evidence без доступа к Send и без изменения dispatch."
+    },
+    {
+      "id": "telegram_verifier.readback",
+      "provider": "S26",
+      "callers": [
+        "S21"
+      ],
+      "method": "POST",
+      "path": "/v1/telegram-verifier/readback",
+      "request": "DeliveryTelegramReadbackRequest",
+      "response": "DeliveryReadbackReport",
+      "contract": "C11",
+      "effect": "read",
+      "semantics": "Независимо читает Telegram и сверяет все IDs, части и порядок. Не использует результат Send как readback."
+    },
+    {
+      "id": "feedback.ingest",
+      "provider": "S27",
+      "callers": [
+        "S01",
+        "S22",
+        "S24"
+      ],
+      "method": "POST",
+      "path": "/v1/feedback/ingest",
+      "request": "DeliveryFeedbackIngestRequest",
+      "response": "DeliveryFeedbackIngestReply",
+      "contract": "C12",
+      "effect": "write",
+      "semantics": "Принимает только аутентифицированное событие своего источника. Сохраняет dedupe, обращение и outbox одной C03 транзакцией."
+    },
+    {
+      "id": "feedback.inspect",
+      "provider": "S27",
+      "callers": [
+        "S01"
+      ],
+      "method": "POST",
+      "path": "/v1/feedback/inspect",
+      "request": "DeliveryFeedbackInspectRequest",
+      "response": "DeliveryFeedbackInspectReply",
+      "contract": "C12",
+      "effect": "read",
+      "semantics": "Возвращает статус и разрешённые evidence по verified actor. Не раскрывает чужой тред или исходные идентификаторы."
+    },
+    {
+      "id": "campaigns.inspect",
+      "provider": "S28",
+      "callers": [
+        "S01",
+        "S20"
+      ],
+      "method": "POST",
+      "path": "/v1/campaigns/inspect",
+      "request": "DeliveryCampaignInspectRequest",
+      "response": "DeliveryCampaignInspectReply",
+      "contract": "C13",
+      "effect": "read",
+      "semantics": "Читает версию кампании, квотный учёт и площадочные receipts. Для S20 возвращает только поля, разрешённые planner роли."
+    }
+  ],
+  "tasks": [
+    {
+      "type": "project-delivery",
+      "worker": "S21",
+      "producers": [
+        "S02",
+        "S20"
+      ],
+      "input": "DeliveryProjectInput",
+      "output": "DeliveryProjectOutput",
+      "contract": "C11",
+      "semantics": "Показывает exact MAX recipe/ad слот как инертный черновик/календарную запись Postiz. При точном queued атомарно фиксирует mapping и outbox publish; неизвестный исход проекции сверяется отдельно."
+    },
+    {
+      "type": "publish",
+      "worker": "S21",
+      "producers": [
+        "S02",
+        "S20",
+        "S21",
+        "S27"
+      ],
+      "input": "DeliveryPublishInput",
+      "output": "DeliveryPublishOutput",
+      "contract": "C11",
+      "semantics": "Один job на запечатанные dispatch и target. S21 сверяет решение, слот, pause, lease и интервал и единственный вызывает begin_effect для Send. S27 производит только reply."
+    },
+    {
+      "type": "reconcile-delivery",
+      "worker": "S21",
+      "producers": [
+        "S02",
+        "S21"
+      ],
+      "input": "DeliveryReconcileInput",
+      "output": "DeliveryReconcileOutput",
+      "contract": "C11",
+      "semantics": "Для Send читает только через независимый verifier, для Postiz mutation сверяет exact projection. Оформляет отдельное решение C03/C04 по исходному эффекту без нового разрешения того же шага."
+    },
+    {
+      "type": "process-feedback",
+      "worker": "S27",
+      "producers": [
+        "S27"
+      ],
+      "input": "DeliveryFeedbackWorkInput",
+      "output": "DeliveryFeedbackWorkOutput",
+      "contract": "C12",
+      "semantics": "Обрабатывает durable вход без платформенных credentials. Подготавливает шаблонный ответ, эскалацию либо заказ и транзакционный outbox."
+    },
+    {
+      "type": "evaluate-campaign",
+      "worker": "S28",
+      "producers": [
+        "S02"
+      ],
+      "input": "DeliveryCampaignWorkInput",
+      "output": "DeliveryCampaignWorkOutput",
+      "contract": "C13",
+      "semantics": "Оценивает сохранённую креативную ревизию, exact решения владельца и действующую рекламную политику. При допуске предлагает C10 слоты, не выполняет Send."
+    }
+  ]
+}

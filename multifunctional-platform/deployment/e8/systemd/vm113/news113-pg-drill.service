@@ -1,0 +1,17 @@
+[Unit]
+Description=VM113 NEWS RU online PostgreSQL backup and isolated restore
+After=docker.service
+RequiresMountsFor=/srv/news-ru-checkpoint-archive
+
+[Service]
+Type=oneshot
+TimeoutStartSec=15min
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ReadWritePaths=/srv/news-ru-checkpoint-archive
+RuntimeDirectory=news113-pg-drill
+ExecStart=/bin/bash /opt/news113-pg-drill/news113-pg-drill.sh

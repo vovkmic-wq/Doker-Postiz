@@ -1,0 +1,14 @@
+[Unit]
+Description=Automatic recovery of drained MAX and Telegram publication pairs
+After=network-online.target docker.service
+Wants=network-online.target
+ConditionPathExists=/etc/max-postiz/recovery.json
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/
+ExecStart=/opt/max-postiz-recovery/.venv/bin/python -I -B -m max_postiz_agent.oom_recovery
+TimeoutStartSec=300
+UMask=0077
+NoNewPrivileges=true

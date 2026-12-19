@@ -1,0 +1,329 @@
+{
+  "schema": "legacy-table-source-index-v1",
+  "synthetic_only": true,
+  "package_version": "0.15.28",
+  "source_git_commit": "a9913ae6113a6e6a04e4348e26b3de98b7bb7d0f",
+  "source_tree_path": "data/platform-e0/build-source-20261125",
+  "wheel_path": "data/platform-e0/max_postiz_agent-0.15.28-py3-none-any.whl",
+  "wheel_sha256": "95a6f0206e264ba3edcd6408dae953fc00489bf64619d28a0684484a12d5c446",
+  "table_entries": [
+    {
+      "table": "approvals",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 1,
+      "declaration": "CREATE TABLE approvals (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "audit_events",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 11,
+      "declaration": "CREATE TABLE audit_events (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "budget_ledger",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 20,
+      "declaration": "CREATE TABLE budget_ledger (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "campaigns",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 30,
+      "declaration": "CREATE TABLE campaigns (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "channels",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 37,
+      "declaration": "CREATE TABLE channels (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "config_versions",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 45,
+      "declaration": "CREATE TABLE config_versions (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "draft_revisions",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 51,
+      "declaration": "CREATE TABLE draft_revisions (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "drafts",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 60,
+      "declaration": "CREATE TABLE drafts (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "editorial_article_ledger",
+      "declaration_kind": "sqlalchemy_tablename",
+      "source_path": "src/max_postiz_agent/server_models.py",
+      "line": 21,
+      "declaration": "__tablename__ = \"editorial_article_ledger\"",
+      "source_file_sha256": "4762d78ecf6f5ac8a14676eddf46e5416830077481ea66f2f2e2360321847176"
+    },
+    {
+      "table": "editorial_control",
+      "declaration_kind": "sqlalchemy_tablename",
+      "source_path": "src/max_postiz_agent/server_models.py",
+      "line": 10,
+      "declaration": "__tablename__ = \"editorial_control\"",
+      "source_file_sha256": "4762d78ecf6f5ac8a14676eddf46e5416830077481ea66f2f2e2360321847176"
+    },
+    {
+      "table": "editorial_preparation_claims",
+      "declaration_kind": "sqlalchemy_tablename",
+      "source_path": "src/max_postiz_agent/server_models.py",
+      "line": 58,
+      "declaration": "__tablename__ = \"editorial_preparation_claims\"",
+      "source_file_sha256": "4762d78ecf6f5ac8a14676eddf46e5416830077481ea66f2f2e2360321847176"
+    },
+    {
+      "table": "generation_runs",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 73,
+      "declaration": "CREATE TABLE generation_runs (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "hub_approvals",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0003_schema.sql",
+      "line": 58,
+      "declaration": "CREATE TABLE hub_approvals (",
+      "source_file_sha256": "7cbd83270a2a5c3be2952d59f62fe9b9a91d8e96b3db7e566af2986e997fd682"
+    },
+    {
+      "table": "hub_bridge_posts",
+      "declaration_kind": "sqlalchemy_tablename",
+      "source_path": "src/max_postiz_agent/hub_models.py",
+      "line": 130,
+      "declaration": "__tablename__ = \"hub_bridge_posts\"",
+      "source_file_sha256": "65771e2fb24d2f82f15990374b3a7b43c81b35b74043d3dd002173f627ecabc9"
+    },
+    {
+      "table": "hub_dispatch_attempts",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0003_schema.sql",
+      "line": 113,
+      "declaration": "CREATE TABLE hub_dispatch_attempts (",
+      "source_file_sha256": "7cbd83270a2a5c3be2952d59f62fe9b9a91d8e96b3db7e566af2986e997fd682"
+    },
+    {
+      "table": "hub_dispatches",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0003_schema.sql",
+      "line": 92,
+      "declaration": "CREATE TABLE hub_dispatches (",
+      "source_file_sha256": "7cbd83270a2a5c3be2952d59f62fe9b9a91d8e96b3db7e566af2986e997fd682"
+    },
+    {
+      "table": "hub_recurring_tasks",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0003_schema.sql",
+      "line": 1,
+      "declaration": "CREATE TABLE hub_recurring_tasks (",
+      "source_file_sha256": "7cbd83270a2a5c3be2952d59f62fe9b9a91d8e96b3db7e566af2986e997fd682"
+    },
+    {
+      "table": "hub_reddit_submissions",
+      "declaration_kind": "sqlalchemy_tablename",
+      "source_path": "src/max_postiz_agent/hub_models.py",
+      "line": 147,
+      "declaration": "__tablename__ = \"hub_reddit_submissions\"",
+      "source_file_sha256": "65771e2fb24d2f82f15990374b3a7b43c81b35b74043d3dd002173f627ecabc9"
+    },
+    {
+      "table": "hub_remote_drafts",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0003_schema.sql",
+      "line": 69,
+      "declaration": "CREATE TABLE hub_remote_drafts (",
+      "source_file_sha256": "7cbd83270a2a5c3be2952d59f62fe9b9a91d8e96b3db7e566af2986e997fd682"
+    },
+    {
+      "table": "hub_source_archive",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0003_schema.sql",
+      "line": 16,
+      "declaration": "CREATE TABLE hub_source_archive (",
+      "source_file_sha256": "7cbd83270a2a5c3be2952d59f62fe9b9a91d8e96b3db7e566af2986e997fd682"
+    },
+    {
+      "table": "hub_targets",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0003_schema.sql",
+      "line": 27,
+      "declaration": "CREATE TABLE hub_targets (",
+      "source_file_sha256": "7cbd83270a2a5c3be2952d59f62fe9b9a91d8e96b3db7e566af2986e997fd682"
+    },
+    {
+      "table": "hub_variant_revisions",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0003_schema.sql",
+      "line": 81,
+      "declaration": "CREATE TABLE hub_variant_revisions (",
+      "source_file_sha256": "7cbd83270a2a5c3be2952d59f62fe9b9a91d8e96b3db7e566af2986e997fd682"
+    },
+    {
+      "table": "hub_variants",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0003_schema.sql",
+      "line": 39,
+      "declaration": "CREATE TABLE hub_variants (",
+      "source_file_sha256": "7cbd83270a2a5c3be2952d59f62fe9b9a91d8e96b3db7e566af2986e997fd682"
+    },
+    {
+      "table": "inbox_events",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 84,
+      "declaration": "CREATE TABLE inbox_events (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "jobs",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 93,
+      "declaration": "CREATE TABLE jobs (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "material_media",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 108,
+      "declaration": "CREATE TABLE material_media (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "materials",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 115,
+      "declaration": "CREATE TABLE materials (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "metrics",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 130,
+      "declaration": "CREATE TABLE metrics (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "mobile_item_holds",
+      "declaration_kind": "sqlalchemy_tablename",
+      "source_path": "src/max_postiz_agent/server_models.py",
+      "line": 73,
+      "declaration": "__tablename__ = \"mobile_item_holds\"",
+      "source_file_sha256": "4762d78ecf6f5ac8a14676eddf46e5416830077481ea66f2f2e2360321847176"
+    },
+    {
+      "table": "mobile_operations",
+      "declaration_kind": "sqlalchemy_tablename",
+      "source_path": "src/max_postiz_agent/mobile_store.py",
+      "line": 38,
+      "declaration": "__tablename__ = \"mobile_operations\"",
+      "source_file_sha256": "bda40f5d349cd87d8a01781b6f9344ea56d3fe0efc0115e25321a6c4cb985977"
+    },
+    {
+      "table": "mobile_plans",
+      "declaration_kind": "sqlalchemy_tablename",
+      "source_path": "src/max_postiz_agent/mobile_store.py",
+      "line": 26,
+      "declaration": "__tablename__ = \"mobile_plans\"",
+      "source_file_sha256": "bda40f5d349cd87d8a01781b6f9344ea56d3fe0efc0115e25321a6c4cb985977"
+    },
+    {
+      "table": "publication_attempts",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 139,
+      "declaration": "CREATE TABLE publication_attempts (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "publication_intents",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 146,
+      "declaration": "CREATE TABLE publication_intents (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "publication_slots",
+      "declaration_kind": "sqlalchemy_tablename",
+      "source_path": "src/max_postiz_agent/server_models.py",
+      "line": 30,
+      "declaration": "__tablename__ = \"publication_slots\"",
+      "source_file_sha256": "4762d78ecf6f5ac8a14676eddf46e5416830077481ea66f2f2e2360321847176"
+    },
+    {
+      "table": "source_cursors",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 160,
+      "declaration": "CREATE TABLE source_cursors (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "stories",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 168,
+      "declaration": "CREATE TABLE stories (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "video_assets",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 177,
+      "declaration": "CREATE TABLE video_assets (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "video_projects",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 188,
+      "declaration": "CREATE TABLE video_projects (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    },
+    {
+      "table": "video_scenes",
+      "declaration_kind": "create_table",
+      "source_path": "migrations/versions/0001_schema.sql",
+      "line": 202,
+      "declaration": "CREATE TABLE video_scenes (",
+      "source_file_sha256": "a3e327244cb97a429a9c69836324ba0d6116ecfa65f7d8bfced96a455dc9657c"
+    }
+  ],
+  "excluded_names": [
+    {
+      "name": "max_schedule_journal",
+      "reason": "API capability/route contract, not a declared local DB table in this source snapshot"
+    }
+  ]
+}

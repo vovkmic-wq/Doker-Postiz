@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodically check that Postiz LAN relay remains behind its nftables ACL
+
+[Timer]
+OnBootSec=5s
+OnUnitActiveSec=5s
+AccuracySec=1s
+Unit=postiz-lan-access-guard.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,7 @@
+[Unit]
+After=docker.service
+Requires=docker.service
+
+[Service]
+ExecStart=/usr/local/libexec/max-postiz-news-qwen-relay
+NoNewPrivileges=yes

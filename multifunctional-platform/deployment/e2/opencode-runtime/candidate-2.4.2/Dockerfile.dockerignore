@@ -1,0 +1,8 @@
+**/data/
+**/.env*
+**/access.json
+**/*.receipt.json
+**/*.journal.jsonl
+**/*.tgz
+!baseline.tgz
+!serve_opencode.py

@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "manifest_id": "news-control-plane-compose-pair-v1",
+  "scope": "offline_render_validation_only_no_docker_create",
+  "agent_version": "0.15.28",
+  "instance_id": "news-template",
+  "control_network_name": "editorial-profile-control",
+  "profile_plan_revision": "sha256:548f4e0d4a9300659ff2c7b8da848c4787babd62ed72dd6ec66ceff099ad5668",
+  "source_sha256": {
+    "deployment/e8/news_compose_topology.py": "f79c1f5cfc5951885adf5d9c176ab0a3b7a3f02d4d553a01adcbb6bcdfd6cf17",
+    "profiles/instance_plan.py": "4506a6f24ea3354dcf1d591683be93e9949e01e7d10bcc3ddea74503bf648065",
+    "profiles/compose.control-plane.yaml": "16904bf217d6f43406e08d403440c3a478c2820b9ff1d4fb4bf1c637bae5b325",
+    "profiles/registry.py": "f7b3a5dad23bacd8614e0a0e60875f405a4353d990e1fd7134c9dd50b4deba1e",
+    "profiles/validate_profiles.py": "dc1be2384408e7ec842fb23f38a7fe2c59848eba25f7dd09bbcce5baf669a6b5",
+    "profiles/profile.schema.json": "1d471d4e6b8d84baffa3d246a5aa0eb709af68fce07ce5a7dddbf0f58d666771",
+    "profiles/recipe_editorial_plan.py": "775c20dae205f0355edaa01c78ea55bb14db648bb25f7e5446be89314611eaf3",
+    "profiles/recipe_task_contract.py": "756d2c77a4ed0344f2c9e1effebe56e6bca1b2eefbdebad4880878fc9e261ab1",
+    "profiles/recept_http.py": "e986e44f50a96d12c8de63880484f9b34e14b9bef3d967ce60823069823523fa",
+    "contracts/recipes-v1/specs/integration/schemas.json": "616047ed9866cf73aa02f209147df331b6f14d29a01a45305a80c8c90122905c",
+    "pyproject.toml": "5b663d6cb11fe334513b89f973e13b9f6944cfedb851c9e48f684458b5cb8a75",
+    "src/max_postiz_agent/__init__.py": "2d0cb86e51d532e16ba2df0e0157d69fe883488842b7673c7ffc922632e98895"
+  },
+  "profile_template_sha256": {
+    "finance.json": "54ad50f06f4d13948460a889940fe42c2de462a3e48ae572d30d66176c60934a",
+    "news.json": "a2bb60c20633699a6623cff01eae87d37bfbf280b509243f87c00b699f9bbebe",
+    "recipes.json": "c40cd87e232c0a31f1f9aecc9ee0cc56e8ed5b6930c5010828406865c04c342a",
+    "science.json": "05e324c2815a3840b27c94dc11210fe1f71e69aaf67356d21163eb082ee09ec2",
+    "trend-media.json": "5bf8e1749663c4e504dd54b7a0876d666a5f1cffd6ec2afce21baf7d6b7933b9"
+  },
+  "synthetic_image_refs": {
+    "platform": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "postgres": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "rendered_artifacts": [
+    {
+      "id": "control",
+      "path": "control.yaml",
+      "encoding": "utf-8",
+      "sha256": "3106ba32c1b0c410900fec1958b4fffdbd17115078b81a4fb70d68ea27ee0c7f"
+    },
+    {
+      "id": "news",
+      "path": "news.yaml",
+      "encoding": "utf-8",
+      "sha256": "3b3a405da64a9fb905108b8656ef1bbbff40adfca99fd6c0c11c96e122703605"
+    }
+  ],
+  "validation": {
+    "status": "offline_topology_validated_runtime_unverified",
+    "runtime_authorized": false,
+    "projects": {
+      "control": {
+        "name": "editorial-profile-control",
+        "services": [
+          "platform-image-check",
+          "profile-control-init",
+          "profile-control-postgres"
+        ],
+        "internal_network": "editorial-profile-control",
+        "members": [
+          "profile-control-init",
+          "profile-control-postgres"
+        ]
+      },
+      "news": {
+        "name": "news-template",
+        "services": [
+          "editorial-db-init",
+          "postgres",
+          "profile-api"
+        ],
+        "external_control_network": "editorial-profile-control",
+        "external_control_members": [
+          "profile-api"
+        ]
+      }
+    },
+    "published_ports": [],
+    "docker_resources_created": false
+  },
+  "manifest_sha256": "c3a6fbe1647fade1b7bb603d14762acde072954668f85542fedb85520d327ed8"
+}

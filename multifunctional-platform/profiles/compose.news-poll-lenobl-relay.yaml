@@ -1,0 +1,10 @@
+# Use together with compose.news-poll-https-relay.yaml for the regional socket.
+services:
+  news-poll-worker:
+    volumes:
+      - type: bind
+        source: ${EDITORIAL_LENOBL_HTTPS_SOCKET_DIR:?Set the dedicated Leningrad Oblast NEWS socket directory}
+        target: /run/news-lenobl-source
+        read_only: true
+        bind:
+          create_host_path: false

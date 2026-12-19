@@ -1,0 +1,76 @@
+services:
+  news-poll-worker:
+    image: max-postiz-news-poll-worker:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.news-poll-worker
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set one isolated profile instance ID}
+      EDITORIAL_POLL_TICK_SECONDS: ${EDITORIAL_POLL_TICK_SECONDS:-30}
+      EDITORIAL_POLL_MAX_CONCURRENCY: ${EDITORIAL_POLL_MAX_CONCURRENCY:?Set the owner-reviewed launch-lock poll concurrency cap}
+      EDITORIAL_CONTROL_DSN_FILE: /run/secrets/poll_worker_control_dsn
+      EDITORIAL_NEWS_DSN_FILE: /run/secrets/news_dsn
+      EDITORIAL_SOURCE_ROOT: /etc/editorial/source-config
+      EDITORIAL_RAW_ASSET_ROOT: /var/lib/news-raw
+      EDITORIAL_STORAGE_ADMISSION_MODE: required
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
+      STORAGE_ADMISSION_DEVICE: ${STORAGE_ADMISSION_DEVICE:?Set trusted admission mount major:minor pin}
+      STORAGE_ADMISSION_MOUNT_ROOT: ${STORAGE_ADMISSION_MOUNT_ROOT:?Set trusted admission mount root pin}
+      STORAGE_ADMISSION_DIRECTORY_INODE: ${STORAGE_ADMISSION_DIRECTORY_INODE:?Set trusted admission directory inode pin}
+      EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the reviewed runtime storage policy SHA-256 pin}
+      EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the trusted storage policy signer key ID}
+      EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/storage_policy_public_key
+      EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID:?Set the trusted storage observer key ID}
+      EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE: /run/secrets/storage_snapshot_public_key
+    secrets:
+      - poll_worker_control_dsn
+      - news_dsn
+      - storage_policy_public_key
+      - storage_snapshot_public_key
+    volumes:
+      - news_raw_assets:/var/lib/news-raw
+      - ${EDITORIAL_SOURCE_CONFIG:?Set an immutable extraction-config directory}:/etc/editorial/source-config:ro
+      - type: bind
+        source: ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}
+        target: /run/storage-admission
+        read_only: true
+        bind: {create_host_path: false}
+    networks:
+      - editorial
+    init: true
+    restart: unless-stopped
+    cpus: ${EDITORIAL_POLL_CPU_LIMIT:?Set the owner-reviewed launch-lock CPU limit}
+    mem_limit: ${EDITORIAL_POLL_MEMORY_LIMIT:?Set the owner-reviewed launch-lock memory limit}
+    pids_limit: ${EDITORIAL_POLL_PIDS_LIMIT:?Set the owner-reviewed launch-lock PID limit}
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -m, news_poll_runner, --healthcheck]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  editorial:
+    external: true
+    name: ${EDITORIAL_INTERNAL_NETWORK:?Set isolated internal network name}
+
+secrets:
+  storage_policy_public_key:
+    file: ${EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_HOST_FILE:?Set the reviewed runtime policy signer public key}
+  storage_snapshot_public_key:
+    file: ${EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_HOST_FILE:?Set the pinned storage observer public key}
+  poll_worker_control_dsn:
+    file: ${EDITORIAL_POLL_WORKER_CONTROL_DSN_SECRET_FILE:?Set ignored local poll-worker DSN file}
+  news_dsn:
+    file: ${EDITORIAL_NEWS_DSN_SECRET_FILE:?Set ignored local NEWS DSN file}
+
+volumes:
+  news_raw_assets:

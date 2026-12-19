@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.invalid/schemas/a22n-runtime-security-evidence-v1.json",
+  "title": "A22-N normalized runtime security evidence",
+  "description": "Create-only/inspection evidence carrying assigned Docker network and endpoint identities. Across distinct network keys, network IDs and runtime Docker names must be unique; the validator enforces this cross-entry invariant. network_mode is normalized to a Compose network key or service target; network_mode_raw preserves HostConfig.NetworkMode (actual network name or container:<target-id>). The service namespace sidecar must carry the target container ID and inherited network evidence, with no own endpoints. This is not authorization.",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "instance_id", "services", "networks"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "instance_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,95}$"},
+    "services": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/$defs/service"}},
+    "networks": {"type": "object", "minProperties": 1, "propertyNames": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"}, "additionalProperties": {"$ref": "#/$defs/network"}}
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "imageId": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+    "id": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "ip": {"type": ["string", "null"], "format": "ip-address"},
+    "options": {"type": "object", "additionalProperties": {"type": "string"}},
+    "ipamConfig": {
+      "type": "object", "additionalProperties": false, "required": ["subnet"],
+      "properties": {"subnet": {"type": "string"}, "ip_range": {"type": ["string", "null"]}, "gateway": {"type": ["string", "null"]}}
+    },
+    "ipam": {
+      "type": "object", "additionalProperties": false, "required": ["driver", "config"],
+      "properties": {"driver": {"const": "default"}, "config": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/ipamConfig"}}}
+    },
+    "attachment": {
+      "type": "object", "additionalProperties": false,
+      "required": ["container_id", "endpoint_id", "mac_address", "ipv4_address", "ipv6_address"],
+      "properties": {
+        "container_id": {"$ref": "#/$defs/id"}, "endpoint_id": {"$ref": "#/$defs/id"},
+        "mac_address": {"type": "string", "pattern": "^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$"},
+        "ipv4_address": {"type": ["string", "null"], "format": "ipv4"},
+        "ipv6_address": {"type": ["string", "null"], "format": "ipv6"}
+      }
+    },
+    "serviceNetworkMap": {
+      "type": "object",
+      "additionalProperties": {"type": "object", "additionalProperties": false,
+        "required": ["network_id", "ipv4_address", "ipv6_address"],
+        "properties": {"network_id": {"$ref": "#/$defs/id"},
+                       "ipv4_address": {"type": ["string", "null"], "format": "ipv4"},
+                       "ipv6_address": {"type": ["string", "null"], "format": "ipv6"}}}
+    },
+    "network": {
+      "type": "object", "additionalProperties": false,
+      "required": ["network_id", "name", "driver", "internal", "options", "ipam", "attachments"],
+      "properties": {
+        "network_id": {"$ref": "#/$defs/id"}, "name": {"type": "string", "minLength": 1},
+        "driver": {"const": "bridge"}, "internal": {"const": true},
+        "options": {"$ref": "#/$defs/options"}, "ipam": {"$ref": "#/$defs/ipam"},
+        "attachments": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/$defs/attachment"}}
+      }
+    },
+    "securityOpt": {"const": ["no-new-privileges:true"]},
+    "service": {
+      "type": "object", "additionalProperties": false,
+      "required": ["container_id", "image_id", "project", "service", "running", "privileged", "network_mode", "network_mode_raw", "network_namespace_container_id", "networks", "inherited_networks", "published_ports", "mounts", "capabilities", "devices", "pid_mode", "ipc_mode", "entrypoint", "command", "user", "read_only", "security_opt"],
+      "properties": {
+        "container_id": {"$ref": "#/$defs/id"}, "image_id": {"$ref": "#/$defs/imageId"},
+        "project": {"type": "string", "minLength": 1}, "service": {"type": "string", "minLength": 1},
+        "running": {"const": true}, "privileged": {"const": false},
+        "network_mode": {"type": "string", "minLength": 1},
+        "network_mode_raw": {"type": "string", "minLength": 1},
+        "network_namespace_container_id": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "networks": {"$ref": "#/$defs/serviceNetworkMap"},
+        "inherited_networks": {"$ref": "#/$defs/serviceNetworkMap"},
+        "published_ports": {"const": []}, "mounts": {"type": "array"}, "capabilities": {"const": []},
+        "devices": {"const": []}, "pid_mode": {"const": "private"}, "ipc_mode": {"const": "private"},
+        "entrypoint": {"type": "array", "items": {"type": "string"}}, "command": {"type": "array", "items": {"type": "string"}},
+        "user": {"type": "string", "pattern": "^[1-9][0-9]*:[1-9][0-9]*$"}, "read_only": {"const": true},
+        "security_opt": {"$ref": "#/$defs/securityOpt"}
+      }
+    }
+  }
+}

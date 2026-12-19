@@ -1,0 +1,6 @@
+services:
+  profile-control-init:
+    image: ${A22N_CONTROL_INIT_IMAGE:?Set the verified 0.15.28 profile API image ID}
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/python"]
+    command: ["-B", "-m", "profiles_registry_init"]

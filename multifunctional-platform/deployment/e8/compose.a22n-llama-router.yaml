@@ -1,0 +1,20 @@
+# A22-N only: the image archive is independently pinned in a22n-runtime-image.lock.json.
+services:
+  llama-router:
+    image: ${A22N_LLAMA_ROUTER_IMAGE:?Set the pinned local alias for the target ID in a22n-runtime-image.lock.json}
+    pull_policy: never
+  news-prepare:
+    image: ${A22N_NEWS_PREPARE_IMAGE:?Set the image from a22n-runtime-image.lock.json}
+    build: !reset null
+  news-prepare-schema:
+    image: ${A22N_NEWS_PREPARE_IMAGE:?Set the image from a22n-runtime-image.lock.json}
+    build: !reset null
+  news-metrics-role-init:
+    image: ${A22N_NEWS_PREPARE_IMAGE:?Set the image from a22n-runtime-image.lock.json}
+    build: !reset null
+  news-prepare-opencode:
+    image: ${A22N_NEWS_PREPARE_IMAGE:?Set the image from a22n-runtime-image.lock.json}
+    build: !reset null
+  model-gateway:
+    image: ${A22N_MODEL_GATEWAY_IMAGE:?Set the image from a22n-runtime-image.lock.json}
+    build: !reset null

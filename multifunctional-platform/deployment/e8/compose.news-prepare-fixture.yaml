@@ -1,0 +1,46 @@
+networks:
+  ai_internal: !override
+    external: true
+    name: ${MODEL_BACKEND_NETWORK:?Set the isolated router backend network}
+
+services:
+  llama-router:
+    # Compose resolves relative paths against the first file, in profiles/.
+    volumes:
+      - type: bind
+        source: ${E8_MODELS_DIR:?Set the verified model bundle}/llama_router_entry.py
+        target: /opt/e2/llama_router_entry.py
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${E8_MODELS_DIR:?Set the verified model bundle}/models.lock.json
+        target: /opt/e2/models.lock.json
+        read_only: true
+        bind: {create_host_path: false}
+
+  news-metrics-role-init:
+    environment:
+      EDITORIAL_DATABASE_HOST: ${E8_FIXTURE_DATABASE_HOST:?Set the isolated fixture database alias}
+
+  news-prepare:
+    environment:
+      EDITORIAL_STORAGE_ADMISSION_MODE: synthetic_test
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
+      E8_SYNTHETIC_TRANSPORT: "1"
+      EDITORIAL_PREPARE_TICK_SECONDS: "300"
+    networks: !override
+      - editorial_db
+      - control_db
+      - news_db
+      - profile_model
+    volumes: !override
+      - ${EDITORIAL_SETTINGS_ROOT:?Set the isolated fixture settings tree}:/srv/editorial:ro
+      - ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set scoped synthetic admission inputs}:/run/storage-admission:ro
+      - ${E8_NEWS_OPENCODE_RUNTIME_HOST_DIR:?Set isolated writable OpenCode runtime}:/srv/editorial/data/opencode-runtime
+      - ${E8_NEWS_OPENCODE_REQUESTS_HOST_DIR:?Set isolated writable OpenCode requests}:/srv/editorial/data/opencode-requests
+
+  news-prepare-opencode:
+    volumes: !override
+      - ${EDITORIAL_SETTINGS_ROOT:?Set the isolated fixture settings tree}:/srv/editorial:ro
+      - ${E8_NEWS_OPENCODE_RUNTIME_HOST_DIR:?Set isolated writable OpenCode runtime}:/srv/editorial/data/opencode-runtime
+      - ${E8_NEWS_OPENCODE_REQUESTS_HOST_DIR:?Set isolated writable OpenCode requests}:/srv/editorial/data/opencode-requests

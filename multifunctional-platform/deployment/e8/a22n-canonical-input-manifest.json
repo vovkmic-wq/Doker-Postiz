@@ -1,0 +1,831 @@
+{
+  "schema_version": 1,
+  "manifest_id": "a22n-news-ru-e8-model-fixture",
+  "scope": "candidate-only-e8-model-fixture-not-production-stack",
+  "status": "incomplete",
+  "agent_version": "0.15.28",
+  "vm113_source_bundle_probe": {
+    "scope": "offline-linux-render-only",
+    "pinned_source_archive_sha256": "7a0c665dd8dae4398eaf7249d7aafd10a5c6333212b289e464c89b7c86dd54ab",
+    "compose_cli_version": "5.5.1",
+    "compose_plugin_sha256": "db1889184726840f75c4f9c001048430d4f25b3be3cb084d3ddd762bc0aed576",
+    "effective_config_sha256": "639bec1a80c192abfb0bbf503cf9fc3637e6bb990735410cc05bd82c6e9b196e",
+    "input_sha256": {
+      "deployment/postiz-max/editorial.controller.ts": "4151e7e9a012ce25bc3d833861f44ebc75765de46e86d222438a41d7c72c3293",
+      "pyproject.toml": "33aa2c9f875fb3ba8ef242c3ef2729486068acb5d415af887c195d646e3a31a4",
+      "requirements-dev.lock": "3be1c1dd01c8c7d7c40a50f5cdb9269419ba44b06792ca2c5ffa09febd14f6ad",
+      "profiles/prompts/NEWS_RU_VERIFY.md": "23f5e7c353008573bf219d76c2ae528c2674e2f39d243c07a38dd28a80531cca",
+      "profiles/Dockerfile.news-prepare": "a85ab974dc2cc298114355ee97cec779f6ec1b0fb3f6459b22b3e67d40803378"
+    }
+  },
+  "fixture_compose_inputs_in_merge_order": [
+    {
+      "path": "multifunctional-platform/profiles/compose.news-prepare.yaml",
+      "sha256": "1ef749030a0b542c3f0e3a1aa8199bb08f89c52afb1c066127e0f55ad4ed7397"
+    },
+    {
+      "path": "multifunctional-platform/deployment/e2/compose.llama-router.yaml",
+      "sha256": "365627fbd6b05e2385d8c9aa182fce34b97a749bc6b4368a37ba61fdcbcc61bd"
+    },
+    {
+      "path": "multifunctional-platform/deployment/e8/compose.a22n-llama-router.yaml",
+      "sha256": "822e181aa3d50dbf0f70fa644615d616ce4d11653e6b1d14adb36889efedefb6"
+    },
+    {
+      "path": "multifunctional-platform/profiles/compose.news-prepare-ru.yaml",
+      "sha256": "0f1cb560d2dc1191199f7057a1ba5e54261d977ec32a3a18bfb2ac194500bf87"
+    },
+    {
+      "path": "multifunctional-platform/deployment/e8/compose.news-prepare-fixture.yaml",
+      "sha256": "177f1cd0c9f0bcbef98cc2d087438f1b4aed8722961dc9f1d90e46b7520884aa"
+    }
+  ],
+  "known_fixture_roles": {
+    "llama-router": "model_router",
+    "news-prepare": "prepare_worker",
+    "news-prepare-schema": "one_shot_schema_initializer",
+    "news-metrics-role-init": "one_shot_role_initializer",
+    "news-prepare-opencode": "opencode_service_sidecar",
+    "model-gateway": "per_profile_model_gateway"
+  },
+  "production_acceptance_compose_inputs": {
+    "status": "not_established",
+    "related_fragments_not_yet_merged": [
+      "multifunctional-platform/deployment/e1/compose.yaml",
+      "multifunctional-platform/deployment/e1/compose.postiz.yaml",
+      "multifunctional-platform/deployment/e1/compose.integration.yaml",
+      "multifunctional-platform/profiles/compose.news-poll-worker.yaml",
+      "multifunctional-platform/profiles/compose.profile-api.yaml",
+      "multifunctional-platform/profiles/compose.news-prepare.yaml",
+      "multifunctional-platform/profiles/compose.news-prepare-ru.yaml",
+      "multifunctional-platform/deployment/e2/compose.llama-router.yaml",
+      "multifunctional-platform/deployment/e8/compose.a22n-llama-router.yaml",
+      "multifunctional-platform/deployment/e8/compose.news-prepare-fixture.yaml"
+    ],
+    "expected_runtime_services_from_sources": [
+      "postiz-db",
+      "redis",
+      "elasticsearch",
+      "temporal",
+      "postiz",
+      "editorial-api",
+      "editorial-integration",
+      "profile-api",
+      "news-poll-worker",
+      "news-metrics-role-init",
+      "news-prepare-schema",
+      "news-prepare",
+      "news-prepare-opencode",
+      "model-gateway",
+      "llama-router"
+    ],
+    "note": "Historical pre-overlay source estimate only; not the selected offline candidate inventory. The current 18-default-service render and exact Compose input order are recorded in offline_full_merge_probe. No accepted full production Compose merge or pins have been established."
+  },
+  "candidate_e1_runtime_inputs": {
+    "status": "offline_candidate_only_not_in_production_acceptance_merge",
+    "compose_inputs_in_merge_order": [
+      "multifunctional-platform/deployment/e1/compose.postiz-runtime.yaml",
+      "multifunctional-platform/deployment/e1/compose.editorial-runtime.yaml"
+    ],
+    "supporting_source": [
+      "multifunctional-platform/deployment/e1/prepare_worker.py",
+      "multifunctional-platform/deployment/e1/test_editorial_runtime_compose.py",
+      "multifunctional-platform/deployment/e1/runtime_preflight.py",
+      "multifunctional-platform/deployment/e1/image-receipt.schema.json",
+      "multifunctional-platform/deployment/e1/test_runtime_preflight.py"
+    ],
+    "default_service_count": 8,
+    "default_services": [
+      "editorial-api",
+      "editorial-db",
+      "editorial-integration",
+      "elasticsearch",
+      "postiz",
+      "postiz-db",
+      "redis",
+      "temporal"
+    ],
+    "postiz_image_pin_scope": "The recorded Postiz 2.25.1 digest identifies only the Postiz service image; all other variable image refs and missing receipts keep this candidate non-production.",
+    "notes": [
+      "Offline config rendering only; no containers are created or started.",
+      "This isolated eight-service E1 candidate is not the selected NEWS RU stack. The E8 offline_full_merge_probe below is the selected 18-default-service candidate after profile/E3/E8 overlays; neither is production acceptance.",
+      "For this standalone E1 candidate, profile-api and model-gateway are absent; the selected E8 candidate adds E3 profile-api and an E8 model gateway separately. E1 image/launcher receipts, secret-file handling, database migration/backup and runtime evidence remain unavailable.",
+      "Compose variables are placeholders and do not enforce digest or approved receipt; offline runtime preflight code exists, but production pins and all eight approved receipts are absent and fail closed before Docker inspection.",
+      "Runtime preflight can only issue local read-only docker image inspect after all static gates; its result is informational and does not authorize execution.",
+      "The pinned Postiz image digest does not pin the other seven service images or grant approval for the E1 candidate as a whole.",
+      "Do not promote this candidate into production_acceptance_compose_inputs or change manifest status to complete."
+    ]
+  },
+  "offline_full_merge_probe": {
+    "status": "rendered_candidate_only_not_production_acceptance",
+    "agent_version": "0.15.28",
+    "render": "docker compose config --format json; synthetic env; no create/up/run/build",
+    "scope_boundary": {
+      "production_architecture_status": "required_not_established",
+      "production_projects": "separate_compose_projects",
+      "control_plane": {
+        "owner": "separate_control_plane_project",
+        "network_policy": "owner creates internal=true network; NEWS references it as external=true",
+        "network_identity": "not_established",
+        "owner_receipt_sha256": null
+      },
+      "news_project": {
+        "profile_services": [
+          "profile-api",
+          "news-poll-worker",
+          "news-prepare"
+        ],
+        "external_control_network_services": [
+          "profile-api"
+        ],
+        "contains_postiz": false,
+        "contains_opencode": false,
+        "contains_control_database": false,
+        "control_network_reference": "external=true; exact owner identity/receipt unavailable"
+      },
+      "single_project_render_classification": "synthetic_model_fixture_only",
+      "single_project_render_is_production_acceptance": false,
+      "external_network_execution_support": "offline validator implemented; runtime execution remains fail-closed",
+      "two_project_offline_manifest": {
+        "path": "deployment/e8/news-control-plane-compose-manifest.json",
+        "status": "offline_topology_validated_runtime_unverified",
+        "runtime_authorized": false
+      },
+      "production_start_order": [
+        "control_plane_owner",
+        "news_profile"
+      ],
+      "start_order_rule": "The separate control-plane owner must establish and inspect its internal network before NEWS references it as external; this order is architecture only, not execution authorization."
+    },
+    "offline_test": "deployment/e8/test_news_full_merge_inventory.py",
+    "default_service_count": 18,
+    "default_services": [
+      "editorial-db-init",
+      "elasticsearch",
+      "llama-router",
+      "model-gateway",
+      "news-metrics-role-init",
+      "news-poll-worker",
+      "news-prepare",
+      "news-prepare-opencode",
+      "news-prepare-schema",
+      "platform-image-check",
+      "postgres",
+      "postiz",
+      "postiz-db",
+      "profile-api",
+      "profile-control-init",
+      "profile-control-postgres",
+      "redis",
+      "temporal"
+    ],
+    "optional_profile_services": {
+      "provision": [
+        "profile-control-role-init"
+      ]
+    },
+    "resulting_network_keys": [
+      "ai_internal",
+      "bff",
+      "control",
+      "control_db",
+      "editorial",
+      "editorial_db",
+      "fixture",
+      "news_db",
+      "opencode_rpc",
+      "private",
+      "profile_model"
+    ],
+    "service_roles": {
+      "editorial-db-init": "per_instance_schema_initializer",
+      "elasticsearch": "postiz_search_backend",
+      "llama-router": "pinned_model_router",
+      "model-gateway": "per_profile_model_gateway",
+      "news-metrics-role-init": "one_shot_news_metrics_role_initializer",
+      "news-poll-worker": "news_source_poll_worker",
+      "news-prepare": "news_russian_prepare_worker",
+      "news-prepare-opencode": "news_prepare_opencode_sidecar",
+      "news-prepare-schema": "one_shot_news_schema_initializer",
+      "platform-image-check": "one_shot_control_image_version_check",
+      "postgres": "generated_per_instance_editorial_postgres",
+      "postiz": "postiz_ui_and_bff",
+      "postiz-db": "postiz_database",
+      "profile-api": "e3_profile_api_editorial_and_profile_bff",
+      "profile-control-init": "one_shot_profile_control_schema_initializer",
+      "profile-control-postgres": "profile_control_database",
+      "redis": "postiz_cache",
+      "temporal": "postiz_workflow_engine",
+      "profile-control-role-init": "opt_in_profile_control_role_provisioner"
+    },
+    "published_ports": [],
+    "external_networks_scope": "historical_single_project_fixture_diagnostic_only",
+    "external_networks": [
+      {
+        "key": "bff",
+        "scope": "historical_single_project_fixture_diagnostic_only",
+        "name_source": "EDITORIAL_API_NETWORK",
+        "expected_name": "editorial-api-<instance_id>",
+        "unresolved": "the per-instance network must exist and its live attachment must be independently verified before Postiz/API start"
+      },
+      {
+        "key": "control",
+        "scope": "historical_single_project_fixture_diagnostic_only",
+        "name_source": "EDITORIAL_CONTROL_NETWORK_NAME",
+        "unresolved": "generated per-instance fragment marks this external while control-plane source defines an internal network under the same key"
+      },
+      {
+        "key": "control_db",
+        "scope": "historical_single_project_fixture_diagnostic_only",
+        "name_source": "NEWS_PREPARE_CONTROL_DB_NETWORK",
+        "unresolved": "no included database service is attached to this logical network"
+      },
+      {
+        "key": "editorial",
+        "scope": "historical_single_project_fixture_diagnostic_only",
+        "name_source": "EDITORIAL_INTERNAL_NETWORK",
+        "unresolved": "poll worker's external route has no included owner/database proof"
+      },
+      {
+        "key": "editorial_db",
+        "scope": "historical_single_project_fixture_diagnostic_only",
+        "name_source": "NEWS_PREPARE_EDITORIAL_DB_NETWORK",
+        "unresolved": "no included NEWS/editorial database service is attached to this logical network"
+      },
+      {
+        "key": "news_db",
+        "scope": "historical_single_project_fixture_diagnostic_only",
+        "name_source": "NEWS_PREPARE_NEWS_DB_NETWORK",
+        "unresolved": "no included NEWS database service is attached to this logical network"
+      }
+    ],
+    "network_membership_graph": {
+      "status": "offline_render_only_not_runtime_ownership_evidence",
+      "scope": "historical_single_project_fixture_diagnostic_only",
+      "direct_services_by_network": {
+        "ai_internal": [
+          "llama-router",
+          "model-gateway"
+        ],
+        "bff": [
+          "postiz",
+          "profile-api"
+        ],
+        "control": [
+          "profile-api",
+          "profile-control-init",
+          "profile-control-postgres"
+        ],
+        "control_db": [
+          "news-prepare"
+        ],
+        "editorial": [
+          "news-poll-worker"
+        ],
+        "editorial_db": [
+          "news-prepare"
+        ],
+        "fixture": [
+          "elasticsearch",
+          "postiz",
+          "postiz-db",
+          "redis",
+          "temporal"
+        ],
+        "news_db": [
+          "news-metrics-role-init",
+          "news-prepare",
+          "news-prepare-schema"
+        ],
+        "opencode_rpc": [
+          "news-prepare",
+          "news-prepare-opencode"
+        ],
+        "private": [
+          "editorial-db-init",
+          "postgres",
+          "profile-api"
+        ],
+        "profile_model": [
+          "model-gateway",
+          "news-prepare-opencode"
+        ]
+      },
+      "namespace_inherited_services_by_network": {
+        "ai_internal": [],
+        "bff": [],
+        "control": [],
+        "control_db": [],
+        "editorial": [],
+        "editorial_db": [],
+        "fixture": [],
+        "news_db": [],
+        "opencode_rpc": [],
+        "private": [],
+        "profile_model": []
+      },
+      "sidecar_inherits_database_routes": false,
+      "sidecar_risk": "Rendered direct memberships isolate the sidecar from DB/control networks; live owner identity, IP assignment, endpoint connectivity and deny-path probes are unverified.",
+      "control_network_owner": "shared_control_plane_project",
+      "control_network_local_copy_allowed": false,
+      "control_network_compose_status": "historical_single_project_coalescing_not_executable",
+      "control_network_compose_status_diagnostic_only": true
+    },
+    "resolved_candidate_evidence": [
+      "The RU overlay sets EDITORIAL_NEWS_TRANSLATION_MODE=none and removes the madlad_runtime attachment.",
+      "The NEWS worker dependency and selected A22 overlay use service name model-gateway; compose.news-russian-gateway.yaml is excluded because it defines a different news-model-gateway service.",
+      "A separate candidate-only network override attaches model-gateway to profile_model and E2 ai_internal, gives it a healthy dependency on llama-router, and removes the model_backend external network definition.",
+      "A separate candidate-only E3 profile-api overlay removes the E1 editorial-api, editorial-db, and editorial-integration services, reuses generated postgres/editorial-db-init plus the profile-api secret-file DSN, and points Postiz at the verified Postiz BFF route http://profile-api:18092/internal/editorial.",
+      "A final candidate-only image overlay sets Postiz to the immutable E3 2.26.0 VM100 test image ID sha256:7d3c7ad67d9399845b8956621c0c5f56be777b8a6d82136cd83be0bc476f7082. The hash-snapshotted E3 README documents its test tag, package commit, archive SHA, READY receipt SHA, and prior VM100 build/runtime read-back. The offline regression checks those text fields only; it does not parse receipt bytes or verify an image attestation. This does not pin the remaining services or establish production acceptance.",
+      "Postiz is attached to its fixture infrastructure and the generated per-instance bff network, but not the E3 private DB network; the E3 profile-api remains on private, control, and bff.",
+      "The Postiz BFF route is grounded in deployment/postiz-max/editorial.controller.ts (including profile-instances/profile-target-bindings forwarding) and compose.profiles-ui.yaml. The candidate attaches Postiz to the exact generated external per-instance bff network; this is source-contract evidence, not browser read-back.",
+      "The synthetic render reports zero published ports.",
+      "compose.news-prepare-fixture.yaml and fixture-db are excluded.",
+      "A candidate-only NEWS RU override separates worker and OpenCode network namespaces: worker joins required external DB/control networks plus internal opencode_rpc; OpenCode joins opencode_rpc plus profile_model only and binds the exact pinned private IPv4 assigned on opencode_rpc. No host port is published. The wrapper reuses the 0.15.28 OpenCode 2.0.17 binary by exact SHA, writes only its Basic-auth access receipt to a dedicated sidecar-RW/worker-RO volume, keeps gateway-token/config runtime sidecar-only, keeps request evidence worker-only, and shares a separate session workspace at the exact 0.15.28 location.directory path with worker RO and sidecar RW. The derived RPC image ID/build receipt is absent, so the manifest remains incomplete.",
+      "RU/no-translation draft now uses raw news-ru-draft-segments-v1 and deterministic local projection; this is candidate-only source evidence pending a rebuilt/reviewed image, not approval or a live acceptance.",
+      "RU/no-translation draft uses raw news-ru-draft-segments-v1, deterministic trusted-context projection, and immutable prompt-prefix SHA-256 b17184bb72be2ec3c860b19b1d5fccb8f54ffc9d35e3c77cb80d938f05c037fb; candidate only, pending rebuilt/reviewed image and acceptance.",
+      "NEWS RU segments v1 binds both immutable draft-prefix SHA-256 b17184bb72be2ec3c860b19b1d5fccb8f54ffc9d35e3c77cb80d938f05c037fb and independent verify-prefix SHA-256 e7fd9af3fa7a66bcf6ec370b3cee69dfebcaaa2dc90c8fe914e82bf0b3d1cb0e; replay pairs versions; historical rows without markers retain legacy replay.",
+      "NEWS RU draft v2 binds a new immutable prompt SHA-256 2c5b89e3d07e13c165a079c102201fe811e6ea742fb56accd290a5aef5ca0ea5; the synthetic few-shot keeps source digits literal and derives no URL/IDs. New attempts use v2; v1 replay pins and legacy rows remain unchanged. Candidate provenance only; no inference or production acceptance is established."
+    ],
+    "unresolved_service_conflicts": [
+      "The selected E1 editorial API/database/generic worker duplicates are removed; the E3 generated postgres is the sole editorial application database, Postiz keeps its separate postiz-db, E8 news-prepare is the only preparation owner, and E5 news-poll-worker remains the ingestion owner.",
+      "E1 Postiz services still share the broad internal network named fixture instead of a reviewed isolated Postiz backend network; the BFF network is an additional per-instance external dependency.",
+      "The generated per-instance BFF attachment is source-verified but has not passed isolated Postiz browser read-back against this full candidate."
+    ],
+    "unresolved_security_and_provenance": [
+      "E3 profile-api reads the editorial DSN and internal key from secret files; Postiz's BFF key is also configured as a secret file, but secret bytes, owner/mode, and key parity are not independently validated by this offline render.",
+      "The model-gateway policy/token secret contents and actual router target are not independently validated; Compose network attachment alone does not prove model authorization or traffic behavior.",
+      "Generated instance mounts use bind.create_host_path=true, so absent host mounts are not fail-closed.",
+      "The remaining E1 Redis/Elasticsearch/Temporal/application image variables are candidate placeholders. The selected E8 overlay pins Postiz to one E3 VM100 test image only; no production image approvals or verified receipt set exists for Postiz or the remaining selected services.",
+      "A22 runtime-image.lock.json is scoped to a NEWS RU Inspur test candidate, not a production image receipt set.",
+      "External database/control network identities and ACLs, secret file ACLs, database migration/backup/restore, and full UI/API browser read-back remain unaccepted.",
+      "The candidate RPC graph is an offline Compose rendering only: no runtime network IDs/attachments, DNS resolution, listener bind, auth read-back, no-redirect check or negative reachability probe has been observed. The per-instance subnet/IP must be checked against external bridge ownership before runtime.",
+      "The NEWS-specific OpenCode RPC wrapper image has no image ID/build receipt and is not included in the exact A22 runtime image lock; source and binary hashes are provenance/build checks, not image approval or runtime acceptance.",
+      "The shared session workspace is mounted read-only in the worker and writable in OpenCode; session state ownership, quotas, retention and behavior under actual OpenCode requests need separate review. Access credentials are separated from the token-bearing runtime volume, but no runtime owner/mode/readback has been proven."
+    ],
+    "conclusion": "The 18-service single-project render is a synthetic model/dependency fixture only, not production topology or acceptance. Production must use separate Compose projects with an externally owned internal control network referenced by NEWS; the NEWS project contains only profile-api, news-poll-worker, and news-prepare. Owner identity/receipt and cross-project network reachability remain unestablished. The fixture still has unresolved image pins, secrets, gateway policy, generated mounts, database recovery, runtime network/DNS/auth/no-redirect/reachability, session workspace, and UI/API browser read-back. Keep the manifest incomplete and do not start a Compose project.",
+    "provenance": {
+      "compose_cli_version": "5.5.1",
+      "compose_plugin_sha256": "3164a73bb589bbd40b4b905338c2381429e0a96cc056e6c99c985d59ff235695",
+      "compose_linux_amd64_artifact_url": "https://github.com/docker/compose/releases/download/v5.5.1/docker-compose-linux-x86_64",
+      "compose_linux_amd64_artifact_sha256": "db1889184726840f75c4f9c001048430d4f25b3be3cb084d3ddd762bc0aed576",
+      "compose_linux_amd64_digest_source": "GitHub release asset digest, independently matched by SHA-256 on Inspur VM102; read-only config render only",
+      "python": {
+        "implementation": "cpython",
+        "version": "3.12.0",
+        "platform": "win32",
+        "machine": "AMD64"
+      },
+      "unsupported_host_policy": "The full offline receipt test skips before snapshot creation unless the host is exactly CPython 3.12.0 on win32 AMD64; the skip is not Linux/macOS acceptance.",
+      "pinned_host_compose_drift_policy": "On the pinned host, missing standalone Compose, Compose version mismatch, or executable SHA mismatch is a test failure, never a skip.",
+      "python_packages": {
+        "httpx": "0.28.1",
+        "jsonschema": "4.26.0",
+        "pytest": "9.1.1",
+        "PyYAML": "6.0.3"
+      },
+      "generator_inputs": [
+        {
+          "path": "profiles/instance_plan.py",
+          "sha256": "4506a6f24ea3354dcf1d591683be93e9949e01e7d10bcc3ddea74503bf648065"
+        },
+        {
+          "path": "profiles/compose.control-plane.yaml",
+          "sha256": "16904bf217d6f43406e08d403440c3a478c2820b9ff1d4fb4bf1c637bae5b325"
+        },
+        {
+          "path": "profiles/registry.py",
+          "sha256": "f7b3a5dad23bacd8614e0a0e60875f405a4353d990e1fd7134c9dd50b4deba1e"
+        },
+        {
+          "path": "profiles/validate_profiles.py",
+          "sha256": "5ef4ee453899923ba0724226cd780ae07c1a55b914c6919a75a5fbcb0bf5cdfe"
+        },
+        {
+          "path": "profiles/profile.schema.json",
+          "sha256": "50beb8d2d6e0f949b9a7f22e454de92f03ce423c0cecf1bb801d2b0bf497e0ed"
+        },
+        {
+          "path": "profiles/recipe_editorial_plan.py",
+          "sha256": "775c20dae205f0355edaa01c78ea55bb14db648bb25f7e5446be89314611eaf3"
+        },
+        {
+          "path": "profiles/recipe_task_contract.py",
+          "sha256": "756d2c77a4ed0344f2c9e1effebe56e6bca1b2eefbdebad4880878fc9e261ab1"
+        },
+        {
+          "path": "profiles/recept_http.py",
+          "sha256": "e986e44f50a96d12c8de63880484f9b34e14b9bef3d967ce60823069823523fa"
+        }
+      ],
+      "contract_artifacts": [
+        {
+          "path": "contracts/recipes-v1/specs/integration/schemas.json",
+          "sha256": "616047ed9866cf73aa02f209147df331b6f14d29a01a45305a80c8c90122905c"
+        },
+        {
+          "path": "contracts/recipes-v1/specs/integration/openapi.json",
+          "sha256": "f92c96f36e8165adeb38169ca698d762517513c506a51b350172d0077019c4dd"
+        },
+        {
+          "path": "contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json",
+          "sha256": "3bb1bb2b368aa2b7e1263eccd83220f99b296073361cbe993056f7d3384762ab"
+        }
+      ],
+      "profile_examples": [
+        {
+          "path": "profiles/examples/finance.json",
+          "sha256": "54ad50f06f4d13948460a889940fe42c2de462a3e48ae572d30d66176c60934a"
+        },
+        {
+          "path": "profiles/examples/news-ru-no-translation.json",
+          "sha256": "a7363b852ded2bf50333bd353eb7f957be75a071d717a1d54f4ace031d7f832a"
+        },
+        {
+          "path": "profiles/examples/recipes.json",
+          "sha256": "c40cd87e232c0a31f1f9aecc9ee0cc56e8ed5b6930c5010828406865c04c342a"
+        },
+        {
+          "path": "profiles/examples/science.json",
+          "sha256": "05e324c2815a3840b27c94dc11210fe1f71e69aaf67356d21163eb082ee09ec2"
+        },
+        {
+          "path": "profiles/examples/trend-media.json",
+          "sha256": "5bf8e1749663c4e504dd54b7a0876d666a5f1cffd6ec2afce21baf7d6b7933b9"
+        }
+      ],
+      "runtime_file_inputs": [
+        {
+          "path": "deployment/e8/a22n-runtime-image.lock.schema.json",
+          "sha256": "8c60761b8ce05b4835ea80293085c973c920eab7f0f69b5959311ec73bbe265f"
+        },
+        {
+          "path": "deployment/e8/a22n-runtime-image.lock.json",
+          "sha256": "fa9f6fee3b38a64fb9b377b9af3eed25d85101298ba350a3857a0deecded4004"
+        },
+        {
+          "path": "deployment/e8/a22n_runtime_image_pin.py",
+          "sha256": "1e54c13240a3c33ca180e761284a69b3d095c46761cdb48a5b3e28ba7f344172"
+        },
+        {
+          "path": "deployment/e8/run_news_model_fixture.sh",
+          "sha256": "fede35e58fe066355ee0ad07eb2ada2dce49ea4e43531f4499a104a57f325da5"
+        },
+        {
+          "path": "deployment/e8/compose.a22n-llama-router.yaml",
+          "sha256": "822e181aa3d50dbf0f70fa644615d616ce4d11653e6b1d14adb36889efedefb6"
+        },
+        {
+          "path": "deployment/e1/prepare_worker.py",
+          "sha256": "046a09f3b5f54aae746e50acbab5ced7767e60a7673fa39600ab798b940454f2"
+        },
+        {
+          "path": "deployment/e8/Dockerfile.news-opencode-rpc",
+          "sha256": "74baa09ecada722c254083e35ff9c25f1739c0f322c1f2a3535ae87a45f56a46"
+        },
+        {
+          "path": "deployment/e8/serve_news_opencode.py",
+          "sha256": "d499030399293d14cc2ddca8455800b920b90b7b19d87e8286da349617b39023"
+        },
+        {
+          "path": "profiles/news_model_editor.py",
+          "sha256": "85d1a83689ead804969145b2b9abbbcc26bd6613b6433a7a88a645a643b03e9f"
+        },
+        {
+          "path": "profiles/prompts/NEWS_RU_VERIFY.md",
+          "sha256": "70a800cbbbff008c0735f348d2e127623bc5cf94fb926de0306a60b258de0086"
+        },
+        {
+          "path": "profiles/prompts/NEWS_RU_DRAFT.md",
+          "sha256": "49e22fe2d804f0f9f5cb9b28254594cdb13a47ab6fa6c187f9feed99bffee79c"
+        },
+        {
+          "path": "profiles/prompts/NEWS_RU_DRAFT_V2.md",
+          "sha256": "8cbc1c585f65c33da1ac07f49be0e83000e6e42f428aba9fd1385d3ddbd8c089"
+        },
+        {
+          "path": "profiles/prompts/NEWS_RU_DRAFT_V3.md",
+          "sha256": "3f80a40e6bc5d136bad8581dbbacf6366ef246a8cdf3914abf65733d01bf3629"
+        },
+        {
+          "path": "profiles/prompts/NEWS_RU_DRAFT_V4.md",
+          "sha256": "15da1c98e4e88b0de0105c38b0d769d1a6028e81a1d9a6faad9303becf5946ca"
+        },
+        {
+          "path": "profiles/Dockerfile.news-prepare",
+          "sha256": "de45f09f454349e4979afe4bc449aa315987ac1034c2c63d026ee4cfcf9bdbd8"
+        },
+        {
+          "path": "profiles/model_gateway_service.py",
+          "sha256": "f5787f7a496bdbe3f17c947403674e8eaf7d72235ea2d8c0a0e3b7ae19542dd2"
+        },
+        {
+          "path": "profiles/news_opencode_native.py",
+          "sha256": "8ae86e80dd3a0fc1f2fb50b29bea4a6d711b2f573ba4e471c91002fb93c87dd5"
+        },
+        {
+          "path": "profiles/news_opencode_native_rpc.py",
+          "sha256": "d5b21e4e7e5889c738dd4a94e4748580122a6c318a086770070c4c2f9282d5c7"
+        },
+        {
+          "path": "profiles/news_prepare_runner.py",
+          "sha256": "d35cd21b607a490d70e9e4f5d882c8a087de5ee4a9edc373bbe6350224d68a35"
+        },
+        {
+          "path": "profiles/news_ru_draft.py",
+          "sha256": "d909b74bd929e35189bd84eec4c8e9db8e568b003937a6b91d0da8abd3c9eed7"
+        },
+        {
+          "path": "profiles/news_review_evidence.py",
+          "sha256": "554fe9b1f9111c3c9a5b428638be355a7ec0434d627b30abb3ff42f39facd348"
+        }
+      ],
+      "source_contract_inputs": [
+        {
+          "path": "deployment/postiz-max/editorial.controller.ts",
+          "sha256": "f3ca43cb952704753c821f0c51eaa77869c91e1f1502710745fd3b5e4b9147d8"
+        },
+        {
+          "path": "deployment/postiz-max/compose.profiles-ui.yaml",
+          "sha256": "3d4b8525a8084f6d6b6a1ca169660c866eb6f90a60351543240235dfc38de372"
+        }
+      ],
+      "environment_inputs": [
+        {
+          "path": "pyproject.toml",
+          "sha256": "5b663d6cb11fe334513b89f973e13b9f6944cfedb851c9e48f684458b5cb8a75"
+        },
+        {
+          "path": "requirements.lock",
+          "sha256": "3ae40174ad6b3b676c6eeefeee1335462e6d19166ca570969934868ddb7ed244"
+        },
+        {
+          "path": "requirements-dev.lock",
+          "sha256": "31098a2bf1eb0f3d6014f8930faecad625ccb515f9b16a4cd9130acd70af57c3"
+        }
+      ],
+      "generated_compose_artifacts": [
+        {
+          "id": "control",
+          "path": "generated/control.yaml",
+          "producer": "profiles/instance_plan.py::render_control_plane_compose",
+          "sha256": "6714774d420b78b7c1b0bc3d9a648139df5766204744a54ee77351fdcc5b8c88"
+        },
+        {
+          "id": "instance",
+          "path": "generated/instance.yaml",
+          "producer": "profiles/instance_plan.py::render_instance_compose(news-ru-template)",
+          "sha256": "6824f40f0b3a0cbd326247ecb33a983aa729447584af234ee9ba5c0d28abd1f6"
+        },
+        {
+          "id": "role",
+          "path": "generated/role.yaml",
+          "producer": "profiles/instance_plan.py::render_role_provision_compose(news-ru-template)",
+          "sha256": "4b25a7e6ae81013066f54eed18934972253603a5b737b77a87dfe0a6a830d763"
+        }
+      ],
+      "generated_artifacts_scope": "snapshot_regression_provenance_only_not_production_pins",
+      "compose_inputs_in_order": [
+        {
+          "kind": "generated",
+          "id": "control",
+          "producer": "profiles/instance_plan.py::render_control_plane_compose",
+          "sha256": "6714774d420b78b7c1b0bc3d9a648139df5766204744a54ee77351fdcc5b8c88"
+        },
+        {
+          "kind": "generated",
+          "id": "instance",
+          "producer": "profiles/instance_plan.py::render_instance_compose(news-ru-template)",
+          "sha256": "6824f40f0b3a0cbd326247ecb33a983aa729447584af234ee9ba5c0d28abd1f6"
+        },
+        {
+          "kind": "generated",
+          "id": "role",
+          "producer": "profiles/instance_plan.py::render_role_provision_compose(news-ru-template)",
+          "sha256": "4b25a7e6ae81013066f54eed18934972253603a5b737b77a87dfe0a6a830d763"
+        },
+        {
+          "kind": "source",
+          "path": "deployment/e1/compose.postiz-runtime.yaml",
+          "sha256": "20b48c3517ea2ee6ef157bfe246813068b783f4951ec54a8331bd51ab7d103af"
+        },
+        {
+          "kind": "source",
+          "path": "deployment/e1/compose.editorial-runtime.yaml",
+          "sha256": "49e4e11617cea84cd01644e6d147822999377c7cd644cd3d4f785c9577a1dd3d"
+        },
+        {
+          "kind": "source",
+          "path": "profiles/compose.news-poll-worker.yaml",
+          "sha256": "570bab10bbd3a332539f17528346f7e76f107996f7c8d2064c11507e0d4427d9"
+        },
+        {
+          "kind": "source",
+          "path": "profiles/compose.news-prepare.yaml",
+          "sha256": "1ef749030a0b542c3f0e3a1aa8199bb08f89c52afb1c066127e0f55ad4ed7397"
+        },
+        {
+          "kind": "source",
+          "path": "deployment/e2/compose.llama-router.yaml",
+          "sha256": "365627fbd6b05e2385d8c9aa182fce34b97a749bc6b4368a37ba61fdcbcc61bd"
+        },
+        {
+          "kind": "source",
+          "path": "deployment/e8/compose.a22n-llama-router.yaml",
+          "sha256": "822e181aa3d50dbf0f70fa644615d616ce4d11653e6b1d14adb36889efedefb6"
+        },
+        {
+          "kind": "source",
+          "path": "profiles/compose.news-prepare-ru.yaml",
+          "sha256": "0f1cb560d2dc1191199f7057a1ba5e54261d977ec32a3a18bfb2ac194500bf87"
+        },
+        {
+          "kind": "source",
+          "path": "deployment/e8/compose.news-ru-private-model-peer.yaml",
+          "sha256": "731a87499896e07f5962caa97a6e0c153801a6917b79aae9c8de5113e863a137"
+        },
+        {
+          "kind": "source",
+          "path": "deployment/e8/compose.news-ru-e3-profile-api.yaml",
+          "sha256": "0cd38c153f4571f089085c8b5d73a7dbe5be8c98949441f3d51aae1bf2f3394f"
+        },
+        {
+          "kind": "source",
+          "path": "deployment/e8/compose.news-ru-e3-postiz-image.yaml",
+          "sha256": "0176e8a5ac7352b766113b5d77d06a934e361cea85e8a15124b59ad27285860a"
+        },
+        {
+          "kind": "source",
+          "path": "deployment/e8/compose.news-ru-opencode-rpc.yaml",
+          "sha256": "8538bee3d47fc371da053835dbec84ac5f396b49807538af920366d1dc03d759"
+        }
+      ],
+      "effective_config_sha256": "a797f28650b319f2b10e05241b092b779aaff1e5f9c6cd1ba7c5f26d94ceb0b2",
+      "config_hash_format": "UTF-8 canonical JSON, sort_keys=true, compact separators; exact snapshot-root prefix replaced by <SNAPSHOT_ROOT>; path separators in the remaining root-relative suffix are normalized to '/'; all other values unchanged.",
+      "snapshot_policy": "Inputs are read once with stable metadata, hashed from captured bytes, copied with those same bytes, and generated/rendered only from the isolated snapshot. No manifest self-hash; manifest status remains incomplete.",
+      "image_evidence_inputs": [
+        {
+          "path": "deployment/e3/README.md",
+          "sha256": "6c098910d1f2f7633fc932db53f7b819f87231bb166e557723748c3cc292f625"
+        }
+      ]
+    },
+    "postiz_image_evidence": {
+      "evidence_path": "deployment/e3/README.md",
+      "tag": "max-postiz-linux:0.15.28-postiz2.26.0-e3-vm100-oyhqll-test-only",
+      "image_id": "sha256:7d3c7ad67d9399845b8956621c0c5f56be777b8a6d82136cd83be0bc476f7082",
+      "package_commit": "a0d19d2c5e048fd5ebc763c724904184ef1768f4",
+      "archive_sha256": "4938e6c7abe44591fb0fe459e87330ace69a34697287c76c5950d6aec101bace",
+      "ready_receipt_sha256": "74ec72cec23a2b93525177607777ad76ec5ea0f25a05c4287396022f5b3f76f3",
+      "scope": "VM100 isolated E3 test-only image; README source evidence only, not a verified image receipt or production image set",
+      "compose_ref": "image_id"
+    },
+    "render_scope_note": "The 18-service single-project render exists only as a synthetic model/dependency fixture. Production is two Compose projects with an externally owned internal control network; this render cannot establish that project boundary or production acceptance.",
+    "runtime_file_inputs": [
+      {
+        "path": "deployment/e8/a22n-runtime-image.lock.schema.json",
+        "sha256": "8c60761b8ce05b4835ea80293085c973c920eab7f0f69b5959311ec73bbe265f"
+      },
+      {
+        "path": "deployment/e8/a22n-runtime-image.lock.json",
+        "sha256": "fa9f6fee3b38a64fb9b377b9af3eed25d85101298ba350a3857a0deecded4004"
+      },
+      {
+        "path": "deployment/e8/a22n_runtime_image_pin.py",
+        "sha256": "1e54c13240a3c33ca180e761284a69b3d095c46761cdb48a5b3e28ba7f344172"
+      },
+      {
+        "path": "deployment/e8/run_news_model_fixture.sh",
+        "sha256": "fede35e58fe066355ee0ad07eb2ada2dce49ea4e43531f4499a104a57f325da5"
+      },
+      {
+        "path": "deployment/e8/compose.a22n-llama-router.yaml",
+        "sha256": "822e181aa3d50dbf0f70fa644615d616ce4d11653e6b1d14adb36889efedefb6"
+      },
+      {
+        "path": "deployment/e1/prepare_worker.py",
+        "sha256": "046a09f3b5f54aae746e50acbab5ced7767e60a7673fa39600ab798b940454f2"
+      },
+      {
+        "path": "deployment/e8/Dockerfile.news-opencode-rpc",
+        "sha256": "74baa09ecada722c254083e35ff9c25f1739c0f322c1f2a3535ae87a45f56a46"
+      },
+      {
+        "path": "deployment/e8/serve_news_opencode.py",
+        "sha256": "d499030399293d14cc2ddca8455800b920b90b7b19d87e8286da349617b39023"
+      },
+      {
+        "path": "profiles/news_model_editor.py",
+        "sha256": "85d1a83689ead804969145b2b9abbbcc26bd6613b6433a7a88a645a643b03e9f"
+      },
+      {
+        "path": "profiles/prompts/NEWS_RU_VERIFY.md",
+        "sha256": "70a800cbbbff008c0735f348d2e127623bc5cf94fb926de0306a60b258de0086"
+      },
+      {
+        "path": "profiles/prompts/NEWS_RU_DRAFT.md",
+        "sha256": "49e22fe2d804f0f9f5cb9b28254594cdb13a47ab6fa6c187f9feed99bffee79c"
+      },
+      {
+        "path": "profiles/prompts/NEWS_RU_DRAFT_V2.md",
+        "sha256": "8cbc1c585f65c33da1ac07f49be0e83000e6e42f428aba9fd1385d3ddbd8c089"
+      },
+      {
+        "path": "profiles/prompts/NEWS_RU_DRAFT_V3.md",
+        "sha256": "3f80a40e6bc5d136bad8581dbbacf6366ef246a8cdf3914abf65733d01bf3629"
+      },
+      {
+        "path": "profiles/prompts/NEWS_RU_DRAFT_V4.md",
+        "sha256": "15da1c98e4e88b0de0105c38b0d769d1a6028e81a1d9a6faad9303becf5946ca"
+      },
+      {
+        "path": "profiles/Dockerfile.news-prepare",
+        "sha256": "de45f09f454349e4979afe4bc449aa315987ac1034c2c63d026ee4cfcf9bdbd8"
+      },
+      {
+        "path": "profiles/model_gateway_service.py",
+        "sha256": "f5787f7a496bdbe3f17c947403674e8eaf7d72235ea2d8c0a0e3b7ae19542dd2"
+      },
+      {
+        "path": "profiles/news_opencode_native.py",
+        "sha256": "8ae86e80dd3a0fc1f2fb50b29bea4a6d711b2f573ba4e471c91002fb93c87dd5"
+      },
+      {
+        "path": "profiles/news_opencode_native_rpc.py",
+        "sha256": "d5b21e4e7e5889c738dd4a94e4748580122a6c318a086770070c4c2f9282d5c7"
+      },
+      {
+        "path": "profiles/news_prepare_runner.py",
+        "sha256": "d35cd21b607a490d70e9e4f5d882c8a087de5ee4a9edc373bbe6350224d68a35"
+      },
+      {
+        "path": "profiles/news_ru_draft.py",
+        "sha256": "d909b74bd929e35189bd84eec4c8e9db8e568b003937a6b91d0da8abd3c9eed7"
+      },
+      {
+        "path": "profiles/news_review_evidence.py",
+        "sha256": "554fe9b1f9111c3c9a5b428638be355a7ec0434d627b30abb3ff42f39facd348"
+      }
+    ]
+  },
+  "required_production_services_not_in_a22n_model_fixture": [
+    "editorial-db-init",
+    "elasticsearch",
+    "news-poll-worker",
+    "platform-image-check",
+    "postgres",
+    "postiz",
+    "postiz-db",
+    "profile-api",
+    "profile-control-init",
+    "profile-control-postgres",
+    "redis",
+    "temporal"
+  ],
+  "synthetic_delivery_components_not_compose_services": [
+    "FixtureMAX",
+    "FixtureTelegram",
+    "two-private-SQLite-inboxes-with-readback"
+  ],
+  "missing_production_pins": [
+    "remaining-17-selected-full-merge-service-image-ids-and-effective-config-receipts",
+    "all-18-selected-full-merge-services-runtime-effective-config-receipts",
+    "complete-merged-compose-service-role-map-and-input-order",
+    "independently-reviewed-bind-and-secret-file-policy",
+    "NEWS RU OpenCode RPC image ID and build receipt for the isolated wrapper image"
+  ],
+  "candidate_external_network_binding_v1": {
+    "status": "contract_only_not_production_evidence",
+    "owner_lock_schema": "deployment/e8/a22n-control-owner-lock.schema.json",
+    "news_lock_schema_addition": "deployment/e8/a22n-canonical-stack-lock.schema.json::$defs.externalControlBinding",
+    "binding_schema": "deployment/e8/a22n-control-network-binding.schema.json",
+    "validator": "deployment/e8/a22n_control_network_binding.py::bind_control_network_candidate",
+    "focused_regression": "deployment/e8/test_a22n_control_network_binding.py",
+    "policy_v1_unchanged": true,
+    "trusted_owner_lock_sha256": null,
+    "owner_source_snapshot_captured": false,
+    "owner_rendered_compose_captured": false,
+    "news_rendered_compose_and_canonical_lock_captured": false,
+    "exact_owner_edge_services": [
+      "profile-control-init",
+      "profile-control-postgres"
+    ],
+    "exact_news_external_control_services": [
+      "profile-api"
+    ],
+    "news_poll_worker_or_prepare_on_external_control": false,
+    "image_identity": "Compose immutable manifest ref is compared to the rendered service; local image ID and image_config/source/build receipt SHA references are separately locked. Registry manifest digest is not treated as the Docker config image ID. Receipt bytes/signatures are not verified by this binder.",
+    "attachment_identity": "Full normalized network attachments (name, aliases, IPv4 and IPv6) are compared between Compose and lock.",
+    "candidate_only": true,
+    "executable": false,
+    "canonical_prestart_external_network_support": "still rejected; no execution gate integration",
+    "missing_proof": [
+      "independently trusted owner lock SHA-256 and real source/rendered artifacts",
+      "reviewed production NEWS canonical lock and exact captured rendered Compose",
+      "accepted source/build receipt bytes and independent verification for every service image",
+      "create/postcreate Docker network identity and endpoint receipts tied to an inspected host",
+      "runtime cross-project reachability and negative isolation evidence"
+    ]
+  },
+  "provenance_note": "Input SHA-256 values identify source bytes only; they are not signatures, approval, effective image defaults, or runtime evidence."
+}

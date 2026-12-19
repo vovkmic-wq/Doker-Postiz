@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.invalid/schemas/a22n-capacity-challenge-v1.schema.json",
+  "title": "A22-N VM113 nonce-bound capacity challenge v1",
+  "description": "A bounded local challenge. It contains no endpoint, hostname, shell command, or client-selected observer key. Challenge generation/verification and durable nonce replay handling are implemented separately.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "request_id", "nonce", "created_at", "expires_at", "vmid", "policy_sha256", "plan_sha256", "runtime_binding_sha256"],
+  "properties": {
+    "schema": {"const": "a22n-capacity-challenge-v1"},
+    "request_id": {"type": "string", "format": "uuid", "pattern": "^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$"},
+    "nonce": {"type": "string", "pattern": "^[a-f0-9]{64}$", "description": "32 cryptographically random bytes encoded as lowercase hex."},
+    "created_at": {"type": "string", "format": "date-time", "pattern": "Z$"},
+    "expires_at": {"type": "string", "format": "date-time", "pattern": "Z$"},
+    "vmid": {"type": "integer", "const": 113},
+    "policy_sha256": {"$ref": "#/$defs/sha256"},
+    "plan_sha256": {"$ref": "#/$defs/sha256"},
+    "runtime_binding_sha256": {"$ref": "#/$defs/sha256"}
+  },
+  "$defs": {"sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
+}

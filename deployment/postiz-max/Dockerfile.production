@@ -1,0 +1,39 @@
+# Fresh immutable upstream: no historical local image or precompiled adapter is trusted.
+FROM ghcr.io/gitroomhq/postiz-app@sha256:2ddef321724f303f679f8610e4b09dd0fd77fbd5f4e5a77f012a36f9f8d43395
+ARG PUBLIC_ORIGIN
+ENV MAIN_URL=$PUBLIC_ORIGIN FRONTEND_URL=$PUBLIC_ORIGIN NEXT_PUBLIC_BACKEND_URL=$PUBLIC_ORIGIN/api
+ENV NEXT_PUBLIC_UPLOAD_DIRECTORY=/uploads NEXT_PUBLIC_UPLOAD_STATIC_DIRECTORY=/uploads STORAGE_PROVIDER=local IS_GENERAL=true NOT_SECURED=true
+ENV NODE_OPTIONS=--max-old-space-size=6144 NEXT_TELEMETRY_DISABLED=1
+COPY source-manifest.json patch-image.cjs max-browser.provider.ts max-browser.guard.ts max-browser.editor.tsx max-browser.png /adapter/
+COPY editorial-manifest.json patch-editorial.cjs editorial.controller.ts editorial.page.tsx profiles.page.tsx editorial-panel.tsx profiles-panel.tsx editorial-form.ts editorial.module.css /adapter/
+RUN test -n "$PUBLIC_ORIGIN" && node /adapter/patch-image.cjs
+# Both official API/menu source hashes are still checked. Historical compiled API
+# hashes are deliberately unused: all three native targets are rebuilt below.
+RUN node -e "const fs=require('node:fs'),path=require('node:path');const {planPatch}=require('/adapter/patch-editorial.cjs');const m=JSON.parse(fs.readFileSync('/adapter/editorial-manifest.json'));const p=planPatch('/app','/adapter',{...m,compiled:{}});for(const [name,text]of p.plans){const dest=path.join('/app',name);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,text);}"
+COPY patch-production-backend.cjs /adapter/
+RUN node /adapter/patch-production-backend.cjs
+WORKDIR /app
+# Client generation only; no db push/migration, model, worker or application start.
+RUN pnpm exec prisma generate --schema ./libraries/nestjs-libraries/src/database/prisma/schema.prisma
+RUN pnpm --filter ./apps/backend build && pnpm --filter ./apps/orchestrator build
+# Preserve the native Node sanitizer package and its jsdom filesystem assets.
+COPY patch-production-frontend.cjs /adapter/
+RUN node /adapter/patch-production-frontend.cjs
+RUN pnpm --filter ./apps/frontend exec next build --webpack
+# NOT_SECURED is read at request time by dynamic layouts, proxy and backend.
+# Validate direct Docker invocations too; an omitted/contradictory mode fails.
+COPY production-origin.cjs /adapter/
+ARG PRODUCTION_NOT_SECURED=__UNSET__
+ARG PRODUCTION_ORIGIN_PROFILE=https-or-loopback-v1
+RUN node /adapter/production-origin.cjs "$PUBLIC_ORIGIN" "$PRODUCTION_NOT_SECURED" "$PRODUCTION_ORIGIN_PROFILE"
+ENV NOT_SECURED=$PRODUCTION_NOT_SECURED
+ENV PRODUCTION_ORIGIN_PROFILE=$PRODUCTION_ORIGIN_PROFILE
+# Normal boot must never invoke the upstream root PM2 alias (it changes schema).
+COPY production-startup.cjs start-production.sh production-processes.config.cjs /adapter/
+RUN chmod 0555 /adapter/start-production.sh \
+    && chmod 0444 /adapter/production-processes.config.cjs \
+    && command -v pm2-runtime \
+    && test -f /app/node_modules/next/dist/bin/next \
+    && node /adapter/production-startup.cjs --check /app
+ENTRYPOINT []
+CMD ["/bin/sh", "/adapter/start-production.sh"]

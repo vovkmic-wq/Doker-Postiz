@@ -1,0 +1,16 @@
+[Unit]
+Description=VM113 NEWS RU Docker layer metadata read-ahead
+ConditionPathIsMountPoint=/srv/editorial-containers
+ConditionPathIsDirectory=/srv/editorial-containers/docker/overlay2
+
+[Service]
+Type=oneshot
+TimeoutStartSec=50s
+Nice=10
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+StandardOutput=null
+ExecStart=/bin/bash -o pipefail -c '/usr/bin/find -P /srv/editorial-containers/docker/overlay2 -ignore_readdir_race -mindepth 2 -maxdepth 2 -name diff -type d -print0 | /usr/bin/xargs -0 -r -P 6 -I {} /usr/bin/find -P {} -ignore_readdir_race -xdev -printf %%b'

@@ -1,0 +1,78 @@
+services:
+  docker-api-proxy:
+    image: max-postiz-recovery-e2:0.15.28
+    entrypoint: [/opt/venv/bin/python, /opt/e2/docker_api_proxy.py]
+    init: true
+    restart: always
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.15
+    pids_limit: 32
+    expose: [2375]
+    environment:
+      E2_ALLOWED_CONTAINER_IDS: ${E2_RECOVERY_WORKER_ID:?},${E2_RECOVERY_GATEWAY_ID:?}
+      E2_DOCKER_PROJECT: ${E2_DOCKER_PROJECT:?Set exact Compose project}
+      E2_DOCKER_NETWORK_NAME: ${E2_DOCKER_NETWORK_NAME:?Set exact private application network}
+      E2_DOCKER_NETWORK_MODE: ${E2_DOCKER_NETWORK_MODE:?Set exact private network mode}
+      E2_DOCKER_RESTART_POLICY: ${E2_DOCKER_RESTART_POLICY:?Set exact restart policy}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [controller_private]
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:2375/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  recovery-supervisor:
+    image: max-postiz-recovery-e2:0.15.28
+    depends_on:
+      docker-api-proxy:
+        condition: service_healthy
+    build:
+      context: .
+      dockerfile: Dockerfile.supervisor
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified local editorial image}
+    init: true
+    restart: always
+    pid: host
+    cgroup: host
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
+    cpus: 0.25
+    pids_limit: 64
+    environment:
+      E2_DOCKER_HOST: tcp://docker-api-proxy:2375
+      E2_DOCKER_PROJECT: ${E2_DOCKER_PROJECT:?Set exact Compose project}
+      E2_DOCKER_NETWORK_NAME: ${E2_DOCKER_NETWORK_NAME:?Set exact private application network}
+      E2_DOCKER_NETWORK_MODE: ${E2_DOCKER_NETWORK_MODE:?Set exact private network mode}
+      E2_DOCKER_RESTART_POLICY: ${E2_DOCKER_RESTART_POLICY:?Set exact restart policy}
+    command:
+      - --root
+      - /state
+      - --receipt-dir
+      - /receipts
+      - --worker-id
+      - ${E2_RECOVERY_WORKER_ID:?Set full worker container ID}
+      - --gateway-id
+      - ${E2_RECOVERY_GATEWAY_ID:?Set full gateway container ID}
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+      - ${E2_RECOVERY_ROOT:?Set editorial data root}:/state:ro
+      - ${E2_RECOVERY_RECEIPTS:?Set root-owned private receipt directory}:/receipts
+    networks: [controller_private, editorial_private]
+
+networks:
+  controller_private:
+    internal: true
+  editorial_private:
+    name: ${E2_EDITORIAL_NETWORK:?Set exact private Docker network}
+    external: true

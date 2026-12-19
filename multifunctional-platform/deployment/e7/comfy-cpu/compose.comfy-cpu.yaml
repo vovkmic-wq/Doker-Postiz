@@ -1,0 +1,48 @@
+# Optional overlay for a single isolated image test; pair with compose.media-generation.yaml.
+services:
+  comfy-cpu:
+    image: ${COMFY_CPU_IMAGE:?Set a freshly verified local CPU image ID}
+    entrypoint: null
+    pull_policy: never
+    restart: "no"
+    init: true
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 2
+    mem_limit: ${COMFY_TEST_MEMORY_LIMIT:-7g}
+    tmpfs:
+      - /tmp:mode=1777,size=128m
+    volumes:
+      - type: bind
+        source: ${COMFYUI_ROOT:?Set the shared read-only model root}/models
+        target: /opt/comfy/models
+        read_only: true
+        bind:
+          create_host_path: false
+      - comfy_test_outputs:/outputs
+    networks:
+      comfy_test:
+        aliases: [comfyui]
+    healthcheck:
+      test: [CMD, /opt/comfy-venv/bin/python, -c, "import json,urllib.request; s=json.load(urllib.request.urlopen('http://127.0.0.1:8188/system_stats',timeout=5)); assert s['devices'] and all(d['type']=='cpu' for d in s['devices'])"]
+      interval: 15s
+      timeout: 8s
+      start_period: 120s
+      retries: 4
+  media-generation-worker:
+    environment:
+      COMFYUI_BASE_URL: http://comfyui:8188
+      MEDIA_IMAGE_PIN_FILE: /run/pins/pin.json
+    networks: [comfy_test]
+  media-video-generation-worker:
+    environment:
+      COMFYUI_BASE_URL: http://comfyui:8188
+      MEDIA_VIDEO_PIN_FILE: /run/pins/pin.json
+    networks: [comfy_test]
+networks:
+  comfy_test:
+    internal: true
+volumes:
+  comfy_test_outputs:

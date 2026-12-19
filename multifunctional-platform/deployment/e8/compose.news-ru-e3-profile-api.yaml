@@ -1,0 +1,29 @@
+# Candidate-only merge overlay: route Postiz's established editorial BFF to the
+# generated per-instance 0.15.28 profile-api and E3 database/control contracts.
+services:
+  editorial-api: !reset null
+  editorial-db: !reset null
+  editorial-integration: !reset null
+  postiz:
+    environment:
+      EDITORIAL_INTERNAL_URL: http://profile-api:18092/internal/editorial
+      EDITORIAL_INTERNAL_PORT: "18092"
+      EDITORIAL_INTERNAL_KEY: !reset null
+      EDITORIAL_INTERNAL_KEY_FILE: /run/secrets/editorial_internal_key
+    secrets:
+      - editorial_internal_key
+    networks: !override
+      - fixture
+      - bff
+    depends_on:
+      profile-api:
+        condition: service_healthy
+
+networks:
+  bff: !override
+    external: true
+    name: ${EDITORIAL_API_NETWORK:?Use the exact per-instance E3 BFF network}
+
+volumes:
+  editorial-state: !reset null
+  editorial-db-data: !reset null

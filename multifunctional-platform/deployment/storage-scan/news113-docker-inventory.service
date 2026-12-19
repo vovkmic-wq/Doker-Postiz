@@ -1,0 +1,13 @@
+[Unit]
+Description=VM113 NEWS RU Docker inventory (diagnostic only)
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/max-postiz-storage-docker-stat inventory
+Nice=19
+CPUQuota=15%
+IOSchedulingClass=idle
+MemoryMax=384M
+TimeoutStartSec=510
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+RestrictAddressFamilies=AF_UNIX

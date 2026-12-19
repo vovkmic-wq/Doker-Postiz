@@ -1,0 +1,38 @@
+services:
+  storage-backup-rotation:
+    image: ${STORAGE_GOVERNANCE_IMAGE:?Set the verified storage governance image}
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/python", "-m", "storage_backup_rotation"]
+    command:
+      - --catalog=/run/catalog/catalog.json
+      - --key=/run/trust/rotation.pub.pem
+      - --objects=/run/objects
+      - --catalog-sha256=${STORAGE_ROTATION_CATALOG_SHA256:?Set the independently obtained catalog digest}
+      - --key-id=${STORAGE_ROTATION_KEY_ID:?Set the approved catalog authority key ID}
+      - --instance=${STORAGE_ROTATION_INSTANCE:?Set the synthetic instance}
+      - --profile=${STORAGE_ROTATION_PROFILE:?Set the profile}
+      - --store=${STORAGE_ROTATION_STORE:?Set the exclusive synthetic archive store}
+    volumes:
+      - type: bind
+        source: ${STORAGE_ROTATION_CATALOG_DIR:?Set the catalog directory}
+        target: /run/catalog
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${STORAGE_ROTATION_TRUST_DIR:?Set the separate authority directory}
+        target: /run/trust
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${STORAGE_ROTATION_OBJECTS_DIR:?Set the isolated archive objects directory}
+        target: /run/objects
+        read_only: true
+        bind:
+          create_host_path: false
+    network_mode: none
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

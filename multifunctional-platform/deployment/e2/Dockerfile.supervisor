@@ -1,0 +1,12 @@
+ARG EDITORIAL_BASE
+FROM ${EDITORIAL_BASE}
+
+USER root
+RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
+
+COPY --chown=0:0 docker_supervisor.py docker_recovery.py docker_quarantine.py \
+    docker_recovery_daemon.py docker_api_proxy.py /opt/e2/
+RUN chmod 0555 /opt/e2/*.py
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/opt/e2
+ENTRYPOINT ["/opt/venv/bin/python", "/opt/e2/docker_recovery_daemon.py"]

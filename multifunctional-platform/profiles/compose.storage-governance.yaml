@@ -1,0 +1,22 @@
+services:
+  storage-governance-report:
+    image: ${STORAGE_GOVERNANCE_IMAGE:?Set the verified storage governance image}
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.storage-governance
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 base image}
+    pull_policy: never
+    profiles: [maintenance]
+    environment:
+      STORAGE_GOVERNANCE_INPUT_DIR: /run/inputs
+    volumes:
+      - ${STORAGE_GOVERNANCE_INPUT_DIR:?Set an isolated synthetic input directory}:/run/inputs:ro
+    network_mode: none
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

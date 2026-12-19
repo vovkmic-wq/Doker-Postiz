@@ -1,0 +1,1698 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.max-postiz.invalid/application-metrics-v2.json",
+  "title": "Sanitized editorial application metrics",
+  "type": "object",
+  "required": [
+    "schema",
+    "instance_id",
+    "profile",
+    "sequence",
+    "observed_at",
+    "snapshot_at",
+    "state",
+    "coverage",
+    "metrics",
+    "reason_code",
+    "window_id"
+  ],
+  "properties": {
+    "schema": {
+      "const": "editorial-application-observation-v2"
+    },
+    "instance_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+    },
+    "profile": {
+      "enum": [
+        "news",
+        "recipes",
+        "finance",
+        "trend_media",
+        "science_legacy"
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "snapshot_at": {
+      "oneOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "enum": [
+        "observed",
+        "probe_unavailable",
+        "invalid_sample"
+      ]
+    },
+    "coverage": {
+      "enum": [
+        "complete",
+        "partial",
+        "unavailable",
+        "invalid"
+      ]
+    },
+    "reason_code": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        null,
+        "probe_timeout",
+        "probe_unavailable",
+        "invalid_probe_payload",
+        "probe_timestamp_not_monotonic"
+      ]
+    },
+    "metrics": {
+      "type": "object",
+      "required": [
+        "source_lag",
+        "reserve_ready_count",
+        "reserve_oldest_age_seconds",
+        "pending_count",
+        "unknown_count",
+        "quarantine_count",
+        "model_queue_count",
+        "model_queue_oldest_age_seconds",
+        "verified_backup",
+        "verified_restore"
+      ],
+      "properties": {
+        "source_lag": {
+          "$ref": "#/$defs/metricSourceLag"
+        },
+        "reserve_ready_count": {
+          "$ref": "#/$defs/metricCount"
+        },
+        "reserve_oldest_age_seconds": {
+          "$ref": "#/$defs/metricAge"
+        },
+        "pending_count": {
+          "$ref": "#/$defs/metricCount"
+        },
+        "unknown_count": {
+          "$ref": "#/$defs/metricCount"
+        },
+        "quarantine_count": {
+          "$ref": "#/$defs/metricCount"
+        },
+        "model_queue_count": {
+          "$ref": "#/$defs/metricCount"
+        },
+        "model_queue_oldest_age_seconds": {
+          "$ref": "#/$defs/metricAge"
+        },
+        "verified_backup": {
+          "$ref": "#/$defs/metricVerifiedAge"
+        },
+        "verified_restore": {
+          "$ref": "#/$defs/metricVerifiedAge"
+        }
+      },
+      "additionalProperties": false
+    },
+    "window_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "observed"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "coverage": {
+            "enum": [
+              "complete",
+              "partial"
+            ]
+          },
+          "reason_code": {
+            "const": null
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "probe_unavailable"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "coverage": {
+            "const": "unavailable"
+          },
+          "snapshot_at": {
+            "type": "null"
+          },
+          "reason_code": {
+            "enum": [
+              "probe_timeout",
+              "probe_unavailable"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "invalid_sample"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "coverage": {
+            "const": "invalid"
+          },
+          "reason_code": {
+            "enum": [
+              "invalid_probe_payload",
+              "probe_timestamp_not_monotonic"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "observed"
+          },
+          "coverage": {
+            "const": "complete"
+          }
+        },
+        "required": [
+          "state",
+          "coverage"
+        ]
+      },
+      "then": {
+        "properties": {
+          "metrics": {
+            "properties": {
+              "source_lag": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "unavailable"
+                    }
+                  }
+                }
+              },
+              "reserve_ready_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "unavailable"
+                    }
+                  }
+                }
+              },
+              "reserve_oldest_age_seconds": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "unavailable"
+                    }
+                  }
+                }
+              },
+              "pending_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "unavailable"
+                    }
+                  }
+                }
+              },
+              "unknown_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "unavailable"
+                    }
+                  }
+                }
+              },
+              "quarantine_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "unavailable"
+                    }
+                  }
+                }
+              },
+              "model_queue_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "unavailable"
+                    }
+                  }
+                }
+              },
+              "model_queue_oldest_age_seconds": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "unavailable"
+                    }
+                  }
+                }
+              },
+              "verified_backup": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "unavailable"
+                    }
+                  }
+                }
+              },
+              "verified_restore": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "unavailable"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "observed"
+          },
+          "coverage": {
+            "const": "partial"
+          }
+        },
+        "required": [
+          "state",
+          "coverage"
+        ]
+      },
+      "then": {
+        "properties": {
+          "metrics": {
+            "minProperties": 10,
+            "maxProperties": 10
+          }
+        },
+        "anyOf": [
+          {
+            "properties": {
+              "metrics": {
+                "properties": {
+                  "source_lag": {
+                    "type": "object",
+                    "required": [
+                      "state"
+                    ],
+                    "properties": {
+                      "state": {
+                        "const": "unavailable"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "metrics": {
+                "properties": {
+                  "reserve_ready_count": {
+                    "type": "object",
+                    "required": [
+                      "state"
+                    ],
+                    "properties": {
+                      "state": {
+                        "const": "unavailable"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "metrics": {
+                "properties": {
+                  "reserve_oldest_age_seconds": {
+                    "type": "object",
+                    "required": [
+                      "state"
+                    ],
+                    "properties": {
+                      "state": {
+                        "const": "unavailable"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "metrics": {
+                "properties": {
+                  "pending_count": {
+                    "type": "object",
+                    "required": [
+                      "state"
+                    ],
+                    "properties": {
+                      "state": {
+                        "const": "unavailable"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "metrics": {
+                "properties": {
+                  "unknown_count": {
+                    "type": "object",
+                    "required": [
+                      "state"
+                    ],
+                    "properties": {
+                      "state": {
+                        "const": "unavailable"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "metrics": {
+                "properties": {
+                  "quarantine_count": {
+                    "type": "object",
+                    "required": [
+                      "state"
+                    ],
+                    "properties": {
+                      "state": {
+                        "const": "unavailable"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "metrics": {
+                "properties": {
+                  "model_queue_count": {
+                    "type": "object",
+                    "required": [
+                      "state"
+                    ],
+                    "properties": {
+                      "state": {
+                        "const": "unavailable"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "metrics": {
+                "properties": {
+                  "model_queue_oldest_age_seconds": {
+                    "type": "object",
+                    "required": [
+                      "state"
+                    ],
+                    "properties": {
+                      "state": {
+                        "const": "unavailable"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "metrics": {
+                "properties": {
+                  "verified_backup": {
+                    "type": "object",
+                    "required": [
+                      "state"
+                    ],
+                    "properties": {
+                      "state": {
+                        "const": "unavailable"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "metrics": {
+                "properties": {
+                  "verified_restore": {
+                    "type": "object",
+                    "required": [
+                      "state"
+                    ],
+                    "properties": {
+                      "state": {
+                        "const": "unavailable"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "probe_unavailable"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "metrics": {
+            "minProperties": 10,
+            "maxProperties": 10,
+            "properties": {
+              "source_lag": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "reserve_ready_count": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "reserve_oldest_age_seconds": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "pending_count": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "unknown_count": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "quarantine_count": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "model_queue_count": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "model_queue_oldest_age_seconds": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "verified_backup": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "verified_restore": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "invalid_sample"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "metrics": {
+            "minProperties": 10,
+            "maxProperties": 10,
+            "properties": {
+              "source_lag": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "reserve_ready_count": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "reserve_oldest_age_seconds": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "pending_count": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "unknown_count": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "quarantine_count": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "model_queue_count": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "model_queue_oldest_age_seconds": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "verified_backup": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              },
+              "verified_restore": {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "news"
+          }
+        },
+        "required": [
+          "profile"
+        ]
+      },
+      "then": {
+        "properties": {
+          "metrics": {
+            "properties": {
+              "source_lag": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "pending_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "unknown_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "quarantine_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "model_queue_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "model_queue_oldest_age_seconds": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "verified_backup": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "verified_restore": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "recipes"
+          }
+        },
+        "required": [
+          "profile"
+        ]
+      },
+      "then": {
+        "properties": {
+          "metrics": {
+            "properties": {
+              "reserve_ready_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "reserve_oldest_age_seconds": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "pending_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "unknown_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "quarantine_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "model_queue_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "model_queue_oldest_age_seconds": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "verified_backup": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "verified_restore": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "finance"
+          }
+        },
+        "required": [
+          "profile"
+        ]
+      },
+      "then": {
+        "properties": {
+          "metrics": {
+            "properties": {
+              "source_lag": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "pending_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "unknown_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "quarantine_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "model_queue_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "model_queue_oldest_age_seconds": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "verified_backup": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "verified_restore": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "trend_media"
+          }
+        },
+        "required": [
+          "profile"
+        ]
+      },
+      "then": {
+        "properties": {
+          "metrics": {
+            "properties": {
+              "source_lag": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "pending_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "unknown_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "quarantine_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "model_queue_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "model_queue_oldest_age_seconds": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "verified_backup": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "verified_restore": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "science_legacy"
+          }
+        },
+        "required": [
+          "profile"
+        ]
+      },
+      "then": {
+        "properties": {
+          "metrics": {
+            "properties": {
+              "source_lag": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "pending_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "unknown_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "quarantine_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "model_queue_count": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "model_queue_oldest_age_seconds": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "verified_backup": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              },
+              "verified_restore": {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "not_applicable"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "reason": {
+      "enum": [
+        "source_unavailable",
+        "stale",
+        "not_configured",
+        "not_applicable",
+        "receipt_unverified",
+        "query_failed"
+      ]
+    },
+    "metricBase": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "measured_at",
+            "value"
+          ],
+          "properties": {
+            "state": {
+              "const": "observed"
+            },
+            "measured_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "value": {},
+            "reason_code": {
+              "type": "null"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "reason_code"
+          ],
+          "properties": {
+            "state": {
+              "const": "unavailable"
+            },
+            "reason_code": {
+              "$ref": "#/$defs/reason"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "reason_code"
+          ],
+          "properties": {
+            "state": {
+              "const": "not_applicable"
+            },
+            "reason_code": {
+              "enum": [
+                "not_configured",
+                "not_applicable"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "metricCount": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/metricBase"
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "observed"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "metricAge": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/metricBase"
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "observed"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "metricSourceLag": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/metricBase"
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "observed"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 500,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "source_key",
+                    "lag_seconds"
+                  ],
+                  "properties": {
+                    "source_key": {
+                      "type": "string",
+                      "pattern": "^src-[a-f0-9]{16}$"
+                    },
+                    "lag_seconds": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "metricVerifiedAge": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/metricBase"
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "observed"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "object",
+                "required": [
+                  "age_seconds",
+                  "receipt_sha256"
+                ],
+                "properties": {
+                  "age_seconds": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "receipt_sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

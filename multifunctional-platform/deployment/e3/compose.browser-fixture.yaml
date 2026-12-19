@@ -1,0 +1,10 @@
+# Mount on each disposable VM113 Postiz stack before running browser_probe.py.
+services:
+  postiz:
+    volumes:
+      - type: bind
+        source: ${E3_FIXTURE_NGINX_CONFIG:?Set the absolute path to the rendered per-instance nginx file}
+        target: /etc/nginx/nginx.conf
+        read_only: true
+        bind:
+          create_host_path: false

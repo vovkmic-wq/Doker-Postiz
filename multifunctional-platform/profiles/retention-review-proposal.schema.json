@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.max-postiz.invalid/storage/retention-review-proposal-v1.json",
+  "title": "Non-executable retention review proposal v1",
+  "description": "Deterministic review artifact only. It never authorizes source removal or bypasses the C05 purge authorizer.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "state", "proposed_action", "applied", "apply_allowed",
+    "purge_authorization_required", "source_removal_allowed", "instance_id", "profile",
+    "policy_id", "policy_revision", "policy_sha256", "storage_report_sha256",
+    "storage_report_observed_at", "storage_report_age_seconds", "resource_id",
+    "record_revision", "data_class",
+    "asset_revision", "asset_sha256", "byte_length", "record_sha256", "archive_ref",
+    "source_volume_id", "archive_volume_id", "source_checkpoint_id", "source_manifest_sha256",
+    "archive_checkpoint_id", "archive_manifest_sha256", "archive_readback_checkpoint_id",
+    "archive_readback_manifest_sha256", "archive_proof_authentication", "archive_proof_sha256",
+    "original_archive_candidate_reason",
+    "required_rechecks", "proposal_sha256"
+  ],
+  "properties": {
+    "schema": {"const": "retention-review-proposal-v1"},
+    "state": {"const": "review_required"},
+    "proposed_action": {"const": "hot_source_purge_after_archive"},
+    "applied": {"const": false},
+    "apply_allowed": {"const": false},
+    "purge_authorization_required": {"const": true},
+    "source_removal_allowed": {"const": false},
+    "instance_id": {"$ref": "#/$defs/id"},
+    "profile": {"enum": ["science_legacy", "news", "recipes", "finance", "trend_media"]},
+    "policy_id": {"$ref": "#/$defs/id"},
+    "policy_revision": {"type": "integer", "minimum": 1},
+    "policy_sha256": {"$ref": "#/$defs/sha256"},
+    "storage_report_sha256": {"$ref": "#/$defs/sha256"},
+    "storage_report_observed_at": {"type": "string", "format": "date-time", "pattern": "Z$"},
+    "storage_report_age_seconds": {"type": "number", "minimum": 0},
+    "resource_id": {"$ref": "#/$defs/id"},
+    "record_revision": {"type": "integer", "minimum": 1},
+    "data_class": {"$ref": "#/$defs/id"},
+    "asset_revision": {"type": "integer", "minimum": 1},
+    "asset_sha256": {"$ref": "#/$defs/sha256"},
+    "byte_length": {"type": "integer", "minimum": 0},
+    "record_sha256": {"$ref": "#/$defs/sha256"},
+    "archive_ref": {"$ref": "#/$defs/id"},
+    "archive_proof_authentication": {"const": "caller_supplied_unkeyed_digest_only"},
+    "source_volume_id": {"$ref": "#/$defs/id"},
+    "archive_volume_id": {"$ref": "#/$defs/id"},
+    "source_checkpoint_id": {"$ref": "#/$defs/id"},
+    "source_manifest_sha256": {"$ref": "#/$defs/sha256"},
+    "archive_checkpoint_id": {"$ref": "#/$defs/id"},
+    "archive_manifest_sha256": {"$ref": "#/$defs/sha256"},
+    "archive_readback_checkpoint_id": {"$ref": "#/$defs/id"},
+    "archive_readback_manifest_sha256": {"$ref": "#/$defs/sha256"},
+    "archive_proof_sha256": {"$ref": "#/$defs/sha256"},
+    "original_archive_candidate_reason": {"const": "DRY_RUN_ONLY"},
+    "required_rechecks": {
+      "type": "array", "minItems": 8, "maxItems": 8, "uniqueItems": true,
+      "items": {"enum": [
+        "policy_revision_and_digest", "inventory_row_digest_and_revision",
+        "active_links_references_claims_approvals_dispatch_receipts",
+        "pins_holds_sending_unknown_quarantine_dispute", "hot_deduplication_history",
+        "asset_id_revision_sha256_and_size", "C05_archive_readback_restore_and_archive_reference",
+        "C05_purge_authorizer"
+      ]}
+    },
+    "proposal_sha256": {"$ref": "#/$defs/sha256"}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$"},
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  }
+}

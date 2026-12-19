@@ -1,0 +1,75 @@
+services:
+  job-api:
+    image: ${S04_IMAGE:?Set the verified 0.15.28 S04 image ID}
+    pull_policy: never
+    labels:
+      io.maxpostiz.instance: ${EDITORIAL_INSTANCE_ID:?Set the isolated editorial instance ID}
+    environment:
+      S04_HOST: 0.0.0.0
+      S04_PORT: 8000
+      S04_STATE_URL: http://state-store:8000
+      S04_DATABASE_DSN_FILE: /run/secrets/s04_database_dsn
+      S04_STATE_TOKEN_FILE: /run/secrets/s04_state_token
+      S04_CREDENTIALS_FILE: /run/secrets/s04_credentials
+      S04_PIN_KEYS_FILE: /run/secrets/s04_pin_keys
+      S04_CLAIM_KEY_FILE: /run/secrets/s04_claim_key
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the exact Recipe instance ID}
+      EDITORIAL_STORAGE_ADMISSION_MODE: required
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /etc/editorial/storage-admission
+      STORAGE_ADMISSION_DEVICE: ${STORAGE_ADMISSION_DEVICE:?Set trusted admission mount major:minor pin}
+      STORAGE_ADMISSION_MOUNT_ROOT: ${STORAGE_ADMISSION_MOUNT_ROOT:?Set trusted admission mount root pin}
+      STORAGE_ADMISSION_DIRECTORY_INODE: ${STORAGE_ADMISSION_DIRECTORY_INODE:?Set trusted admission directory inode pin}
+      EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the approved policy SHA-256}
+      EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the policy signing key ID}
+      EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/storage_policy_public_key
+      EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID:?Set the observer signing key ID}
+      EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE: /run/secrets/storage_snapshot_public_key
+    secrets:
+      - s04_database_dsn
+      - s04_state_token
+      - s04_credentials
+      - s04_pin_keys
+      - s04_claim_key
+      - storage_policy_public_key
+      - storage_snapshot_public_key
+    volumes:
+      - type: bind
+        source: ${S04_STORAGE_ADMISSION_INPUT_DIR:?Set the read-only signed policy and snapshot directory}
+        target: /etc/editorial/storage-admission
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [recept]
+    init: true
+    restart: on-failure
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=2).read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+networks:
+  recept:
+    external: true
+    name: ${RECEPT_NETWORK:?Set the internal Recept network}
+secrets:
+  s04_database_dsn:
+    file: ${S04_DATABASE_DSN_SECRET_FILE:?Set the s04_job_api DSN file}
+  s04_state_token:
+    file: ${S04_STATE_TOKEN_SECRET_FILE:?Set the S04 credential for S03}
+  s04_credentials:
+    file: ${S04_CREDENTIALS_SECRET_FILE:?Set the service credential hash file}
+  s04_pin_keys:
+    file: ${S04_PIN_KEYS_SECRET_FILE:?Set the trusted S06 key set}
+  s04_claim_key:
+    file: ${S04_CLAIM_KEY_SECRET_FILE:?Set the durable claim HMAC key file}
+  storage_policy_public_key:
+    file: ${EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_SECRET_FILE:?Set the policy verification public key file}
+  storage_snapshot_public_key:
+    file: ${EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_SECRET_FILE:?Set the observer verification public key file}

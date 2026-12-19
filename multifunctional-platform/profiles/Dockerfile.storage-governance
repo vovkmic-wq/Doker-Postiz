@@ -1,0 +1,46 @@
+ARG EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28
+FROM ${EDITORIAL_BASE}
+
+RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
+
+WORKDIR /opt/storage-governance
+COPY multifunctional-platform/profiles/storage_governance.py ./
+COPY multifunctional-platform/profiles/storage_governance_cli.py ./
+COPY multifunctional-platform/profiles/storage_postgres_metrics.py ./
+COPY multifunctional-platform/profiles/storage_volume_metrics.py ./
+COPY multifunctional-platform/profiles/storage_mount_identity.py ./
+COPY multifunctional-platform/profiles/storage_host_docker_metrics.py ./
+COPY multifunctional-platform/profiles/storage_component_metrics.py ./
+COPY multifunctional-platform/profiles/storage_governance_runtime.py ./
+COPY multifunctional-platform/profiles/storage_snapshot_producer.py ./
+COPY multifunctional-platform/profiles/storage_admission.py ./
+COPY multifunctional-platform/profiles/storage_snapshot_publish.py ./
+COPY multifunctional-platform/profiles/storage_recovery_evidence.py ./
+COPY multifunctional-platform/profiles/storage_coordinated_recovery.py ./
+COPY multifunctional-platform/profiles/storage_owner_generation.py ./
+COPY multifunctional-platform/profiles/storage_support_issue.py ./
+COPY multifunctional-platform/profiles/storage_class_metrics.py ./
+COPY multifunctional-platform/profiles/storage_application_evidence.py ./
+COPY multifunctional-platform/profiles/storage_cycle_pins.py ./
+COPY multifunctional-platform/profiles/storage_news_delegation.py ./
+COPY multifunctional-platform/profiles/storage_news_renewal.py ./
+COPY multifunctional-platform/profiles/storage_backup_rotation.py ./
+COPY multifunctional-platform/profiles/storage_backup_rotation_apply.py ./
+COPY multifunctional-platform/profiles/storage_backup_rotation_publish.py ./
+COPY multifunctional-platform/deployment/e8/issue_backup_rotation_catalog.py ./
+COPY multifunctional-platform/deployment/e8/checkpoint_destination_budget.py ./
+COPY multifunctional-platform/deployment/e8/coordinated_archive_bundle.py ./
+COPY multifunctional-platform/deployment/e8/source_bundle.py ./
+COPY multifunctional-platform/profiles/retention_proposal.py ./
+COPY multifunctional-platform/profiles/retention-review-proposal.schema.json ./
+COPY multifunctional-platform/profiles/news_retention_references.py ./
+COPY multifunctional-platform/profiles/news_retention_preflight_cli.py ./
+COPY multifunctional-platform/profiles/artifact_store.py ./
+COPY multifunctional-platform/profiles/recept_asset_store.py ./
+COPY multifunctional-platform/profiles/recept_http.py ./
+COPY multifunctional-platform/deployment/e8/soak_c05_reader.py ./
+
+ENV PYTHONPATH=/opt/storage-governance PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
+USER 10001:10001
+RUN /opt/venv/bin/python -B -c "import storage_support_issue"
+ENTRYPOINT ["/opt/venv/bin/python", "-m", "storage_governance_cli"]

@@ -1,0 +1,10 @@
+[Unit]
+Description=VM113 Telegram-only proxy socket for the sender
+[Socket]
+ListenStream=/run/vm113-happ-telegram/proxy.sock
+DirectoryMode=0755
+SocketMode=0600
+ExecStartPost=/usr/bin/chown 10001:10001 /run/vm113-happ-telegram/proxy.sock
+RemoveOnStop=yes
+[Install]
+WantedBy=sockets.target

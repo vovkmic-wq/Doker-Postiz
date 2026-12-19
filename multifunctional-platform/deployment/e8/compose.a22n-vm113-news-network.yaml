@@ -1,0 +1,105 @@
+# Overlay for the isolated, synthetic, merged VM113 NEWS candidate only.
+services:
+  postiz:
+    environment:
+      EDITORIAL_INSTANCE_ID: news-ru-template
+      EDITORIAL_INSTANCE_PROFILE: news
+  llama-router:
+    environment:
+      LLAMA_ROUTER_CONTEXT_TOKENS: "6144"
+  profile-api:
+    networks: !override [private, control, bff]
+    healthcheck:
+      test: ["CMD", "/opt/venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18092/health', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  news-metrics-role-init:
+    image: ${NEWS_PREPARE_IMAGE:?Set the verified 0.15.28 prepare image ID}
+    networks: !override [private]
+    environment:
+      EDITORIAL_DATABASE_NAME: news_ru_template_editorial
+      EDITORIAL_NEWS_METRICS_SUPERUSER_USER: editorial
+    depends_on:
+      postgres:
+        condition: service_healthy
+  news-prepare-schema:
+    image: ${NEWS_PREPARE_IMAGE:?Set the verified 0.15.28 prepare image ID}
+    networks: !override [private]
+    depends_on:
+      news-prepare-login-init:
+        condition: service_completed_successfully
+  news-prepare:
+    image: ${NEWS_PREPARE_IMAGE:?Set the verified 0.15.28 prepare image ID}
+    networks: !override [control, private, opencode_rpc]
+    environment:
+      EDITORIAL_HUB_DATABASE_URL_FILE: /run/secrets/news_prepare_hub_runtime_dsn
+    volumes:
+      - type: bind
+        source: ${EDITORIAL_INSTANCE_DATA_ROOT:?Set a persistent per-instance data root}/news-ru-template/state
+        target: /srv/editorial/data/state
+        bind:
+          create_host_path: false
+    secrets: !override
+      - news_prepare_hub_runtime_dsn
+      - control_dsn
+      - news_runtime_dsn
+      - storage_policy_public_key
+      - storage_snapshot_public_key
+  news-prepare-login-init:
+    image: ${NEWS_PREPARE_IMAGE:?Set the verified 0.15.28 prepare image ID}
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/python", "-m", "news_poll_database_role", "--prepare-login"]
+    environment:
+      EDITORIAL_INSTANCE_ID: news-ru-template
+      EDITORIAL_NEWS_MIGRATION_DSN_FILE: /run/secrets/news_migration_dsn
+      EDITORIAL_NEWS_RUNTIME_DSN_FILE: /run/secrets/news_runtime_dsn
+    secrets: [news_migration_dsn, news_runtime_dsn]
+    networks: [private]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  news-poll-role-init:
+    image: ${NEWS_PREPARE_IMAGE:?Set the verified 0.15.28 prepare image ID}
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/python", "-m", "news_poll_database_role"]
+    environment:
+      EDITORIAL_INSTANCE_ID: news-ru-template
+      EDITORIAL_NEWS_MIGRATION_DSN_FILE: /run/secrets/news_migration_dsn
+      EDITORIAL_NEWS_DSN_FILE: /run/secrets/news_dsn
+    secrets: [news_migration_dsn, news_dsn]
+    networks: [private]
+    depends_on:
+      news-prepare-schema:
+        condition: service_completed_successfully
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  news-poll-worker:
+    networks: !override [control, private, rss_fixture]
+    depends_on:
+      news-poll-role-init:
+        condition: service_completed_successfully
+
+networks:
+  bff: !override
+    internal: true
+  control_db: !reset null
+  editorial: !reset null
+  editorial_db: !reset null
+  news_db: !reset null
+  rss_fixture:
+    internal: true
+
+secrets:
+  news_prepare_hub_runtime_dsn:
+    file: ${NEWS_PREPARE_HUB_RUNTIME_DSN_SECRET_FILE:?Set the scoped runtime DSN for the separate synthetic Hub database}

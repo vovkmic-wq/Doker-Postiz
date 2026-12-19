@@ -1,0 +1,36 @@
+services:
+  storage-backup-rotation-issuer:
+    image: ${STORAGE_GOVERNANCE_IMAGE:?Set the verified storage governance image}
+    profiles: [rotation-issuer]
+    pull_policy: never
+    entrypoint:
+      - /opt/venv/bin/python
+      - -m
+      - issue_backup_rotation_catalog
+      - --objects=/run/objects
+      - --scratch=/run/scratch
+      - --witness-key=/run/trust/witness.pub.pem
+      - --signer-key=/run/trust/rotation.pem
+    volumes:
+      - type: bind
+        source: ${STORAGE_ROTATION_OBJECTS_DIR:?Set the isolated archive objects directory}
+        target: /run/objects
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${STORAGE_ROTATION_TRUST_DIR:?Set the separate authority directory}
+        target: /run/trust
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${STORAGE_ROTATION_SCRATCH_DIR:?Set the isolated verification scratch directory}
+        target: /run/scratch
+        bind:
+          create_host_path: false
+    network_mode: none
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.max-postiz.invalid/storage/news-ru-production-runtime-data-registry-v1.json",
+  "title": "Candidate NEWS RU production runtime data registry v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "state", "instance_id", "profile", "volumes", "database_bindings",
+    "data_classes", "table_groups", "filesystem_anchors", "coverage_scope"
+  ],
+  "properties": {
+    "schema": {"const": "news-ru-production-runtime-data-registry-v1"},
+    "state": {"const": "candidate"},
+    "instance_id": {"type": "string", "pattern": "^news-ru-production-[a-z0-9-]{1,48}$"},
+    "profile": {"const": "news"},
+    "coverage_scope": {"const": "pinned-postgres-tables-and-declared-filesystem-anchors-v1"},
+    "volumes": {
+      "type": "array", "minItems": 1,
+      "items": {"$ref": "#/$defs/volume"}
+    },
+    "database_bindings": {
+      "type": "array", "minItems": 1,
+      "items": {"$ref": "#/$defs/databaseBinding"}
+    },
+    "data_classes": {
+      "type": "array", "minItems": 1,
+      "items": {"$ref": "#/$defs/dataClass"}
+    },
+    "table_groups": {
+      "type": "array", "minItems": 1,
+      "items": {"$ref": "#/$defs/tableGroup"}
+    },
+    "filesystem_anchors": {
+      "type": "array", "minItems": 1,
+      "items": {"$ref": "#/$defs/filesystemAnchor"}
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9._:-]{1,95}$"},
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "path": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "preservePolicy": {
+      "type": "object", "additionalProperties": false,
+      "required": ["decision", "auto_archive", "auto_expire"],
+      "properties": {
+        "decision": {"const": "preserve"},
+        "auto_archive": {"const": false},
+        "auto_expire": {"const": false}
+      }
+    },
+    "holds": {
+      "type": "array", "uniqueItems": true,
+      "minItems": 12, "maxItems": 12,
+      "items": {"enum": [
+        "active", "sending", "unknown", "quarantine", "disputed", "claim",
+        "approval", "dispatch", "receipt", "pinned", "used", "cancelled"
+      ]}
+    },
+    "volume": {
+      "type": "object", "additionalProperties": false,
+      "required": ["volume_id", "mount_path", "mount_root", "device", "filesystem_type", "filesystem_uuid"],
+      "properties": {
+        "volume_id": {"$ref": "#/$defs/id"},
+        "mount_path": {"$ref": "#/$defs/path"},
+        "mount_root": {"$ref": "#/$defs/path"},
+        "device": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,9}):(0|[1-9][0-9]{0,9})$"},
+        "filesystem_type": {"const": "ext4"},
+        "filesystem_uuid": {"type": "string", "pattern": "^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$"}
+      }
+    },
+    "databaseBinding": {
+      "type": "object", "additionalProperties": false,
+      "required": ["cluster_id", "database", "container_id", "host_path", "volume_id"],
+      "properties": {
+        "cluster_id": {"$ref": "#/$defs/id"},
+        "database": {"$ref": "#/$defs/id"},
+        "container_id": {"$ref": "#/$defs/id"},
+        "host_path": {"$ref": "#/$defs/path"},
+        "volume_id": {"$ref": "#/$defs/id"}
+      }
+    },
+    "dataClass": {
+      "type": "object", "additionalProperties": false,
+      "required": ["class_id", "owner", "volume_id", "retention", "holds"],
+      "properties": {
+        "class_id": {"$ref": "#/$defs/id"},
+        "owner": {"$ref": "#/$defs/id"},
+        "volume_id": {"$ref": "#/$defs/id"},
+        "retention": {"$ref": "#/$defs/preservePolicy"},
+        "holds": {"$ref": "#/$defs/holds"}
+      }
+    },
+    "tableGroup": {
+      "type": "object", "additionalProperties": false,
+      "required": ["cluster_id", "database", "class_id", "references"],
+      "properties": {
+        "cluster_id": {"$ref": "#/$defs/id"},
+        "database": {"$ref": "#/$defs/id"},
+        "class_id": {"$ref": "#/$defs/id"},
+        "references": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[a-zA-Z_][a-zA-Z0-9_$]*\\.[a-zA-Z_][a-zA-Z0-9_$]*$"}
+        }
+      }
+    },
+    "filesystemAnchor": {
+      "type": "object", "additionalProperties": false,
+      "required": [
+        "reference", "container_id", "container_path", "host_path", "volume_id", "class_id",
+        "retention", "holds"
+      ],
+      "properties": {
+        "reference": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "container_id": {"$ref": "#/$defs/id"},
+        "container_path": {"$ref": "#/$defs/path"},
+        "host_path": {"$ref": "#/$defs/path"},
+        "volume_id": {"$ref": "#/$defs/id"},
+        "class_id": {"$ref": "#/$defs/id"},
+        "retention": {"$ref": "#/$defs/preservePolicy"},
+        "holds": {"$ref": "#/$defs/holds"}
+      }
+    }
+  }
+}

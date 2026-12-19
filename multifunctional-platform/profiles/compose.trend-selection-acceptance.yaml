@@ -1,0 +1,52 @@
+services:
+  trend-score:
+    image: ${TREND_SCORE_TEST_IMAGE:?Set the locally pinned Docker trend-score acceptance image}
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/python"]
+    command: ["/acceptance/run_trend_selection_acceptance.py", "--fixture", "${TREND_SELECTION_TEST_FIXTURE:-glass-gardens-v1}"]
+    working_dir: /acceptance
+    networks:
+      - control-test
+      - trend-test
+    environment:
+      EDITORIAL_INSTANCE_ID: e7-trend-selection-test
+      EDITORIAL_CONTROL_TEST_DSN_FILE: /run/secrets/control_test_dsn
+      EDITORIAL_TREND_TEST_DSN_FILE: /run/secrets/trend_test_dsn
+      EDITORIAL_CONTROL_DSN_FILE: /run/secrets/control_runtime_dsn
+      EDITORIAL_TREND_DSN_FILE: /run/secrets/trend_runtime_dsn
+      EDITORIAL_CONTROL_TEST_DISPOSABLE: "1"
+      PYTHONPATH: /opt/trend-score:/acceptance
+    volumes:
+      - ./trend_score_integration.py:/acceptance/trend_score_integration.py:ro
+      - ./trend_score_fixtures.py:/acceptance/trend_score_fixtures.py:ro
+      - ./synthetic_trend_fixture.py:/opt/trend-score/synthetic_trend_fixture.py:ro
+      - ./examples/trend-media.json:/acceptance/examples/trend-media.json:ro
+      - ../deployment/e7/run_trend_selection_acceptance.py:/acceptance/run_trend_selection_acceptance.py:ro
+      - ../deployment/e7/trend-synthetic-fixture:/opt/deployment/e7/trend-synthetic-fixture:ro
+      - ../deployment/e7/trend-wan-candidate-fixture:/opt/deployment/e7/trend-wan-candidate-fixture:ro
+    secrets:
+      - control_test_dsn
+      - trend_test_dsn
+      - control_runtime_dsn
+      - trend_runtime_dsn
+    mem_limit: 768m
+    cpus: "1.0"
+    restart: "no"
+
+secrets:
+  control_test_dsn:
+    file: ${EDITORIAL_CONTROL_TEST_DSN_SECRET_FILE:?Set the isolated control fixture DSN file}
+  trend_test_dsn:
+    file: ${EDITORIAL_TREND_TEST_DSN_SECRET_FILE:?Set the isolated trend fixture DSN file}
+  control_runtime_dsn:
+    file: ${EDITORIAL_CONTROL_DSN_SECRET_FILE:?Set the isolated control restricted-role DSN file}
+  trend_runtime_dsn:
+    file: ${EDITORIAL_TREND_DSN_SECRET_FILE:?Set the isolated trend restricted-role DSN file}
+
+networks:
+  control-test:
+    external: true
+    name: ${EDITORIAL_CONTROL_NETWORK:?Set the isolated control test network}
+  trend-test:
+    external: true
+    name: ${EDITORIAL_TREND_NETWORK:?Set the isolated trend test network}

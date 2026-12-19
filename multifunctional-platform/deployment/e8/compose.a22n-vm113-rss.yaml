@@ -1,0 +1,41 @@
+# Synthetic feed for VM113 only. This network must remain internal.
+services:
+  rss-fixture:
+    image: ${A22N_RSS_BASE_IMAGE:?Set the exact 0.15.28 image ID}
+    pull_policy: never
+    entrypoint: ["/opt/venv/bin/python", "-B", "/fixture/soak_feed.py"]
+    command:
+      - --news-russian
+      - --start
+      - ${A22N_RSS_START_UTC:?Set the approved first slot UTC timestamp}
+      - --cert
+      - /fixture/fixture.pem
+      - --key
+      - /fixture/fixture.key
+    volumes:
+      - type: bind
+        source: ${A22N_RSS_ROOT:?Set the staged synthetic RSS directory}
+        target: /fixture
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      rss_fixture:
+        ipv4_address: 93.184.216.34
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+  news-poll-worker:
+    image: ${A22N_RSS_POLL_IMAGE:?Set the exact synthetic poll image ID}
+    depends_on:
+      rss-fixture:
+        condition: service_started
+networks:
+  rss_fixture:
+    internal: true
+    ipam: !override
+      config:
+        - subnet: 93.184.216.32/28
+          ip_range: 93.184.216.40/29

@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.invalid/schemas/a22n-full-stack-security-lock-v1.json",
+  "title": "A22-N full-stack security lock extension",
+  "description": "Static reviewed Compose network definitions and service attachments. Runtime network/container IDs are deliberately excluded and belong to separate create-only inspection evidence.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "compose_sha256", "services", "networks"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "compose_sha256": {"$ref": "#/$defs/sha256"},
+    "services": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": {"$ref": "#/$defs/serviceName"},
+      "additionalProperties": {"$ref": "#/$defs/servicePin"}
+    },
+    "networks": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": {"$ref": "#/$defs/serviceName"},
+      "additionalProperties": {"$ref": "#/$defs/networkPin"}
+    }
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "imageId": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+    "serviceName": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"},
+    "ipv4": {"type": ["string", "null"], "format": "ipv4"},
+    "ipv6": {"type": ["string", "null"], "format": "ipv6"},
+    "networkOptions": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "com.docker.network.bridge.enable_icc": {"enum": ["true", "false"]},
+        "com.docker.network.bridge.enable_ip_masquerade": {"enum": ["true", "false"]},
+        "com.docker.network.bridge.host_binding_ipv4": {"type": "string", "format": "ip-address"},
+        "com.docker.network.driver.mtu": {"type": "string", "pattern": "^[0-9]{3,4}$"}
+      }
+    },
+    "ipamConfig": {
+      "type": "object", "additionalProperties": false,
+      "required": ["subnet"],
+      "properties": {
+        "subnet": {"type": "string", "pattern": "^[0-9a-fA-F:.]+/[0-9]{1,3}$"},
+        "ip_range": {"type": "string", "pattern": "^[0-9a-fA-F:.]+/[0-9]{1,3}$"},
+        "gateway": {"type": "string", "format": "ip-address"}
+      }
+    },
+    "ipam": {
+      "type": "object", "additionalProperties": false,
+      "required": ["driver", "config"],
+      "properties": {
+        "driver": {"const": "default"},
+        "config": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/ipamConfig"}}
+      }
+    },
+    "definition": {
+      "type": "object", "additionalProperties": false,
+      "required": ["driver", "internal", "external", "name", "options", "ipam"],
+      "properties": {
+        "driver": {"const": "bridge"},
+        "internal": {"const": true},
+        "external": {"const": false},
+        "name": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"},
+        "options": {"$ref": "#/$defs/networkOptions"},
+        "ipam": {"$ref": "#/$defs/ipam"}
+      }
+    },
+    "serviceAttachment": {
+      "type": "object", "additionalProperties": false,
+      "required": ["ipv4_address", "ipv6_address"],
+      "properties": {"ipv4_address": {"$ref": "#/$defs/ipv4"}, "ipv6_address": {"$ref": "#/$defs/ipv6"}}
+    },
+    "networkPin": {
+      "type": "object", "additionalProperties": false,
+      "required": ["definition", "services"],
+      "properties": {
+        "definition": {"$ref": "#/$defs/definition"},
+        "services": {"type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/serviceName"}, "additionalProperties": {"$ref": "#/$defs/serviceAttachment"}}
+      }
+    },
+    "security": {
+      "type": "object", "additionalProperties": false,
+      "required": ["privileged", "mounts", "cap_add", "cap_drop", "capabilities", "devices", "pid_mode", "ipc_mode", "entrypoint", "command", "user", "read_only", "security_opt"],
+      "properties": {
+        "privileged": {"const": false},
+        "mounts": {"type": "array"}, "cap_add": {"const": []}, "cap_drop": {"const": ["ALL"]},
+        "capabilities": {"const": []}, "devices": {"const": []}, "pid_mode": {"const": "private"},
+        "ipc_mode": {"const": "private"}, "entrypoint": {"type": "array", "items": {"type": "string"}},
+        "command": {"type": "array", "items": {"type": "string"}},
+        "user": {"type": "string", "pattern": "^[1-9][0-9]*:[1-9][0-9]*$"}, "read_only": {"const": true},
+        "security_opt": {"const": ["no-new-privileges:true"]}
+      }
+    },
+    "servicePin": {
+      "type": "object", "additionalProperties": false,
+      "required": ["image_key", "image_id", "image_ref", "security", "network_mode", "network_attachments"],
+      "properties": {
+        "image_key": {"type": "string", "minLength": 1}, "image_id": {"$ref": "#/$defs/imageId"},
+        "image_ref": {"type": "string", "pattern": "^(?:sha256:[a-f0-9]{64}|[a-z0-9][a-z0-9-]*:[a-f0-9]{64})$"},
+        "security": {"$ref": "#/$defs/security"},
+        "network_mode": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"},
+        "network_attachments": {"type": "object", "propertyNames": {"$ref": "#/$defs/serviceName"}, "additionalProperties": {"$ref": "#/$defs/serviceAttachment"}}
+      }
+    }
+  }
+}

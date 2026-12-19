@@ -1,0 +1,17 @@
+# Add when the collector plan includes separate Control and Postiz clusters.
+# Keep key, evidence and mount-policy services isolated as in the base Compose.
+services:
+  storage-observation-classes:
+    networks: [postgres, control-postgres, postiz-postgres]
+  storage-observation-readiness:
+    networks: [postgres, control-postgres, postiz-postgres, health]
+  storage-observation-publish:
+    networks: [postgres, control-postgres, postiz-postgres]
+
+networks:
+  control-postgres:
+    external: true
+    name: ${STORAGE_CONTROL_POSTGRES_NETWORK:?Set the verified internal Control database network}
+  postiz-postgres:
+    external: true
+    name: ${STORAGE_POSTIZ_POSTGRES_NETWORK:?Set the verified internal Postiz database network}

@@ -1,0 +1,13 @@
+# Candidate-only overlay for the full offline source merge. Do not add to the
+# historical E8/A22 runner until the full-stack lock and runtime evidence exist.
+services:
+  model-gateway:
+    networks: !override
+      - profile_model
+      - ai_internal
+    depends_on:
+      llama-router:
+        condition: service_healthy
+
+networks:
+  model_backend: !reset null

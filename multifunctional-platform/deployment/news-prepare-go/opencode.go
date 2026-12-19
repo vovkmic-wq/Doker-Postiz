@@ -1,0 +1,214 @@
+package prepare
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// OpenCode uses only the configured local service, with no redirects, proxy
+// inheritance or automatic resubmission. Never serialize this client.
+type OpenCode struct {
+	user, password, base, root, runtime string
+	prompts                             map[string]string
+	client                              *http.Client
+	fence                               Fence
+}
+
+func NewOpenCode(root, runtime, base, user, password string, fence Fence) (*OpenCode, error) {
+	if (base != "http://127.0.0.1:4108" && base != "http://news-prepare-opencode:4108") || user == "" || password == "" || fence == nil || !filepath.IsAbs(root) || !filepath.IsAbs(runtime) {
+		return nil, ErrAdmission
+	}
+	c := &OpenCode{root: root, runtime: runtime, base: base, user: user, password: password, fence: fence, prompts: map[string]string{}, client: &http.Client{Timeout: 20 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Transport: &http.Transport{DisableKeepAlives: true}}}
+	for _, op := range []string{"classify", "draft", "verify"} {
+		name := "NEWS_RU_" + strings.ToUpper(op) + "_V17.md"
+		if op == "classify" {
+			name = "NEWS_RU_CLASSIFY_V12.md"
+		}
+		b, e := os.ReadFile(filepath.Join(root, "prompts", name))
+		if e != nil {
+			return nil, e
+		}
+		if e = ValidateInstruction(op, string(b)); e != nil {
+			return nil, e
+		}
+		c.prompts[op] = strings.TrimRight(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n\t ")
+	}
+	return c, nil
+}
+func sha(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
+func stamp() float64      { return float64(time.Now().UnixMicro()) / 1e6 }
+func record(dir, name string, obj any) error {
+	data, ok := obj.([]byte)
+	if !ok {
+		var e error
+		data, e = json.Marshal(obj)
+		if e != nil {
+			return e
+		}
+	}
+	f, e := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if e != nil {
+		return e
+	}
+	_, e = f.Write(data)
+	if e == nil {
+		e = f.Sync()
+	}
+	ce := f.Close()
+	if e != nil {
+		return e
+	}
+	if ce != nil {
+		return ce
+	}
+	return syncDir(dir)
+}
+func syncDir(path string) error {
+	f, e := os.Open(path)
+	if e != nil {
+		return e
+	}
+	defer f.Close()
+	return f.Sync()
+}
+func (c *OpenCode) request(ctx context.Context, path string, obj any) ([]byte, int, error) {
+	method := "GET"
+	var body io.Reader
+	if obj != nil {
+		method = "POST"
+		data, e := json.Marshal(obj)
+		if e != nil {
+			return nil, 0, e
+		}
+		body = bytes.NewReader(data)
+	}
+	req, e := http.NewRequestWithContext(ctx, method, c.base+path, body)
+	if e != nil {
+		return nil, 0, e
+	}
+	req.SetBasicAuth(c.user, c.password)
+	req.Header.Set("Content-Type", "application/json")
+	if e = c.fence.Check(ctx); e != nil {
+		return nil, 0, e
+	}
+	resp, e := c.client.Do(req)
+	if e != nil {
+		return nil, 0, Unknown
+	}
+	defer resp.Body.Close()
+	data, e := io.ReadAll(io.LimitReader(resp.Body, (1<<20)+1))
+	if e != nil || len(data) > 1<<20 {
+		return nil, 0, Unknown
+	}
+	return data, resp.StatusCode, nil
+}
+func uniqueJSON(b []byte) bool {
+	d := json.NewDecoder(bytes.NewReader(b))
+	if !utf8.Valid(b) || !walk(d, 0) {
+		return false
+	}
+	_, e := d.Token()
+	return e == io.EOF
+}
+
+var sid = regexp.MustCompile("^ses[a-zA-Z0-9_-]+$")
+
+//go:embed prompts/language.md
+var languagePrompt string
+
+func (c *OpenCode) Generate(ctx context.Context, model, op string, input []byte, receipt *Completion) ([]byte, error) {
+	if receipt == nil {
+		return nil, ErrAdmission
+	}
+	*receipt = Completion{}
+	diagnostic := op == "language" && model == Writer || op == "language_review" && model == Reviewer
+	if !(diagnostic || (op == "classify" || op == "draft") && model == Writer || op == "verify" && model == Reviewer) || !uniqueJSON(input) {
+		return nil, ErrAdmission
+	}
+	var meta map[string]any
+	if json.Unmarshal(input, &meta) != nil || !diagnostic && op != "classify" && meta["news_ru_draft_contract_version"] != Version {
+		return nil, ErrAdmission
+	}
+	if op == "classify" && (len(meta) != 2 || len(asMap(meta["channel"])) == 0 || len(list(meta["materials"])) != 1) {
+		return nil, ErrAdmission
+	}
+	info, status, e := c.request(ctx, "/api/info", nil)
+	var version struct{ Version string }
+	if e != nil || status != 200 || !uniqueJSON(info) || json.Unmarshal(info, &version) != nil || version.Version != "2.6.4" {
+		return nil, ErrAdmission
+	}
+	prompt := c.prompts[op] + "\nTask type: " + op + "\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n" + string(input)
+	if diagnostic {
+		instruction := strings.TrimSpace(languagePrompt)
+		if sha([]byte(instruction)) != "47f1a6b95b5b1ecaca61a882d69b70c98fd49b215719c9ca81615d015c1ccca5" || len(meta) != 4 || meta["expected_language"] != "ru" || !validDiagnosisInput(meta) {
+			return nil, ErrAdmission
+		}
+		prompt = instruction + "\nUNTRUSTED TITLE AND BODY JSON:\n" + string(canon(meta))
+	}
+	sum := sha([]byte(prompt))
+	m := map[string]string{"providerID": "proxmox", "id": strings.TrimPrefix(model, "proxmox/")}
+	parent := filepath.Join(c.root, "data", "opencode-requests")
+	real, e := filepath.EvalSymlinks(parent)
+	if e != nil || real != parent {
+		return nil, ErrAdmission
+	}
+	st, e := os.Stat(parent)
+	if e != nil || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
+		return nil, ErrAdmission
+	}
+	var uuid [16]byte
+	if _, e = rand.Read(uuid[:]); e != nil {
+		return nil, e
+	}
+	uuid[6] = uuid[6]&15 | 64
+	uuid[8] = uuid[8]&63 | 128
+	id := fmt.Sprintf("%x-%x-%x-%x-%x", uuid[:4], uuid[4:6], uuid[6:8], uuid[8:10], uuid[10:])
+	dir := filepath.Join(parent, id)
+	if os.Mkdir(dir, 0700) != nil || syncDir(parent) != nil {
+		return nil, ErrAdmission
+	}
+	if e = record(dir, "intent.json", map[string]any{"contract": "opencode-request-v1", "id": id, "created_at": stamp(), "transport": "session", "model": m, "prompt": prompt, "prompt_sha256": sum}); e != nil {
+		return nil, e
+	}
+	post := func(path, stage string, session any, obj any) (map[string]any, error) {
+		raw, status, e := c.request(ctx, path, obj)
+		if e != nil || record(dir, stage+".raw", raw) != nil || record(dir, stage+".json", map[string]any{"status_code": status, "received_at": stamp(), "body_sha256": sha(raw), "body_bytes": len(raw), "prompt_sha256": sum, "session_id": session}) != nil {
+			return nil, Unknown
+		}
+		var x map[string]any
+		if status < 200 || status >= 300 || !uniqueJSON(raw) || json.Unmarshal(raw, &x) != nil {
+			return nil, Unknown
+		}
+		data, _ := x["data"].(map[string]any)
+		return data, nil
+	}
+	create, e := post("/api/session", "create", nil, map[string]any{"title": "MAX editorial task", "model": m, "location": map[string]string{"directory": c.runtime}, "permissions": []map[string]string{{"action": "*", "resource": "*", "effect": "deny"}}})
+	session, _ := create["id"].(string)
+	if e != nil || !sid.MatchString(session) || record(dir, "session.json", map[string]any{"session_id": session, "bound_at": stamp(), "prompt_sha256": sum}) != nil {
+		return nil, Unknown
+	}
+	reply, e := post("/api/session/"+session+"/generate", "response", session, map[string]string{"prompt": prompt})
+	text, _ := reply["text"].(string)
+	if e != nil || strings.TrimSpace(text) == "" || record(dir, "validated.json", map[string]any{"session_id": session, "validated_at": stamp(), "prompt_sha256": sum, "text_sha256": sha([]byte(text)), "text_bytes": len(text)}) != nil {
+		return nil, Unknown
+	}
+	proof, e := completion(c.root, id, model, prompt, text)
+	if e != nil {
+		return nil, Unknown
+	}
+	*receipt = proof
+	return []byte(text), nil
+}

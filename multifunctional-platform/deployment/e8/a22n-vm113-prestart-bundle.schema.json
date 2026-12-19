@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.invalid/schemas/a22n-vm113-prestart-bundle-v2.json",
+  "title": "A22-N VM113 signed prestart evidence bundle v2",
+  "description": "Bounded file map for static verification of authorization v4, runtime binding v3, capacity policy, challenge and receipt v3; it does not prove a live runtime match or consume replay state.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "authorization", "runtime_binding", "capacity_policy", "capacity_challenge", "capacity_receipt", "artifacts", "source_inputs", "image_receipts", "target_artifacts"],
+  "properties": {
+    "schema_version": {"const": 2},
+    "authorization": {"$ref": "#/$defs/relativePath"},
+    "runtime_binding": {"$ref": "#/$defs/relativePath"},
+    "capacity_policy": {"$ref": "#/$defs/relativePath"},
+    "capacity_challenge": {"$ref": "#/$defs/relativePath"},
+    "capacity_receipt": {"$ref": "#/$defs/relativePath"},
+    "artifacts": {
+      "type": "object", "additionalProperties": false,
+      "required": ["candidate", "lock", "manifest", "merged_compose", "policy", "owner_lock", "docker_cli", "compose_plugin"],
+      "properties": {
+        "candidate": {"$ref": "#/$defs/relativePath"},
+        "lock": {"$ref": "#/$defs/relativePath"},
+        "manifest": {"$ref": "#/$defs/relativePath"},
+        "merged_compose": {"$ref": "#/$defs/relativePath"},
+        "policy": {"$ref": "#/$defs/relativePath"},
+        "owner_lock": {"$ref": "#/$defs/relativePath"},
+        "docker_cli": {"$ref": "#/$defs/relativePath"},
+        "compose_plugin": {"$ref": "#/$defs/relativePath"}
+      }
+    },
+    "source_inputs": {"$ref": "#/$defs/pathMap"},
+    "image_receipts": {"$ref": "#/$defs/pathMap"},
+    "target_artifacts": {
+      "type": "object", "additionalProperties": false,
+      "required": ["owner_compose", "oci_index", "network_inventory", "mount_inventory"],
+      "properties": {
+        "owner_compose": {"$ref": "#/$defs/relativePath"},
+        "oci_index": {"$ref": "#/$defs/relativePath"},
+        "network_inventory": {"$ref": "#/$defs/relativePath"},
+        "mount_inventory": {"$ref": "#/$defs/relativePath"}
+      }
+    }
+  },
+  "$defs": {
+    "relativePath": {"type": "string", "minLength": 1, "maxLength": 240},
+    "pathMap": {
+      "type": "object", "minProperties": 1, "maxProperties": 128,
+      "additionalProperties": {"$ref": "#/$defs/relativePath"}
+    }
+  }
+}

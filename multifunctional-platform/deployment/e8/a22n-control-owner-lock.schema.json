@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.invalid/schemas/a22n-control-owner-lock-v1.json",
+  "title": "A22 external control-network owner lock, candidate only",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "scope", "project_name", "renderer", "source_files",
+    "rendered_compose_sha256", "control_network", "services"
+  ],
+  "properties": {
+    "schema_version": {"const": "a22n-control-owner-lock-v1"},
+    "scope": {"const": "candidate_only_external_network_binding"},
+    "project_name": {"$ref": "#/$defs/project"},
+    "renderer": {"$ref": "#/$defs/source"},
+    "source_files": {
+      "type": "array", "minItems": 1, "maxItems": 128,
+      "items": {"$ref": "#/$defs/source"}
+    },
+    "rendered_compose_sha256": {"$ref": "#/$defs/sha256"},
+    "control_network": {"$ref": "#/$defs/controlNetwork"},
+    "services": {
+      "type": "object", "minProperties": 1, "maxProperties": 128,
+      "propertyNames": {"$ref": "#/$defs/serviceName"},
+      "additionalProperties": {"$ref": "#/$defs/servicePin"}
+    }
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "project": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"},
+    "serviceName": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"},
+    "role": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 512}, "sha256": {"$ref": "#/$defs/sha256"}}
+    },
+    "controlNetwork": {
+      "type": "object", "additionalProperties": false,
+      "required": ["key", "name", "driver", "internal", "external", "options", "ipam"],
+      "properties": {
+        "key": {"const": "control"},
+        "name": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"},
+        "driver": {"const": "bridge"},
+        "internal": {"const": true},
+        "external": {"const": false},
+        "options": {"type": "object", "propertyNames": {"type": "string"}, "additionalProperties": {"type": "string"}},
+        "ipam": {"$ref": "#/$defs/ipam"}
+      }
+    },
+    "ipam": {
+      "type": "object", "additionalProperties": false,
+      "required": ["driver", "config"],
+      "properties": {
+        "driver": {"type": ["string", "null"]},
+        "config": {
+          "type": "array", "maxItems": 32,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["subnet", "gateway", "ip_range", "aux_addresses"],
+            "properties": {
+              "subnet": {"type": ["string", "null"]},
+              "gateway": {"type": ["string", "null"]},
+              "ip_range": {"type": ["string", "null"]},
+              "aux_addresses": {"type": "object", "propertyNames": {"type": "string"}, "additionalProperties": {"type": "string"}}
+            }
+          }
+        }
+      }
+    },
+    "servicePin": {
+      "type": "object", "additionalProperties": false,
+      "required": ["role", "image_ref", "image_id", "image_config_sha256", "source_receipt_sha256", "build_receipt_sha256", "networks", "network_attachments"],
+      "properties": {
+        "role": {"$ref": "#/$defs/role"},
+        "image_ref": {"type": "string", "pattern": "^(?:.+@)?sha256:[a-f0-9]{64}$"},
+        "image_id": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+        "image_config_sha256": {"$ref": "#/$defs/sha256"},
+        "source_receipt_sha256": {"$ref": "#/$defs/sha256"},
+        "build_receipt_sha256": {"$ref": "#/$defs/sha256"},
+        "networks": {"type": "array", "uniqueItems": true, "items": {"const": "control"}},
+        "network_attachments": {"type": "array", "maxItems": 1, "items": {"$ref": "#/$defs/networkAttachment"}}
+      }
+    },
+    "networkAttachment": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "aliases", "ipv4_address", "ipv6_address"],
+      "properties": {
+        "name": {"const": "control"}, "aliases": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "ipv4_address": {"type": ["string", "null"]}, "ipv6_address": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

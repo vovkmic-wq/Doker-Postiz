@@ -1,0 +1,12 @@
+[Unit]
+Description=Stop the Postiz LAN relay after a failed ACL guard check
+Conflicts=postiz-lan-access.service
+Before=postiz-lan-access.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/true
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

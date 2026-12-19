@@ -1,0 +1,17 @@
+services:
+  editorial-platform-image-check:
+    image: max-postiz-editorial-platform:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.platform
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 E1 image ID or digest}
+    command: [version-check]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=16m
+    restart: "no"

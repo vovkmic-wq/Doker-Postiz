@@ -1,0 +1,88 @@
+x-observer: &observer
+  image: ${STORAGE_OBSERVER_IMAGE:?Set the verified exact agent 0.15.28 storage image ID}
+  # Must match the NEWS consumer UID so read-only admission mounts can open
+  # the publisher-created mode-0600 .snapshot.lock.
+  user: "10001:10001"
+  pull_policy: never
+  profiles: [storage-observation]
+  restart: "no"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  storage-observation-pins:
+    <<: *observer
+    entrypoint: ["/opt/venv/bin/python", "-m", "storage_cycle_pins"]
+    network_mode: none
+    volumes:
+      - ${STORAGE_PINS_DIR:?Set the signed bundle directory}:/run/pins:ro
+      - ${STORAGE_PINS_TRUST_DIR:?Set the independently provisioned trust directory}:/run/pins-trust:ro
+      - ${STORAGE_MEASUREMENT_INPUTS:?Set the per-instance measurement inputs}:/run/policy:ro
+
+  storage-observation-suspend:
+    <<: *observer
+    entrypoint: ["/opt/venv/bin/python", "-m", "storage_snapshot_publish"]
+    command: ["--inputs", "/run/admission", "--suspend"]
+    network_mode: none
+    environment:
+      STORAGE_ADMISSION_DEVICE: ${STORAGE_ADMISSION_DEVICE:?Set trusted admission mount major:minor pin}
+      STORAGE_ADMISSION_MOUNT_ROOT: ${STORAGE_ADMISSION_MOUNT_ROOT:?Set trusted admission mount root pin}
+      STORAGE_ADMISSION_DIRECTORY_INODE: ${STORAGE_ADMISSION_DIRECTORY_INODE:?Set trusted admission directory inode pin}
+    volumes:
+      - type: bind
+        source: ${STORAGE_ADMISSION_DIR:?Set the per-instance admission directory}
+        target: /run/admission
+        bind: {create_host_path: false}
+
+  storage-observation-classes:
+    <<: *observer
+    entrypoint: ["/opt/venv/bin/python", "-m", "storage_class_metrics"]
+    networks: [postgres]
+    volumes:
+      - ${STORAGE_MEASUREMENT_INPUTS:?Set the per-instance measurement inputs}:/run/measurement:ro
+      - ${STORAGE_MEASUREMENT_KEYS:?Set the scoped read-only measurement keys}:/run/keys:ro
+      - ${STORAGE_DATA_VIEW:?Set the read-only per-instance data view}:${STORAGE_DATA_VIEW_TARGET:?Set the target of the data view}:ro
+
+  storage-observation-readiness:
+    <<: *observer
+    entrypoint: ["/opt/venv/bin/python", "-m", "storage_application_evidence"]
+    networks: [postgres, health]
+    volumes:
+      - ${STORAGE_MEASUREMENT_INPUTS:?Set the per-instance measurement inputs}:/run/measurement:ro
+      - ${STORAGE_MEASUREMENT_KEYS:?Set the scoped read-only measurement keys}:/run/keys:ro
+
+  storage-observation-support:
+    <<: *observer
+    entrypoint: ["/opt/venv/bin/python", "-m", "storage_support_issue"]
+    network_mode: none
+    volumes:
+      - ${STORAGE_ISSUER_INPUTS:?Set the pinned issuer inputs}:/run/issuer-inputs:ro
+      - ${STORAGE_ISSUER_KEYS:?Set the support key directory}:/run/keys:ro
+      - ${STORAGE_ISSUER_ARCHIVE:?Set the read-only archive path}:/run/archive:ro
+      - ${STORAGE_EVIDENCE_DIR:?Set the publisher evidence directory}:/run/evidence
+
+  storage-observation-publish:
+    <<: *observer
+    entrypoint: ["/opt/venv/bin/python", "-m", "storage_snapshot_publish"]
+    environment:
+      STORAGE_ADMISSION_DEVICE: ${STORAGE_ADMISSION_DEVICE:?Set trusted admission mount major:minor pin}
+      STORAGE_ADMISSION_MOUNT_ROOT: ${STORAGE_ADMISSION_MOUNT_ROOT:?Set trusted admission mount root pin}
+      STORAGE_ADMISSION_DIRECTORY_INODE: ${STORAGE_ADMISSION_DIRECTORY_INODE:?Set trusted admission directory inode pin}
+    networks: [postgres]
+    volumes:
+      - type: bind
+        source: ${STORAGE_ADMISSION_DIR:?Set the per-instance admission directory}
+        target: /run/admission
+        bind: {create_host_path: false}
+      - ${STORAGE_EVIDENCE_DIR:?Set the publisher evidence directory}:/run/evidence:ro
+      - ${STORAGE_PUBLISHER_KEYS:?Set the observer key directory}:/run/keys:ro
+      - ${STORAGE_DATA_VIEW:?Set the read-only per-instance data view}:${STORAGE_DATA_VIEW_TARGET:?Set the target of the data view}:ro
+
+networks:
+  postgres:
+    external: true
+    name: ${STORAGE_POSTGRES_NETWORK:?Set the verified internal database network}
+  health:
+    external: true
+    name: ${STORAGE_HEALTH_NETWORK:?Set the verified internal health network}

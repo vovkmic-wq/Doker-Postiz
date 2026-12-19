@@ -1,0 +1,25 @@
+{
+  "repository": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+  "revision": "d6258323e18f14c60d37899da97ca555f3118259",
+  "artifacts": {
+    "diffusion_models": {
+      "file": "split_files/diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors",
+      "size_bytes": 2838303560,
+      "sha256": "be531024cd9018cb5b48c40cfbb6a6191645b1c792eb8bf4f8c1c6e10f924dc5"
+    },
+    "text_encoders": {
+      "file": "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "size_bytes": 6735906897,
+      "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68"
+    },
+    "vae": {
+      "file": "split_files/vae/wan_2.1_vae.safetensors",
+      "size_bytes": 253815318,
+      "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
+    }
+  },
+  "license": "Apache-2.0",
+  "repack_card_sha256": "5cbd5cc378f1842184fffe43e81fdeb68b8541e0ad9e31d27beb677e15e8b634",
+  "license_url": "https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B/resolve/37ec512624d61f7aa208f7ea8140a131f93afc9a/LICENSE.txt",
+  "upstream_license_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+}

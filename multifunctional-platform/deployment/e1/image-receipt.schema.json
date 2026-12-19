@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "E1 signed approved image receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "policy_sha256", "payload", "signature"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "policy_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["approval", "service", "image", "image_digest", "local_image_id", "agent_version", "instance_id", "project", "merged_compose_sha256", "compose_sources", "expires_at"],
+      "properties": {
+        "approval": {"const": "approved"},
+        "service": {"type": "string", "maxLength": 64},
+        "image": {"type": "string", "maxLength": 512},
+        "image_digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "local_image_id": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+        "agent_version": {"const": "0.15.28"},
+        "instance_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "project": {"type": "string", "minLength": 1, "maxLength": 128},
+        "merged_compose_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "compose_sources": {
+          "type": "object", "minProperties": 1, "maxProperties": 16,
+          "propertyNames": {"type": "string", "maxLength": 256},
+          "additionalProperties": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        },
+        "expires_at": {"type": "string", "format": "date-time", "maxLength": 40}
+      }
+    },
+    "signature": {
+      "type": "object", "additionalProperties": false,
+      "required": ["algorithm", "key_id", "value"],
+      "properties": {
+        "algorithm": {"const": "Ed25519"},
+        "key_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "value": {"type": "string", "maxLength": 128}
+      }
+    }
+  }
+}

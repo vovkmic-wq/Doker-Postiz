@@ -1,0 +1,61 @@
+# One-shot S19/S20 planner jobs. Invoke one service at a time with a stable request ID.
+x-planner: &planner
+  image: max-postiz-recipe-roles:0.15.28
+  pull_policy: never
+  build:
+    context: ../..
+    dockerfile: multifunctional-platform/profiles/Dockerfile.recipe-roles
+    network: none
+    args:
+      EDITORIAL_BASE: ${EDITORIAL_BASE:?Set verified 0.15.28 image}
+  init: true
+  restart: "no"
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: ["/tmp:uid=10001,gid=10001,mode=1777,size=32m"]
+  networks: [recept]
+services:
+  recipe-reserve-worker:
+    <<: *planner
+    command:
+      - recipe_planning_worker
+      - S19
+      - ${S19_WORKER_ID:?Set authenticated S19 worker identity}
+      - ${S19_REQUEST_ID:?Set stable S19 request ID}
+      - /run/secrets/token
+      - /var/lib/recipe-role/claims.sqlite
+    secrets:
+      - source: s19_token
+        target: token
+    volumes:
+      - s19_planning_journal:/var/lib/recipe-role
+  recipe-planner:
+    <<: *planner
+    command:
+      - recipe_planning_worker
+      - S20
+      - ${S20_WORKER_ID:?Set authenticated S20 worker identity}
+      - ${S20_REQUEST_ID:?Set stable S20 request ID}
+      - /run/secrets/token
+      - /var/lib/recipe-role/claims.sqlite
+    secrets:
+      - source: s20_token
+        target: token
+    volumes:
+      - s20_planning_journal:/var/lib/recipe-role
+networks:
+  recept:
+    external: true
+    name: recipe-${RECIPE_INSTANCE_ID:?Set unique recipe instance ID}-recept
+volumes:
+  s19_planning_journal:
+    name: ${RECIPE_INSTANCE_ID:?Set unique recipe instance ID}_s19_planning_journal
+  s20_planning_journal:
+    name: ${RECIPE_INSTANCE_ID:?Set unique recipe instance ID}_s20_planning_journal
+secrets:
+  s19_token:
+    file: ${S19_TOKEN_FILE:?Set private S19 token file}
+  s20_token:
+    file: ${S20_TOKEN_FILE:?Set private S20 token file}

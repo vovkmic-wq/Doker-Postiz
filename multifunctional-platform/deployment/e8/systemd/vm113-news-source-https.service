@@ -1,0 +1,16 @@
+[Unit]
+Description=Forward the private NEWS socket to the VM113 source HTTPS relay
+Requires=vm113-news-source-https.socket
+After=vm113-news-source-https.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=8 --exit-idle-time=25s 198.19.64.3:443
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=198.19.64.3/32

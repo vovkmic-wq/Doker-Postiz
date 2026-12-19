@@ -1,0 +1,12 @@
+{
+  "schema": "synthetic-trend-publishers/v1",
+  "fixture_only": true,
+  "claims_real_popularity": false,
+  "topic_id": "topic-glass-gardens-v1",
+  "topic_label": "Fictional glass gardens",
+  "publisher_records": [
+    {"source_id": "fixture-us-a", "publisher_group": "fixture-group-us-a", "region": "US", "current_count": 90, "previous_count": 60, "source_max_count": 100, "relevance": "0.9", "record_file": "publisher-us-a.json"},
+    {"source_id": "fixture-gb-b", "publisher_group": "fixture-group-gb-b", "region": "GB", "current_count": 80, "previous_count": 40, "source_max_count": 100, "relevance": "0.8", "record_file": "publisher-gb-b.json"},
+    {"source_id": "fixture-jp-c", "publisher_group": "fixture-group-jp-c", "region": "JP", "current_count": 50, "previous_count": 50, "source_max_count": 100, "relevance": "0.8", "record_file": "publisher-jp-c.json"}
+  ]
+}

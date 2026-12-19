@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.invalid/schemas/a22n-capacity-receipt-v2.schema.json",
+  "title": "A22-N nonce-bound signed capacity receipt v2",
+  "description": "Detached Ed25519 receipt bound to one challenge. The verifier must receive the observer public key through a separately owner-pinned internal argument, and durable sequence/nonce/digest replay state. Schema validation alone is not trust or execution authorization.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["payload", "signature"],
+  "properties": {
+    "payload": {"$ref": "#/$defs/payload"},
+    "signature": {"$ref": "#/$defs/signature"}
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "uuid": {"type": "string", "format": "uuid", "pattern": "^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$"},
+    "device": {"type": "string", "pattern": "^[0-9]+:[0-9]+$"},
+    "absolutePath": {"type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^/(?:[^/]+(?:/[^/]+)*)?$"},
+    "signature": {
+      "type": "object", "additionalProperties": false,
+      "required": ["algorithm", "key_id", "value"],
+      "properties": {
+        "algorithm": {"const": "Ed25519"},
+        "key_id": {"type": "string", "minLength": 1, "maxLength": 96},
+        "value": {"type": "string", "pattern": "^[A-Za-z0-9+/]{86}==$"}
+      }
+    },
+    "guest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["vmid", "boot_id"],
+      "properties": {"vmid": {"type": "integer", "const": 113}, "boot_id": {"$ref": "#/$defs/uuid"}}
+    },
+    "docker": {
+      "type": "object", "additionalProperties": false,
+      "required": ["daemon_id", "data_root"],
+      "properties": {"daemon_id": {"type": "string", "minLength": 1, "maxLength": 256}, "data_root": {"$ref": "#/$defs/absolutePath"}}
+    },
+    "filesystem": {
+      "type": "object", "additionalProperties": false,
+      "required": ["paths", "mountpoint", "mount_uuid", "device", "available_bytes", "available_inodes"],
+      "properties": {
+        "paths": {"type": "array", "minItems": 1, "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/absolutePath"}},
+        "mountpoint": {"$ref": "#/$defs/absolutePath"},
+        "mount_uuid": {"$ref": "#/$defs/uuid"},
+        "device": {"$ref": "#/$defs/device"},
+        "available_bytes": {"type": "integer", "minimum": 0},
+        "available_inodes": {"type": "integer", "minimum": 0}
+      }
+    },
+    "payload": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "observer_id", "sequence", "request_id", "challenge_sha256", "nonce", "policy_sha256", "plan_sha256", "runtime_binding_sha256", "vmid", "observed_at", "guest", "docker", "filesystems"],
+      "properties": {
+        "schema": {"const": "a22n-capacity-receipt-v2"},
+        "observer_id": {"type": "string", "minLength": 1, "maxLength": 96},
+        "sequence": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+        "request_id": {"$ref": "#/$defs/uuid"},
+        "challenge_sha256": {"$ref": "#/$defs/sha256"},
+        "nonce": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "policy_sha256": {"$ref": "#/$defs/sha256"},
+        "plan_sha256": {"$ref": "#/$defs/sha256"},
+        "runtime_binding_sha256": {"$ref": "#/$defs/sha256"},
+        "vmid": {"type": "integer", "const": 113},
+        "observed_at": {"type": "string", "format": "date-time", "pattern": "Z$"},
+        "guest": {"$ref": "#/$defs/guest"},
+        "docker": {"$ref": "#/$defs/docker"},
+        "filesystems": {"type": "array", "minItems": 1, "maxItems": 128, "items": {"$ref": "#/$defs/filesystem"}}
+      }
+    }
+  }
+}

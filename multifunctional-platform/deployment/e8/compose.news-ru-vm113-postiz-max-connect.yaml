@@ -1,0 +1,17 @@
+# Apply after the VM113 HTTPS layer. The main nginx config includes the
+# mounted file within its http block.
+services:
+  postiz:
+    env_file:
+      - path: ${NEWS_MAX_CONNECT_ENV_FILE:?Set the private VM113 bridge env file}
+        required: true
+    environment:
+      MAX_BRIDGE_URL: http://127.0.0.1:18094/api/max-bridge
+      MAX_BRIDGE_TARGET_ID: spb_news_max
+    volumes:
+      - type: bind
+        source: ${NEWS_MAX_CONNECT_NGINX_FILE:?Set the verified VM113 nginx snippet}
+        target: /etc/nginx/news-max-connect/bridge.conf
+        read_only: true
+        bind:
+          create_host_path: false

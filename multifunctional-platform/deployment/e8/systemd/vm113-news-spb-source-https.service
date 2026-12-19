@@ -1,0 +1,16 @@
+[Unit]
+Description=Forward the Saint Petersburg NEWS socket to its dedicated HTTPS relay
+Requires=vm113-news-spb-source-https.socket
+After=vm113-news-spb-source-https.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=8 --exit-idle-time=25s 198.19.64.11:443
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=198.19.64.11/32

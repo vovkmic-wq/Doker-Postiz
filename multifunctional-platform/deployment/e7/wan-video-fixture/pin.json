@@ -1,0 +1,44 @@
+{
+  "model_id": "wan21-1.3b-synthetic-fixture",
+  "artifacts": [
+    {
+      "node_id": "37",
+      "input": "unet_name",
+      "value": "wan2.1_t2v_1.3B_fp16.safetensors",
+      "path": "models/diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors",
+      "size_bytes": 2838303560,
+      "sha256": "be531024cd9018cb5b48c40cfbb6a6191645b1c792eb8bf4f8c1c6e10f924dc5"
+    },
+    {
+      "node_id": "38",
+      "input": "clip_name",
+      "value": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "path": "models/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "size_bytes": 6735906897,
+      "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68"
+    },
+    {
+      "node_id": "39",
+      "input": "vae_name",
+      "value": "wan_2.1_vae.safetensors",
+      "path": "models/vae/wan_2.1_vae.safetensors",
+      "size_bytes": 253815318,
+      "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
+    }
+  ],
+  "model_sha256": "25fb3d10234aadd5143e3d23110953b20c94dd4a4dcd402c66236e30a71abdd3",
+  "workflow_sha256": "83045a035d8aa2cc95dc5bc02afc372b0ee0b641f83cf32fa12688c8bab77076",
+  "node_types": {
+    "37": "UNETLoader",
+    "38": "CLIPLoader",
+    "39": "VAELoader",
+    "6": "CLIPTextEncode",
+    "7": "CLIPTextEncode",
+    "40": "EmptyHunyuanLatentVideo",
+    "48": "ModelSamplingSD3",
+    "3": "KSampler",
+    "8": "VAEDecode",
+    "49": "CreateVideo",
+    "50": "SaveVideo"
+  }
+}

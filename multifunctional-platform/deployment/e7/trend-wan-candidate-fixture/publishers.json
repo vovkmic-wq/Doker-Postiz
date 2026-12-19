@@ -1,0 +1,12 @@
+{
+  "schema": "synthetic-trend-publishers/v1",
+  "fixture_only": true,
+  "claims_real_popularity": false,
+  "topic_id": "topic-paper-moon-lanterns-v2",
+  "topic_label": "Fictional paper moon lanterns",
+  "publisher_records": [
+    {"source_id": "fixture-g2-us", "publisher_group": "fixture-g2-group-us", "region": "US", "current_count": 95, "previous_count": 50, "source_max_count": 100, "relevance": "0.95", "record_file": "publisher-us-a.json"},
+    {"source_id": "fixture-g2-gb", "publisher_group": "fixture-g2-group-gb", "region": "GB", "current_count": 90, "previous_count": 45, "source_max_count": 100, "relevance": "0.9", "record_file": "publisher-gb-b.json"},
+    {"source_id": "fixture-g2-jp", "publisher_group": "fixture-g2-group-jp", "region": "JP", "current_count": 80, "previous_count": 50, "source_max_count": 100, "relevance": "0.85", "record_file": "publisher-jp-c.json"}
+  ]
+}

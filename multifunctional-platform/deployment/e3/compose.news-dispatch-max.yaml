@@ -1,0 +1,78 @@
+# Explicit one-pass MAX browser dispatcher. The dedicated project data directory
+# must already contain the authorized Linux browser profile and be UID 10001-owned.
+# External access is supplied separately through the approved MAX browser route.
+services:
+  news-dispatch-max:
+    image: ${NEWS_MAX_DISPATCH_IMAGE:?Set the exact pinned 0.15.28 platform image with Chrome}
+    pull_policy: never
+    profiles: [news-dispatch-max]
+    user: "10001:10001"
+    command:
+      - news-dispatch
+      - --max-browser
+      - --root
+      - /srv/editorial
+      - --target-id
+      - ${NEWS_MAX_DISPATCH_TARGET_ID:?Set the exact approved MAX target ID}
+      - --binding-hash
+      - ${NEWS_MAX_DISPATCH_BINDING_SHA256:?Set the exact approved MAX target binding SHA-256}
+      - --database-identity-sha256
+      - ${NEWS_MAX_DISPATCH_DATABASE_IDENTITY_SHA256:?Set the approved PostgreSQL identity SHA-256}
+      - --dispatch-id
+      - ${NEWS_MAX_DISPATCH_ID:?Set the exact approved MAX dispatch ID}
+    environment:
+      EDITORIAL_INSTANCE_ID: ${NEWS_MAX_DISPATCH_INSTANCE_ID:?Set the authorized NEWS instance}
+      EDITORIAL_PROFILE: news
+      EDITORIAL_STORAGE_ADMISSION_MODE: required
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
+      STORAGE_ADMISSION_DEVICE: ${STORAGE_ADMISSION_DEVICE:?Set trusted admission mount major:minor pin}
+      STORAGE_ADMISSION_MOUNT_ROOT: ${STORAGE_ADMISSION_MOUNT_ROOT:?Set trusted admission mount root pin}
+      STORAGE_ADMISSION_DIRECTORY_INODE: ${STORAGE_ADMISSION_DIRECTORY_INODE:?Set trusted admission directory inode pin}
+      EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the trusted policy SHA-256}
+      EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the trusted policy signer}
+      EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/storage-trust/policy.pub.pem
+      EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID:?Set the trusted snapshot signer}
+      EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE: /run/storage-trust/observer.pub.pem
+    volumes:
+      - type: bind
+        source: ${EDITORIAL_ROOT_DIR:?Set the isolated immutable instance configuration root}
+        target: /srv/editorial
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${NEWS_MAX_DISPATCH_ROLE_ENV_FILE:?Set the private UID-owned role dotenv file}
+        target: /srv/editorial/.env.local
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${NEWS_MAX_DISPATCH_DATA_DIR:?Set the dedicated VM113 MAX browser state directory}
+        target: /srv/editorial/data
+        read_only: false
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the existing signed admission directory}
+        target: /run/storage-admission
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${NEWS_MAX_DISPATCH_STORAGE_TRUST_DIR:?Set the directory with only trusted public keys}
+        target: /run/storage-trust
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [private]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=256m
+    shm_size: 1gb
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

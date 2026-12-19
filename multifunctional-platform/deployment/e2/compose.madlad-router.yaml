@@ -1,0 +1,12 @@
+services:
+  madlad:
+    image: sha256:619dc4e01aed1475ccbff3c5f8933320a91a726fea3030b6c86d8671660dfcbb
+    pull_policy: never
+    entrypoint: [/opt/venv/bin/python, /opt/models/madlad_router_entry.py]
+    command: [--config, /config/madlad.json]
+    volumes:
+      - type: bind
+        source: ./madlad_router_entry.py
+        target: /opt/models/madlad_router_entry.py
+        read_only: true
+        bind: {create_host_path: false}

@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.invalid/schemas/a22n-capacity-receipt-v1.json",
+  "title": "A22-N signed point-in-time capacity policy and receipt",
+  "description": "Envelope and field-shape schema only. Cross-field policy/inventory matching, exact plan coverage, mount deduplication, canonical/control-character path checks, overlap checks, signature verification, freshness and reserve enforcement require a22n_capacity_receipt.py. Validation never authorizes execution.",
+  "oneOf": [
+    {"$ref": "#/$defs/policyEnvelope"},
+    {"$ref": "#/$defs/receiptEnvelope"}
+  ],
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "uuid": {"type": "string", "pattern": "^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$"},
+    "device": {"type": "string", "pattern": "^[0-9]+:[0-9]+$"},
+    "absolutePath": {"type": "string", "pattern": "^/(?:[^/]+(?:/[^/]+)*)?$", "description": "Shape-only canonical absolute POSIX path. Runtime validator additionally rejects dot segments, backslashes and control characters."},
+    "signature": {
+      "type": "object", "additionalProperties": false,
+      "required": ["algorithm", "key_id", "value"],
+      "properties": {
+        "algorithm": {"const": "Ed25519"},
+        "key_id": {"type": "string", "minLength": 1, "maxLength": 96},
+        "value": {"type": "string", "pattern": "^[A-Za-z0-9+/]{86}==$"}
+      }
+    },
+    "policyPayload": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "policy_id", "policy_version", "issued_at", "expires_at", "max_receipt_age_seconds", "plan_sha256", "observer", "guest", "docker", "filesystems"],
+      "properties": {
+        "schema": {"const": "a22n-capacity-policy-v1"},
+        "policy_id": {"type": "string", "minLength": 1},
+        "policy_version": {"type": "string", "minLength": 1},
+        "issued_at": {"type": "string", "format": "date-time"},
+        "expires_at": {"type": "string", "format": "date-time"},
+        "max_receipt_age_seconds": {"type": "integer", "minimum": 1},
+        "plan_sha256": {"$ref": "#/$defs/sha256"},
+        "observer": {"type": "object", "additionalProperties": false, "required": ["observer_id"], "properties": {"observer_id": {"type": "string", "minLength": 1}}},
+        "guest": {"type": "object", "additionalProperties": false, "required": ["vmid", "boot_id"], "properties": {"vmid": {"type": "integer", "const": 113}, "boot_id": {"$ref": "#/$defs/uuid"}}},
+        "docker": {"type": "object", "additionalProperties": false, "required": ["daemon_id", "data_root"], "properties": {"daemon_id": {"type": "string", "minLength": 1}, "data_root": {"$ref": "#/$defs/absolutePath"}}},
+        "filesystems": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/filesystemPolicy"}}
+      }
+    },
+    "filesystemPolicy": {
+      "type": "object", "additionalProperties": false,
+      "required": ["paths", "mountpoint", "mount_uuid", "device", "minimum_available_bytes", "minimum_available_inodes"],
+      "properties": {
+        "paths": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/absolutePath"}},
+        "mountpoint": {"$ref": "#/$defs/absolutePath"},
+        "mount_uuid": {"$ref": "#/$defs/uuid"},
+        "device": {"$ref": "#/$defs/device"},
+        "minimum_available_bytes": {"type": "integer", "minimum": 0},
+        "minimum_available_inodes": {"type": "integer", "minimum": 0}
+      }
+    },
+    "receiptPayload": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "policy_sha256", "plan_sha256", "observed_at", "observer_id", "guest", "docker", "filesystems"],
+      "properties": {
+        "schema": {"const": "a22n-capacity-receipt-v1"},
+        "policy_sha256": {"$ref": "#/$defs/sha256"},
+        "plan_sha256": {"$ref": "#/$defs/sha256"},
+        "observed_at": {"type": "string", "format": "date-time"},
+        "observer_id": {"type": "string", "minLength": 1},
+        "guest": {"$ref": "#/$defs/policyPayload/properties/guest"},
+        "docker": {"$ref": "#/$defs/policyPayload/properties/docker"},
+        "filesystems": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/filesystemReceipt"}}
+      }
+    },
+    "filesystemReceipt": {
+      "type": "object", "additionalProperties": false,
+      "required": ["paths", "mountpoint", "mount_uuid", "device", "available_bytes", "available_inodes"],
+      "properties": {
+        "paths": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/absolutePath"}},
+        "mountpoint": {"$ref": "#/$defs/absolutePath"},
+        "mount_uuid": {"$ref": "#/$defs/uuid"},
+        "device": {"$ref": "#/$defs/device"},
+        "available_bytes": {"type": "integer", "minimum": 0},
+        "available_inodes": {"type": "integer", "minimum": 0}
+      }
+    },
+    "expectedFilesystem": {
+      "type": "object", "additionalProperties": false,
+      "required": ["paths", "mountpoint", "mount_uuid", "device"],
+      "properties": {
+        "paths": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/absolutePath"}},
+        "mountpoint": {"$ref": "#/$defs/absolutePath"},
+        "mount_uuid": {"$ref": "#/$defs/uuid"},
+        "device": {"$ref": "#/$defs/device"}
+      }
+    },
+    "expectedFilesystemInventory": {
+      "type": "object", "additionalProperties": false,
+      "required": ["plan_sha256", "filesystems"],
+      "properties": {
+        "plan_sha256": {"$ref": "#/$defs/sha256"},
+        "filesystems": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/expectedFilesystem"}}
+      }
+    },
+    "policyEnvelope": {
+      "type": "object", "additionalProperties": false, "required": ["payload", "signature"],
+      "properties": {"payload": {"$ref": "#/$defs/policyPayload"}, "signature": {"$ref": "#/$defs/signature"}}
+    },
+    "receiptEnvelope": {
+      "type": "object", "additionalProperties": false, "required": ["payload", "signature"],
+      "properties": {"payload": {"$ref": "#/$defs/receiptPayload"}, "signature": {"$ref": "#/$defs/signature"}}
+    }
+  }
+}

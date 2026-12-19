@@ -1,0 +1,280 @@
+package prepare
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"time"
+)
+
+// PGJournal is allocated once per observation. An interrupted attempt cannot
+// be reconstructed from process memory or replayed after a lost commit reply.
+type PGJournal struct {
+	Events         *sql.DB
+	Store          RevisionStore
+	Binding        HubBinding
+	Evidence, Root string
+	// Revalidate must read the authoritative source observation and current
+	// rights and return the evidence SHA, not a caller-supplied receipt.
+	Revalidate func(context.Context, Task, HubBinding) (string, error)
+	// ActiveReady reads the new digest prior to the locked Gate check.
+	ActiveReady    func(context.Context) (string, error)
+	task           Task
+	id, dir, state string
+	index          int
+	inFlight       string
+	input          [32]byte
+	answer         Raw
+	review         Review
+}
+
+var operations = []string{"language", "language_review", "classify", "draft", "verify"}
+
+func (j *PGJournal) valid(ctx context.Context, t Task) error {
+	if j.Events == nil || j.Store.Hub == nil || j.Store.Control == nil || j.Store.Leader == nil || j.Store.Gate == nil || j.Store.Replay == nil || j.Store.Now == nil || j.Revalidate == nil || j.ActiveReady == nil || !hash.MatchString(j.Evidence) || t.Source.ID != j.Binding.Material {
+		return ErrScope
+	}
+	b, e := ReadRegistry(ctx, j.Store.Control, t, j.Binding.Source, j.Store.Native)
+	if e != nil || !reflect.DeepEqual(b, j.Store.Binding) || !b.InScope(t.Source, j.Store.Now()) {
+		return ErrScope
+	}
+	if sum, e := j.Revalidate(ctx, t, j.Binding); e != nil || sum != j.Evidence {
+		return Reconcile
+	}
+	return j.Store.Leader.Check(ctx)
+}
+func (j *PGJournal) Claim(ctx context.Context, t Task) (string, error) {
+	if j.id != "" || !filepath.IsAbs(j.Root) {
+		return "", Reconcile
+	}
+	real, e := filepath.EvalSymlinks(j.Root)
+	if e != nil || real != j.Root {
+		return "", Reconcile
+	}
+	info, e := os.Stat(real)
+	if e != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return "", Reconcile
+	}
+	if e = j.valid(ctx, t); e != nil {
+		return "", e
+	}
+	id, e := BeginClaim(ctx, j.Events, j.Store.Leader, j.Store.Gate, t, j.Evidence)
+	if e != nil {
+		return "", e
+	}
+	if !journalID.MatchString(id) {
+		return "", Unknown
+	}
+	j.task, j.id, j.state, j.dir = t, id, "claimed", filepath.Join(j.Root, id)
+	if os.Mkdir(j.dir, 0700) != nil || syncDir(j.Root) != nil {
+		return "", Unknown
+	}
+	return id, nil
+}
+func (j *PGJournal) fresh(ctx context.Context) (Task, error) {
+	t := j.task
+	if e := j.valid(ctx, t); e != nil {
+		return Task{}, e
+	}
+	digest, e := j.ActiveReady(ctx)
+	if e != nil || !hash.MatchString(digest) {
+		return Task{}, ErrAdmission
+	}
+	t.Admission = digest
+	return t, nil
+}
+func (j *PGJournal) guard(ctx context.Context, fn func() error) error {
+	t, e := j.fresh(ctx)
+	if e != nil {
+		return e
+	}
+	return j.Store.Gate(ctx, t, func(data json.RawMessage) error {
+		r := parseDoc(data)
+		if r["operation"] != "new_preparation" || r["allowed"] != true || r["profile"] != "news" || r["instance_id"] != t.Instance || r["ready_sha256"] != t.Admission || !hash.MatchString(str(r["policy_sha256"])) || !hash.MatchString(str(r["snapshot_sha256"])) {
+			return ErrAdmission
+		}
+		return fn()
+	})
+}
+func (j *PGJournal) Attempt(ctx context.Context, id, op string, input [32]byte) error {
+	if id == "" || id != j.id || j.index >= len(operations) || j.inFlight != "" || operations[j.index] != op || j.index < 2 && j.state != "claimed" || j.index >= 2 && j.state != "model_started" {
+		return Unknown
+	}
+	return j.guard(ctx, func() error {
+		var state string
+		e := j.Events.QueryRowContext(ctx, `SELECT state FROM editorial_news.prepare_claims WHERE instance_id=$1 AND observation_id=$2 AND claim_id=$3 AND profile_revision=$4 AND evidence_sha256=$5`, j.task.Instance, j.task.Observation, id, j.task.Revision, j.Evidence).Scan(&state)
+		if e != nil || state != j.state {
+			return Unknown
+		}
+		if e = record(j.dir, op+".intent.json", obj{"claim_id": id, "operation": op, "input_sha256": fmt.Sprintf("%x", input)}); e != nil {
+			return Unknown
+		}
+		j.inFlight, j.input = op, input
+		return nil
+	})
+}
+func (j *PGJournal) event(ctx context.Context, event string, details obj, result obj) error {
+	t := j.task
+	tx, e := j.Events.BeginTx(ctx, nil)
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	if e = CheckWritable(ctx, tx); e != nil {
+		return e
+	}
+	var old string
+	e = tx.QueryRowContext(ctx, `SELECT state FROM editorial_news.prepare_claims WHERE instance_id=$1 AND observation_id=$2 AND claim_id=$3 AND evidence_sha256=$4 AND profile_revision=$5 FOR UPDATE`, t.Instance, t.Observation, j.id, j.Evidence, t.Revision).Scan(&old)
+	if e != nil || old != j.state {
+		return Unknown
+	}
+	if event != "language_check" {
+		details["from"] = old
+		details["to"] = event
+		var resultJSON any
+		if result != nil {
+			resultJSON = string(canon(result))
+		}
+		r, e := tx.ExecContext(ctx, `UPDATE editorial_news.prepare_claims SET state=$4,hub_job_id=COALESCE($5,hub_job_id),material_id=COALESCE($6,material_id),story_id=COALESCE($7,story_id),draft_id=COALESCE($8,draft_id),draft_revision=COALESCE($9,draft_revision),draft_sha256=COALESCE($10,draft_sha256),result=COALESCE($11::jsonb,result),updated_at=now() WHERE instance_id=$1 AND observation_id=$2 AND claim_id=$3 AND state=$12`,
+			t.Instance, t.Observation, j.id, event, details["hub_job_id"], details["material_id"], details["story_id"], details["draft_id"], details["draft_revision"], details["draft_sha256"], resultJSON, old)
+		if e != nil {
+			return e
+		}
+		if n, e := r.RowsAffected(); e != nil || n != 1 {
+			return Unknown
+		}
+	}
+	_, e = tx.ExecContext(ctx, `INSERT INTO editorial_news.prepare_claim_events(instance_id,observation_id,claim_id,event_type,payload) VALUES($1,$2,$3,$4,$5::jsonb)`, t.Instance, t.Observation, j.id, event, string(canon(details)))
+	if e != nil {
+		return e
+	}
+	if e = j.Store.Leader.Check(ctx); e != nil {
+		return e
+	}
+	if tx.Commit() != nil {
+		return Unknown
+	}
+	if event != "language_check" {
+		j.state = event
+	}
+	return nil
+}
+func (j *PGJournal) Receipt(ctx context.Context, id, op string, raw []byte, c Completion) error {
+	if id == "" || id != j.id || j.inFlight != op || op == "" || c.Text != sha(raw) || c.Contract != "opencode-completed-generation-v1" || len(c.Files) != 7 {
+		return Unknown
+	}
+	if e := record(j.dir, op+".receipt.json", obj{"claim_id": id, "operation": op, "input_sha256": fmt.Sprintf("%x", j.input), "native_completion": c}); e != nil {
+		return Unknown
+	}
+	switch op {
+	case "language", "language_review":
+		if diagnosticValid(raw) {
+			result := parseDoc(raw)
+			m := j.task.Source
+			diagnosis := obj{"expected_language": "ru", "parser_signal": m.Language, "title": m.Title, "text": m.Text}
+			model := Writer
+			if op == "language_review" {
+				model = Reviewer
+			}
+			result["result_sha256"] = sha(serializeHub(result))
+			result["context_sha256"] = sha(serializeHub(diagnosis))
+			result["model"] = model
+			result["native_completion"] = c
+			if e := j.event(ctx, "language_check", obj{"receipt": result}, nil); e != nil {
+				return e
+			}
+		}
+	case "draft":
+		_ = json.Unmarshal(raw, &j.answer)
+	case "verify":
+		_ = json.Unmarshal(raw, &j.review)
+	}
+	j.index++
+	j.inFlight = ""
+	return nil
+}
+func (j *PGJournal) BoundMaterial(ctx context.Context, id string, t Task) (obj, error) {
+	if id == "" || j.id != id || j.state != "claimed" || j.index != 2 || j.inFlight != "" || !reflect.DeepEqual(t, j.task) {
+		return nil, Unknown
+	}
+	b := j.Binding
+	var input []byte
+	e := j.guard(ctx, func() error {
+		if e := ClaimHub(ctx, j.Store.Hub, j.Store.Leader, b, t.Source); e != nil {
+			return e
+		}
+		if e := j.event(ctx, "bound", obj{"hub_job_id": b.Job, "story_id": b.Story, "material_id": b.Material}, nil); e != nil {
+			return e
+		}
+		if e := j.Store.Hub.QueryRowContext(ctx, `SELECT row_to_json(m) FROM public.materials m WHERE id=$1 AND story_id=$2 AND published_at=$3`, b.Material, b.Story, float64(t.Source.Published.UnixMicro())/1e6).Scan(&input); e != nil {
+			return e
+		}
+		return j.event(ctx, "model_started", obj{}, nil)
+	})
+	if e != nil {
+		return nil, e
+	}
+	v := parseDoc(input)
+	if v == nil {
+		return nil, Reconcile
+	}
+	return v, nil
+}
+func (j *PGJournal) Finish(ctx context.Context, id, state string, d *Draft) error {
+	if id == "" || id != j.id || j.inFlight != "" || state != "completed" && state != "review_required" || j.state != "claimed" && j.state != "model_started" {
+		return Unknown
+	}
+	if d == nil {
+		if state != "review_required" {
+			return Unknown
+		}
+		return j.event(ctx, state, obj{}, nil)
+	}
+	if j.index != len(operations) || j.state != "model_started" {
+		return Unknown
+	}
+	checks := []string{}
+	verdict := "ready"
+	if state == "review_required" {
+		checks = []string{"EDITOR_REVIEW_REQUIRED"}
+		verdict = "review_required"
+	}
+	t, e := j.fresh(ctx)
+	if e != nil {
+		return e
+	}
+	rec, e := j.Store.StoreRevision(ctx, t, DraftCommit{j.Binding, t.Source, j.answer, *d, j.review, checks})
+	if e != nil {
+		return e
+	}
+	details := obj{"draft_id": rec.DraftID, "draft_revision": rec.Revision, "draft_sha256": rec.Digest}
+	result := obj{"state": verdict, "draft_id": rec.DraftID, "draft_revision": rec.Revision, "draft_sha256": rec.Digest, "story_id": j.Binding.Story, "material_id": j.Binding.Material, "publishable": false, "quality_state": d.Decision, "checks": checks}
+	return j.event(ctx, state, details, result)
+}
+
+// Execute exactly one observation. Only a leader with a fresh session check
+// may fence its own interrupted claim. A lost session leaves recovery to the
+// next fenced reconciliation, never to the model.
+func (j *PGJournal) Execute(ctx context.Context, models Models, t Task) error {
+	if j.id != "" || j.Store.Now == nil || j.Store.Leader == nil || models == nil {
+		return ErrScope
+	}
+	w := Worker{j.Store.Leader, j, models, j.Store.Now}
+	e := w.Prepare(ctx, t)
+	if e == nil || j.id == "" {
+		return e
+	}
+	if j.state == "claimed" || j.state == "bound" || j.state == "model_started" {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		if err := FenceInterrupted(cleanup, j.Events, j.Store.Leader, j.task, j.id, j.state); err != nil {
+			return err
+		}
+		j.state = "blocked_unknown"
+	}
+	return e
+}

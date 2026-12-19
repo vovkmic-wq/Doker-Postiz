@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "postiz-disposable-migration-receipt-v1",
+  "title": "Postiz 2.26.0 disposable database migration receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "state", "bundle_receipt_sha256", "bundle_archive_sha256", "project_head",
+    "postiz_source_commit", "database", "server_address", "server_port", "database_oid",
+    "target_identity_sha256", "provisioning_receipt_sha256", "schema_name", "migration_sha256", "verifier_sha256",
+    "preexisting_indexes", "verified_indexes", "timezone_name", "target_identity_matched",
+    "operator_attested_only", "disposable_target_cryptographically_verified", "production_eligible"
+  ],
+  "properties": {
+    "schema": {"const": "postiz-disposable-migration-receipt/v1"},
+    "state": {"const": "verified"},
+    "bundle_receipt_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "bundle_archive_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "project_head": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "postiz_source_commit": {"const": "132859f32d854830ce44b509da87409c3ec10a77"},
+    "database": {"type": "string", "pattern": "^[A-Za-z0-9_-]+_(test|fixture)$"},
+    "server_address": {"type": "string", "format": "ipvanyaddress"},
+    "server_port": {"type": "integer", "minimum": 1, "maximum": 65535},
+    "database_oid": {"type": "integer", "minimum": 1},
+    "target_identity_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "provisioning_receipt_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "schema_name": {"const": "public"},
+    "migration_sha256": {"const": "f2b5d65d2e7f1460978802044db2fecb133923dc05a62de52617892b436a57c8"},
+    "verifier_sha256": {"const": "4420f35a2f59625994eb6c41dea2c8cd9601509cd9be742aa1379e81a26b35ec"},
+    "preexisting_indexes": {"type": "integer", "minimum": 0, "maximum": 5},
+    "verified_indexes": {
+      "type": "array", "minItems": 5, "maxItems": 5, "uniqueItems": true,
+      "items": {"enum": [
+        "User_providerId_providerName_idx",
+        "Post_publishDate_state_deletedAt_parentPostId_integrationId_idx",
+        "Post_organizationId_publishDate_idx",
+        "Notifications_organizationId_createdAt_deletedAt_idx",
+        "Errors_createdAt_platform_idx"
+      ]}
+    },
+    "timezone_name": {
+      "type": "object", "additionalProperties": false,
+      "required": ["data_type", "nullable", "default"],
+      "properties": {
+        "data_type": {"const": "text"},
+        "nullable": {"const": true},
+        "default": {"type": "null"}
+      }
+    },
+    "target_identity_matched": {"const": true},
+    "operator_attested_only": {"const": true},
+    "disposable_target_cryptographically_verified": {"const": false},
+    "production_eligible": {"const": false}
+  }
+}

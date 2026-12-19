@@ -1,0 +1,35 @@
+[Unit]
+Description=A20 isolated 0.15.28 synthetic E1 acceptance after VM boot
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+RequiresMountsFor=/srv/max-postiz-e1 /srv/editorial-containers
+ConditionPathIsMountPoint=/srv/max-postiz-e1
+ConditionPathExists=/srv/max-postiz-e1/a20-prep-20261127/ENABLE_AFTER_ROOT_APPROVAL
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+RuntimeDirectory=max-postiz-a20
+RuntimeDirectoryMode=0700
+ExecStart=/usr/local/sbin/a20-synthetic-acceptance.sh run
+ExecStopPost=/usr/local/sbin/a20-synthetic-acceptance.sh cleanup
+TimeoutStartSec=25min
+TimeoutStopSec=90s
+KillMode=control-group
+Restart=no
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/max-postiz-a20 /srv/max-postiz-e1/a20-prep-20261127 /run/docker.sock
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

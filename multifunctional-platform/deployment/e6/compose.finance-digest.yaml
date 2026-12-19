@@ -1,0 +1,41 @@
+# Overlay for the finance instance's rendered Compose.
+services:
+  profile-api:
+    environment:
+      FINANCE_VIEW_EVENTS_DSN_FILE: /run/secrets/finance_view_events
+      FINANCE_VIEW_FACTS_DSN_FILE: /run/secrets/finance_view_facts
+      FINANCE_VIEW_BATCH_FILE: /run/finance/view-batch.json
+      EDITORIAL_FINANCE_SOURCE_POLICY_FILE: /etc/editorial/finance-source-policy/source-policy.json
+      EDITORIAL_FINANCE_SOURCE_POLICY_SHA256: ${EDITORIAL_FINANCE_SOURCE_POLICY_SHA256:?Set the synthetic or approved source-policy SHA-256}
+    secrets:
+      - finance_view_events
+      - finance_view_facts
+    volumes:
+      - type: bind
+        source: ${FINANCE_VIEW_BATCH_SOURCE:?Set an immutable staged batch file}
+        target: /run/finance/view-batch.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${EDITORIAL_FINANCE_SOURCE_POLICY_DIR:?Set the isolated finance source-policy directory}
+        target: /etc/editorial/finance-source-policy
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - view_events
+      - view_facts
+
+networks:
+  view_events:
+    external: true
+    name: ${EDITORIAL_INTERNAL_NETWORK:?Set the isolated event database network}
+  view_facts:
+    external: true
+    name: ${EDITORIAL_FINANCE_NETWORK:?Set the isolated finance database network}
+secrets:
+  finance_view_events:
+    file: ${FINANCE_VIEW_EVENTS_DSN_SOURCE:?Set the instance SELECT-only events DSN file}
+  finance_view_facts:
+    file: ${FINANCE_VIEW_FACTS_DSN_SOURCE:?Set the instance SELECT-only historical facts DSN file}

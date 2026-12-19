@@ -1,0 +1,32 @@
+ARG EDITORIAL_BASE=max-postiz-editorial-platform:0.15.28
+FROM ${EDITORIAL_BASE}
+
+RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
+
+WORKDIR /opt/media-video-generation
+COPY multifunctional-platform/profiles/artifact_store.py ./
+COPY multifunctional-platform/profiles/comfy_image_adapter.py ./
+COPY multifunctional-platform/profiles/comfy_video_adapter.py ./
+COPY multifunctional-platform/profiles/comfy_video_workflow_verifier.py ./
+COPY multifunctional-platform/profiles/generated_media_c05_qa.py ./
+COPY multifunctional-platform/profiles/media_asset_adapter.py ./
+COPY multifunctional-platform/profiles/media_generation_store.py ./
+COPY multifunctional-platform/profiles/storage_admission.py ./
+COPY multifunctional-platform/profiles/storage_governance.py ./
+COPY multifunctional-platform/profiles/storage_governance_runtime.py ./
+COPY multifunctional-platform/profiles/media_qa_http_client.py ./
+COPY multifunctional-platform/profiles/media_video_generation_runner.py ./
+COPY multifunctional-platform/profiles/media_video_generation_worker.py ./
+COPY multifunctional-platform/profiles/platform_entry.py ./
+COPY multifunctional-platform/profiles/recept_asset_store.py ./
+COPY multifunctional-platform/profiles/recept_http.py ./
+COPY multifunctional-platform/contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json /opt/contracts/recipes-v1/specs/integration/
+COPY multifunctional-platform/contracts/recipes-v1/specs/integration/openapi.json /opt/contracts/recipes-v1/specs/integration/
+COPY multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json /opt/contracts/recipes-v1/specs/integration/
+COPY multifunctional-platform/contracts/platform-v1/ /opt/contracts/platform-v1/
+
+ENV PYTHONPATH=/opt/media-video-generation:/opt/editorial/profiles PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp PLATFORM_CONTRACT_ROOT=/opt/contracts/platform-v1
+USER root
+RUN mkdir -p /var/lib/media-output && chown 10001:10001 /var/lib/media-output
+USER 10001:10001
+CMD ["media-video-generation"]

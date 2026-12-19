@@ -1,0 +1,57 @@
+ARG EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28
+FROM ${EDITORIAL_BASE}
+
+# Refuse a base whose active interpreter does not import the exact approved package.
+RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'; print(p.__file__)"
+
+WORKDIR /opt/recipe-roles
+COPY multifunctional-platform/profiles/artifact_store.py ./
+COPY multifunctional-platform/profiles/effect_executor.py ./
+COPY multifunctional-platform/profiles/recept_asset_store.py ./
+COPY multifunctional-platform/profiles/recept_http.py ./
+COPY multifunctional-platform/profiles/recipe_advance_scope.py ./
+COPY multifunctional-platform/profiles/recipe_advance_worker.py ./
+COPY multifunctional-platform/profiles/recipe_editorial_plan.py ./
+COPY multifunctional-platform/profiles/recipe_language_review.py ./
+COPY multifunctional-platform/profiles/recipe_madlad_runtime.py ./
+COPY multifunctional-platform/profiles/recipe_model_http.py ./
+COPY multifunctional-platform/profiles/recipe_model_scope.py ./
+COPY multifunctional-platform/profiles/recipe_model_server.py ./
+COPY multifunctional-platform/profiles/recipe_model_worker.py ./
+COPY multifunctional-platform/profiles/recipe_native_review.py ./
+COPY multifunctional-platform/profiles/recipe_normalizer.py ./
+COPY multifunctional-platform/profiles/recipe_normalizer_runner.py ./
+COPY multifunctional-platform/profiles/recipe_normalizer_worker.py ./
+COPY multifunctional-platform/profiles/recipe_planning.py ./
+COPY multifunctional-platform/profiles/recipe_planning_worker.py ./
+COPY multifunctional-platform/profiles/recipe_portion_scale.py ./
+COPY multifunctional-platform/profiles/recipe_prepare_relay.py ./
+COPY multifunctional-platform/profiles/recipe_prepare_runner.py ./
+COPY multifunctional-platform/profiles/recipe_review_evidence.py ./
+COPY multifunctional-platform/profiles/recipe_review_gateway.py ./
+COPY multifunctional-platform/profiles/recipe_review_policy.py ./
+COPY multifunctional-platform/profiles/recipe_review_wire.py ./
+COPY multifunctional-platform/profiles/recipe_reviewer_worker.py ./
+COPY multifunctional-platform/profiles/recipe_openai_wire.py ./
+COPY multifunctional-platform/profiles/recipe_worker_heartbeat.py ./
+COPY multifunctional-platform/profiles/recipe_sealed_inputs.py ./
+COPY multifunctional-platform/profiles/recipe_role_config.py ./
+COPY multifunctional-platform/profiles/recipe_rules_asset.py ./
+COPY multifunctional-platform/profiles/recipe_source_rights.py ./
+COPY multifunctional-platform/profiles/recipe_task_contract.py ./
+COPY multifunctional-platform/profiles/recipe_translation_output.py ./
+COPY multifunctional-platform/profiles/recipe_translator_worker.py ./
+COPY multifunctional-platform/profiles/state_store_service.py ./
+COPY multifunctional-platform/profiles/validate_profiles.py ./
+COPY multifunctional-platform/profiles/recipe_conversion_rules_v1.json ./
+COPY multifunctional-platform/profiles/recipe_conversion_rules_v2.json ./
+COPY multifunctional-platform/profiles/profile.schema.json ./
+COPY multifunctional-platform/contracts/recipes-v1/specs/integration/openapi.json /opt/contracts/recipes-v1/specs/integration/
+COPY multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json /opt/contracts/recipes-v1/specs/integration/
+COPY multifunctional-platform/contracts/recipes-v1/specs/integration/ROLE_HANDOFFS.json /opt/contracts/recipes-v1/specs/integration/
+USER root
+RUN mkdir -p /var/lib/recipe-role && chown 10001:10001 /var/lib/recipe-role
+ENV PYTHONPATH=/opt/recipe-roles PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
+USER 10001:10001
+RUN /opt/venv/bin/python -c "import recipe_prepare_runner, recipe_model_server"
+ENTRYPOINT ["/opt/venv/bin/python", "-m"]

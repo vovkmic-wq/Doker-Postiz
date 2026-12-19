@@ -1,0 +1,121 @@
+# The publisher and class observer resolve four UUIDs from udev metadata
+# without block devices. Each scanner sees only its declared directories.
+x-ro-bind: &ro-bind
+  type: bind
+  read_only: true
+  bind: {create_host_path: false}
+
+x-host-mounts:
+  - &udev-root
+    <<: *ro-bind
+    source: /run/udev/data/b8:1
+    target: /run/udev/data/b8:1
+  - &udev-project
+    <<: *ro-bind
+    source: /run/udev/data/b8:32
+    target: /run/udev/data/b8:32
+  - &udev-docker
+    <<: *ro-bind
+    source: /run/udev/data/b8:16
+    target: /run/udev/data/b8:16
+  - &udev-archive
+    <<: *ro-bind
+    source: /run/udev/data/b8:48
+    target: /run/udev/data/b8:48
+  - &volume-root
+    <<: *ro-bind
+    source: /usr/share/doc
+    target: /volume/root
+  - &volume-project
+    <<: *ro-bind
+    source: ${STORAGE_VM113_NEWS_DATA:?Set the verified NEWS instance data directory}/state
+    target: /volume/project
+  - &volume-docker
+    <<: *ro-bind
+    source: ${STORAGE_VM113_DOCKER_VOLUMES:?Set the verified VM113 Docker volumes directory}/news-ru-vm113-postiz_postiz-uploads/_data
+    target: /volume/docker
+  - &volume-archive
+    <<: *ro-bind
+    source: /srv/news-ru-checkpoint-archive
+    target: /volume/archive
+  - &postiz
+    <<: *ro-bind
+    source: ${STORAGE_VM113_DOCKER_VOLUMES:?Set the verified VM113 Docker volumes directory}/news-ru-vm113-postiz_postiz-uploads/_data
+    target: /scan/class-5
+  - &search
+    <<: *ro-bind
+    source: ${STORAGE_VM113_DOCKER_VOLUMES:?Set the verified VM113 Docker volumes directory}/news-ru-vm113-postiz_elasticsearch-data/_data
+    target: /scan/class-6
+  - &c05
+    <<: *ro-bind
+    source: ${STORAGE_VM113_DOCKER_VOLUMES:?Set the verified VM113 Docker volumes directory}/news-ru-vm113-artifact_s06_assets/_data
+    target: /scan/class-9
+
+services:
+  storage-observation-volume-preflight:
+    extends:
+      file: compose.storage-observer.yaml
+      service: storage-observation-suspend
+    command: ["--inputs", "/run/admission", "--preflight-volumes"]
+    volumes:
+      - <<: *ro-bind
+        source: ${STORAGE_MEASUREMENT_INPUTS:?Set the per-instance measurement inputs}/collector.json
+        target: /run/preflight/collector.json
+      - <<: *ro-bind
+        source: ${STORAGE_PUBLISHER_KEYS:?Set the observer key directory}/policy.pub.pem
+        target: /run/keys/policy.pub.pem
+      - *udev-root
+      - *udev-project
+      - *udev-docker
+      - *udev-archive
+      - *volume-root
+      - *volume-project
+      - *volume-docker
+      - *volume-archive
+  storage-observation-publish:
+    volumes:
+      - *udev-root
+      - *udev-project
+      - *udev-docker
+      - *udev-archive
+      - *volume-root
+      - *volume-project
+      - *volume-docker
+      - *volume-archive
+      - *postiz
+      - *search
+      - *c05
+      - <<: *ro-bind
+        source: ${STORAGE_MEASURE_ARCHIVE:-${STORAGE_ISSUER_ARCHIVE:?Set the read-only archive path}}
+        target: /scan/archive
+  storage-observation-classes:
+    volumes:
+      - *udev-root
+      - *udev-project
+      - *udev-docker
+      - *udev-archive
+      - *volume-root
+      - *volume-project
+      - *volume-docker
+      - *volume-archive
+      - <<: *ro-bind
+        source: ${STORAGE_VM113_NEWS_DATA:?Set the verified NEWS instance data directory}/hourly-articles
+        target: /scan/class-1
+      - <<: *ro-bind
+        source: ${STORAGE_VM113_NEWS_DATA:?Set the verified NEWS instance data directory}/logs
+        target: /scan/class-2
+      - <<: *ro-bind
+        source: ${STORAGE_VM113_NEWS_DATA:?Set the verified NEWS instance data directory}/media
+        target: /scan/class-3
+      - <<: *ro-bind
+        source: ${STORAGE_VM113_NEWS_DATA:?Set the verified NEWS instance data directory}/state
+        target: /scan/class-4
+      - *postiz
+      - *search
+      - <<: *ro-bind
+        source: ${STORAGE_VM113_DOCKER_VOLUMES:?Set the verified VM113 Docker volumes directory}/news-ru-vm113-postiz_search_repository/_data
+        target: /scan/class-7
+      - <<: *ro-bind
+        source: ${STORAGE_VM113_REDIS_DATA:?Set the verified Postiz Redis data directory}
+        target: /scan/class-8
+      - *c05

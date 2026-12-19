@@ -1,0 +1,118 @@
+services:
+  finance-schema:
+    image: max-postiz-finance-ingest:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.finance-ingest
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
+    command: ["--initialize-schema"]
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the finance instance bound to this database}
+      EDITORIAL_FINANCE_MIGRATION_DSN_FILE: /run/secrets/finance_migration_dsn
+    secrets:
+      - finance_migration_dsn
+    networks:
+      - finance_db
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=8m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
+  finance-ingest:
+    image: max-postiz-finance-ingest:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.finance-ingest
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 image ID or digest}
+    command: ["/run/finance/batch.json"]
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the finance instance that owns this import}
+      EDITORIAL_FINANCE_WRITE_DSN_FILE: /run/secrets/finance_write_dsn
+      EDITORIAL_FINANCE_SOURCE_POLICY_FILE: /etc/editorial/finance-source-policy/source-policy.json
+      EDITORIAL_FINANCE_SOURCE_POLICY_SHA256: ${EDITORIAL_FINANCE_SOURCE_POLICY_SHA256:?Set the exact pinned source-policy SHA-256}
+      EDITORIAL_STORAGE_ADMISSION_MODE: required
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /etc/editorial/storage-admission
+      STORAGE_ADMISSION_DEVICE: ${STORAGE_ADMISSION_DEVICE:?Set trusted admission mount major:minor pin}
+      STORAGE_ADMISSION_MOUNT_ROOT: ${STORAGE_ADMISSION_MOUNT_ROOT:?Set trusted admission mount root pin}
+      STORAGE_ADMISSION_DIRECTORY_INODE: ${STORAGE_ADMISSION_DIRECTORY_INODE:?Set trusted admission directory inode pin}
+      EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the approved policy SHA-256}
+      EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the policy signing key ID}
+      EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/storage_policy_public_key
+      EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID:?Set the observer signing key ID}
+      EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE: /run/secrets/storage_snapshot_public_key
+    secrets:
+      - finance_write_dsn
+      - storage_policy_public_key
+      - storage_snapshot_public_key
+    volumes:
+      - ${EDITORIAL_FINANCE_BATCH_DIR:?Set an immutable staged batch directory}:/run/finance:ro
+      - type: bind
+        source: ${EDITORIAL_FINANCE_STORAGE_ADMISSION_INPUT_DIR:?Set the finance signed policy/snapshot directory}
+        target: /etc/editorial/storage-admission
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${EDITORIAL_FINANCE_SOURCE_POLICY_DIR:?Set the isolated finance source-policy directory}
+        target: /etc/editorial/finance-source-policy
+        read_only: true
+        bind: {create_host_path: false}
+    networks:
+      - finance_db
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=8m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
+  finance-preview:
+    image: max-postiz-finance-ingest:0.15.28
+    command: ["--review", "/run/finance/batch.json"]
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set the finance instance bound to this database}
+      EDITORIAL_FINANCE_READ_DSN_FILE: /run/secrets/finance_read_dsn
+      EDITORIAL_FINANCE_SOURCE_POLICY_FILE: /etc/editorial/finance-source-policy/source-policy.json
+      EDITORIAL_FINANCE_SOURCE_POLICY_SHA256: ${EDITORIAL_FINANCE_SOURCE_POLICY_SHA256:?Set the exact pinned source-policy SHA-256}
+    secrets:
+      - finance_read_dsn
+    volumes:
+      - ${EDITORIAL_FINANCE_BATCH_DIR:?Set an immutable staged batch directory}:/run/finance:ro
+      - type: bind
+        source: ${EDITORIAL_FINANCE_SOURCE_POLICY_DIR:?Set the isolated finance source-policy directory}
+        target: /etc/editorial/finance-source-policy
+        read_only: true
+        bind: {create_host_path: false}
+    networks:
+      - finance_db
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=8m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
+networks:
+  finance_db:
+    external: true
+    name: ${EDITORIAL_FINANCE_NETWORK:?Set the isolated per-instance finance database network}
+
+secrets:
+  finance_migration_dsn:
+    file: ${EDITORIAL_FINANCE_MIGRATION_DSN_SECRET_FILE:?Set the ignored per-instance schema-owner DSN}
+  finance_write_dsn:
+    file: ${EDITORIAL_FINANCE_WRITE_DSN_SECRET_FILE:?Set the per-instance INSERT-only finance login DSN}
+  finance_read_dsn:
+    file: ${EDITORIAL_FINANCE_READ_DSN_SECRET_FILE:?Set the per-instance SELECT-only finance login DSN}
+  storage_policy_public_key:
+    file: ${EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_SECRET_FILE:?Set the policy verification public key file}
+  storage_snapshot_public_key:
+    file: ${EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_SECRET_FILE:?Set the observer verification public key file}

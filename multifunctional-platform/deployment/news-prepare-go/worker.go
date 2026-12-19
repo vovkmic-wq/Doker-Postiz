@@ -1,0 +1,221 @@
+package prepare
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"database/sql/driver"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+)
+
+// The advisory lock lives on one dedicated session shared with the Python role.
+type Leader struct {
+	conn *sql.Conn
+	pid  int
+}
+
+const lockName = "max-postiz:news-prepare-leader:v1"
+
+var Lost = errors.New("EDITORIAL_LEADERSHIP_LOST")
+
+func Acquire(ctx context.Context, db *sql.DB) (*Leader, error) {
+	c, e := db.Conn(ctx)
+	if e != nil {
+		return nil, e
+	}
+	l := &Leader{conn: c}
+	var held bool
+	e = c.QueryRowContext(ctx, "SELECT pg_backend_pid(),pg_try_advisory_lock(hashtextextended($1,0))", lockName).Scan(&l.pid, &held)
+	if e != nil || !held || l.pid <= 0 {
+		l.Close()
+		return nil, Lost
+	}
+	return l, nil
+}
+func (l *Leader) Check(ctx context.Context) error {
+	var held bool
+	e := l.conn.QueryRowContext(ctx, `SELECT pg_backend_pid()=$2 AND EXISTS (
+ SELECT 1 FROM pg_locks WHERE locktype='advisory' AND pid=pg_backend_pid()
+ AND classid=((hashtextextended($1,0)>>32)&4294967295)::oid
+ AND objid=(hashtextextended($1,0)&4294967295)::oid AND objsubid=1 AND granted)`, lockName, l.pid).Scan(&held)
+	if e != nil || !held {
+		return Lost
+	}
+	return nil
+}
+func (l *Leader) Close() {
+	// Never return a locked PostgreSQL session to the pool.
+	_ = l.conn.Raw(func(any) error { return driver.ErrBadConn })
+	_ = l.conn.Close()
+}
+
+type Fence interface{ Check(context.Context) error }
+type Task struct {
+	Channel                                    map[string]any
+	Instance, Observation, Admission, Revision string
+	Source                                     Material
+}
+type Review struct {
+	Verified bool     `json:"verified"`
+	Issues   []string `json:"issues"`
+}
+
+func validDiagnosisInput(input map[string]any) bool {
+	for _, name := range []string{"parser_signal", "title", "text"} {
+		if s, ok := input[name].(string); !ok || (name != "parser_signal" && strings.TrimSpace(s) == "") {
+			return false
+		}
+	}
+	return true
+}
+func diagnosticValid(raw []byte) bool {
+	var d struct {
+		Language   string  `json:"language"`
+		Confidence float64 `json:"confidence"`
+		Code       string  `json:"reason_code"`
+	}
+	codes := map[string]string{"ru": "RU_CONFIRMED", "mixed": "MIXED", "non_ru": "NON_RUSSIAN", "uncertain": "UNCERTAIN"}
+	return strictObject(raw, &d) && d.Confidence >= 0 && d.Confidence <= 1 && d.Code != "" && d.Code == codes[d.Language]
+}
+
+// Every transition must enforce the profile, current signed storage snapshot,
+// rights, geography, dedup and exact claim in the same commit as the change.
+type Journal interface {
+	Claim(context.Context, Task) (string, error)
+	BoundMaterial(context.Context, string, Task) (obj, error)
+	Attempt(context.Context, string, string, [32]byte) error
+	Receipt(context.Context, string, string, []byte, Completion) error
+	Finish(context.Context, string, string, *Draft) error
+}
+type Models interface {
+	Generate(context.Context, string, string, []byte, *Completion) ([]byte, error)
+}
+
+var Unknown = errors.New("NEWS_PREPARE_INTERRUPTED_UNKNOWN")
+
+type Worker struct {
+	Leader  Fence
+	Journal Journal
+	Models  Models
+	Now     func() time.Time
+}
+
+func (w Worker) Prepare(ctx context.Context, t Task) error {
+	check := func() error {
+		if err := w.Leader.Check(ctx); err != nil {
+			return err
+		}
+		age := w.Now().Sub(t.Source.Published)
+		if t.Instance == "" || t.Observation == "" || t.Admission == "" || t.Revision == "" || age < 0 || age >= 2*time.Hour {
+			return errors.New("NEWS_PREPARE_INELIGIBLE")
+		}
+		return nil
+	}
+	if err := check(); err != nil {
+		return err
+	}
+	id, e := w.Journal.Claim(ctx, t)
+	if e != nil {
+		return e
+	}
+	if id == "" {
+		return Unknown
+	}
+	finish := func(state string, d *Draft) error {
+		if err := check(); err != nil {
+			return err
+		}
+		return w.Journal.Finish(ctx, id, state, d)
+	}
+	// Any failure after committing an intent leaves it unresolved. The caller
+	// must reconcile the original observation instead of issuing another request.
+	call := func(model, op string, input any) ([]byte, error) {
+		b, e := json.Marshal(input)
+		if e != nil {
+			return nil, e
+		}
+		if e = check(); e != nil {
+			return nil, e
+		}
+		if e = w.Journal.Attempt(ctx, id, op, sha256.Sum256(b)); e != nil {
+			return nil, e
+		}
+		if e = check(); e != nil {
+			return nil, e
+		}
+		var proof Completion
+		raw, e := w.Models.Generate(ctx, model, op, b, &proof)
+		if e != nil || len(raw) == 0 || len(raw) > 65536 {
+			return nil, Unknown
+		}
+		if e = check(); e != nil {
+			return nil, e
+		}
+		if e = w.Journal.Receipt(ctx, id, op, raw, proof); e != nil {
+			return nil, Unknown
+		}
+		return raw, nil
+	}
+	diagnosis := map[string]any{"expected_language": "ru", "parser_signal": t.Source.Language, "title": t.Source.Title, "text": t.Source.Text}
+	for _, step := range [][2]string{{Writer, "language"}, {Reviewer, "language_review"}} {
+		raw, e := call(step[0], step[1], diagnosis)
+		if e != nil {
+			return e
+		}
+		// Record both opinions, including disagreements. Only malformed protocol blocks.
+		if !diagnosticValid(raw) {
+			return finish("review_required", nil)
+		}
+	}
+	parts, e := Numbered(t.Source.Text)
+	if e != nil {
+		return finish("review_required", nil)
+	}
+	material, e := w.Journal.BoundMaterial(ctx, id, t)
+	if e != nil {
+		return e
+	}
+	if material["id"] != t.Source.ID || material["title"] != t.Source.Title || material["text"] != t.Source.Text || material["url"] != t.Source.URL {
+		return Reconcile
+	}
+	q, ok := asMap(t.Channel["quality"])["min_relevance"].(float64)
+	if !ok || !(q >= 0 && q <= 1) {
+		return ErrScope
+	}
+	rawClass, e := call(Writer, "classify", obj{"channel": t.Channel, "materials": []obj{material}})
+	if e != nil {
+		return e
+	}
+	var result struct {
+		Relevance float64 `json:"relevance"`
+		Decision  string  `json:"decision"`
+		Reason    string  `json:"reason"`
+	}
+	if !strictObject(rawClass, &result) || result.Decision != "accept" || result.Relevance < q || result.Relevance > 1 || strings.TrimSpace(result.Reason) == "" {
+		return finish("review_required", nil)
+	}
+	b, e := call(Writer, "draft", draftContext(t.Source, parts, t.Channel))
+	if e != nil {
+		return e
+	}
+	var answer Raw
+	if !strictObject(b, &answer) {
+		return finish("review_required", nil)
+	}
+	draft, e := Project(t.Source, answer)
+	if e != nil {
+		return finish("review_required", nil)
+	}
+	r, e := call(Reviewer, "verify", reviewContext(t.Source, draft))
+	if e != nil {
+		return e
+	}
+	var review Review
+	if !strictObject(r, &review) || !review.Verified || review.Issues == nil || len(review.Issues) != 0 {
+		return finish("review_required", &draft)
+	}
+	return finish("completed", &draft)
+}

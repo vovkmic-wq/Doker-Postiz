@@ -1,0 +1,41 @@
+ARG EDITORIAL_BASE=max-postiz-editorial-e1:0.15.28
+FROM ${EDITORIAL_BASE}
+
+RUN /opt/venv/bin/python -c "import importlib.metadata as m, max_postiz_agent as p; assert p.__version__ == '0.15.28'; assert m.version('max-postiz-agent') == '0.15.28'"
+# У старой сборки того же номера нет фильтра разделов. Проверяем установленный модуль до COPY.
+RUN /opt/venv/bin/python -IB -c "import hashlib, inspect, pathlib, sys; import max_postiz_agent.collectors as c; inspect.signature(c.collect_web).bind({}, {}, None, None, excluded_sections=[]); hashlib.sha256(pathlib.Path(c.__file__).read_bytes()).hexdigest() == 'a48f2723c6cce1c291d09a7f861aa3aecb482a08f01d2ca9288aad683aa5e1d7' or sys.exit('NEWS_COLLECTOR_DIGEST_MISMATCH')"
+
+WORKDIR /opt/news-poll-worker
+COPY multifunctional-platform/profiles/artifact_store.py ./
+COPY multifunctional-platform/profiles/artifact_raw_adapter.py ./
+COPY multifunctional-platform/profiles/legacy_collector_adapter.py ./
+COPY multifunctional-platform/profiles/news_public_channel.py ./
+COPY multifunctional-platform/profiles/news_events.py ./
+COPY multifunctional-platform/profiles/news_filter.py ./
+COPY multifunctional-platform/profiles/news_pipeline.py ./
+COPY multifunctional-platform/profiles/news_poll_snapshot.py ./
+COPY multifunctional-platform/profiles/news_preview.py ./
+COPY multifunctional-platform/profiles/news_source_recovery.py ./
+COPY multifunctional-platform/profiles/news_poll_worker.py ./
+COPY multifunctional-platform/profiles/news_poll_runner.py ./
+COPY multifunctional-platform/profiles/news_poll_admission_client.py ./
+COPY multifunctional-platform/profiles/news_poll_reconciliation.py ./
+COPY multifunctional-platform/profiles/news_ru_language.py ./
+COPY multifunctional-platform/profiles/news_store.py ./
+COPY multifunctional-platform/profiles/profile_activation.py ./
+COPY multifunctional-platform/profiles/registry.py ./
+COPY multifunctional-platform/profiles/recipe_editorial_plan.py multifunctional-platform/profiles/recipe_task_contract.py multifunctional-platform/profiles/recept_http.py ./
+COPY multifunctional-platform/contracts/recipes-v1/specs/integration/schemas.json /opt/contracts/recipes-v1/specs/integration/
+COPY multifunctional-platform/profiles/rss_update_metadata.py ./
+COPY multifunctional-platform/profiles/source_observation.py ./
+COPY multifunctional-platform/profiles/source_polling.py ./
+COPY multifunctional-platform/profiles/storage_admission.py ./
+COPY multifunctional-platform/profiles/storage_governance.py ./
+COPY multifunctional-platform/profiles/storage_governance_runtime.py ./
+COPY multifunctional-platform/profiles/storage_mount_identity.py ./
+COPY multifunctional-platform/profiles/validate_profiles.py ./
+COPY multifunctional-platform/profiles/profile.schema.json ./
+
+ENV PYTHONPATH=/opt/news-poll-worker PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
+USER 10001:10001
+ENTRYPOINT ["/opt/venv/bin/python", "-m", "news_poll_runner"]

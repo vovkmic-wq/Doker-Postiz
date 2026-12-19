@@ -1,0 +1,177 @@
+name: ${EDITORIAL_INSTANCE_ID:?Set the hyphen-only instance ID}
+
+services:
+  editorial-db:
+    image: ${E1_POSTGRES_IMAGE:?Candidate placeholder; runtime preflight must validate digest and approved receipt}
+    pull_policy: never
+    environment:
+      POSTGRES_USER: editorial
+      POSTGRES_PASSWORD: ${E1_EDITORIAL_DB_PASSWORD:?Set a private per-instance password}
+      POSTGRES_DB: editorial
+    volumes:
+      - editorial-db-data:/var/lib/postgresql/data
+    networks: [fixture]
+    cpus: 1.0
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 256
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, editorial, -d, editorial]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  postiz-db:
+    image: ${E1_POSTGRES_IMAGE:?Candidate placeholder; runtime preflight must validate digest and approved receipt}
+    pull_policy: never
+    environment:
+      POSTGRES_USER: postiz
+      POSTGRES_PASSWORD: ${E1_POSTIZ_DB_PASSWORD:?Set a private per-instance password}
+      POSTGRES_DB: postiz
+    volumes:
+      - postiz-db-data:/var/lib/postgresql/data
+    cpus: 1.0
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 256
+    networks: [fixture]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postiz, -d, postiz]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: ${E1_REDIS_IMAGE:?Candidate placeholder; runtime preflight must validate digest and approved receipt}
+    pull_policy: never
+    volumes:
+      - redis-data:/data
+    networks: [fixture]
+    cpus: 0.5
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 128
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  elasticsearch:
+    image: ${E1_ES_IMAGE:?Candidate placeholder; runtime preflight must validate digest and approved receipt}
+    pull_policy: never
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: 'false'
+      ES_JAVA_OPTS: -Xms128m -Xmx256m
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    cpus: 1.5
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 256
+    networks: [fixture]
+    healthcheck:
+      test: [CMD, curl, -fsS, "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=3s"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  temporal:
+    image: ${E1_TEMPORAL_IMAGE:?Candidate placeholder; runtime preflight must validate digest and approved receipt}
+    pull_policy: never
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: postiz
+      POSTGRES_PWD: ${E1_POSTIZ_DB_PASSWORD:?Set a private per-instance password}
+      POSTGRES_SEEDS: postiz-db
+      ENABLE_ES: 'true'
+      ES_SEEDS: elasticsearch
+      ES_VERSION: v7
+    networks: [fixture]
+    cpus: 1.0
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 256
+    depends_on:
+      postiz-db:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          temporal operator namespace describe --address temporal:7233 --namespace default
+          --command-timeout 3s >/dev/null &&
+          temporal workflow list --address temporal:7233 --namespace default --limit 1
+          --command-timeout 4s --output json >/dev/null
+      interval: 15s
+      timeout: 9s
+      retries: 20
+    restart: unless-stopped
+
+  postiz:
+    image: sha256:b6d97b1ab260cc218fd02887f81ce2bcee5f7bb5575f8fea3adb3c70b45c9bd9
+    pull_policy: never
+    environment:
+      MAIN_URL: http://postiz:5000
+      FRONTEND_URL: http://postiz:5000
+      NEXT_PUBLIC_BACKEND_URL: http://postiz:5000/api
+      BACKEND_INTERNAL_URL: http://127.0.0.1:3000
+      DATABASE_URL: postgresql://postiz:${E1_POSTIZ_DB_PASSWORD:?Set a private per-instance password}@postiz-db:5432/postiz
+      JWT_SECRET: ${E1_POSTIZ_JWT_SECRET:?Set a private per-instance JWT secret}
+      REDIS_URL: redis://redis:6379
+      TEMPORAL_ADDRESS: temporal:7233
+      IS_GENERAL: 'true'
+      DISABLE_REGISTRATION: 'true'
+      RUN_CRON: ''
+      STORAGE_PROVIDER: local
+      UPLOAD_DIRECTORY: /uploads
+      NEXT_PUBLIC_UPLOAD_DIRECTORY: /uploads
+      NODE_OPTIONS: --max-old-space-size=1024
+      EDITORIAL_INTERNAL_URL: http://host.docker.internal:8092/internal/editorial
+      EDITORIAL_INTERNAL_KEY: ${E1_INTERNAL_KEY:?Set an independent internal API key}
+      EDITORIAL_OWNER_USER_ID: ${E1_OWNER_ID:?Set the verified owner ID}
+      EDITORIAL_OWNER_ORGANIZATION_ID: ${E1_ORG_ID:?Set the verified organization ID}
+    volumes:
+      - postiz-uploads:/uploads
+    cpus: 2.0
+    mem_limit: 2g
+    memswap_limit: 2g
+    pids_limit: 384
+    networks: [fixture]
+    depends_on:
+      postiz-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/auth/can-register',timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+networks:
+  fixture:
+    internal: true
+
+volumes:
+  editorial-db-data:
+    name: ${EDITORIAL_INSTANCE_ID:?Set the hyphen-only instance ID}_editorial-db
+  postiz-db-data:
+    name: ${EDITORIAL_INSTANCE_ID:?Set the hyphen-only instance ID}_postiz-db
+  redis-data:
+    name: ${EDITORIAL_INSTANCE_ID:?Set the hyphen-only instance ID}_redis
+  elasticsearch-data:
+    name: ${EDITORIAL_INSTANCE_ID:?Set the hyphen-only instance ID}_elasticsearch
+  postiz-uploads:
+    name: ${EDITORIAL_INSTANCE_ID:?Set the hyphen-only instance ID}_postiz-uploads

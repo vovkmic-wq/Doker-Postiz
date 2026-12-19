@@ -1,0 +1,201 @@
+services:
+  media-qa-service:
+    profiles: [media-generation, media-video-generation]
+    image: max-postiz-media-qa-service:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.media-qa-service
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 platform image ID or digest}
+    environment:
+      MEDIA_QA_TOKEN_FILE: /run/secrets/qa_token
+      MEDIA_QA_HOST: 0.0.0.0
+      MEDIA_QA_PORT: 8098
+    secrets: [qa_token]
+    networks: [mediaqa]
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8098/health/ready', timeout=2).read()"]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=32m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 1g
+    cpus: "1.0"
+
+  media-generation-worker:
+    profiles: [media-generation]
+    image: max-postiz-media-generation:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.media-generation
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 platform image ID or digest}
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set one isolated editorial instance ID}
+      EDITORIAL_STORAGE_ADMISSION_MODE: required
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
+      STORAGE_ADMISSION_DEVICE: ${STORAGE_ADMISSION_DEVICE:?Set trusted admission mount major:minor pin}
+      STORAGE_ADMISSION_MOUNT_ROOT: ${STORAGE_ADMISSION_MOUNT_ROOT:?Set trusted admission mount root pin}
+      STORAGE_ADMISSION_DIRECTORY_INODE: ${STORAGE_ADMISSION_DIRECTORY_INODE:?Set trusted admission directory inode pin}
+      EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the reviewed runtime storage policy SHA-256 pin}
+      EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the trusted storage policy signer key ID}
+      EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/storage_policy_public_key
+      EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID:?Set the trusted storage observer key ID}
+      EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE: /run/secrets/storage_snapshot_public_key
+      MEDIA_REQUEST_ID: ${MEDIA_REQUEST_ID:-}
+      MEDIA_JOBS_DSN_FILE: /run/secrets/media_jobs_dsn
+      MEDIA_S06_TOKEN_FILE: /run/secrets/s06_token
+      MEDIA_QA_TOKEN_FILE: /run/secrets/qa_token
+      MEDIA_QA_SERVICE_URL: http://media-qa-service:8098
+      MEDIA_IMAGE_PIN_FILE: /run/pins/image-pin.json
+      COMFYUI_BASE_URL: ${COMFYUI_BASE_URL:-http://comfyui:8188}
+      EDITORIAL_ROOT: /srv/editorial
+      COMFY_MODEL_ROOT: /comfy
+      MEDIA_OUTPUT_DIR: /var/lib/media-output
+      MEDIA_RESOURCE_REF: ${MEDIA_RESOURCE_REF:-local-comfy-worker}
+      MEDIA_ACTUAL_COST: ${MEDIA_ACTUAL_COST:-0}
+    secrets: [media_jobs_dsn, s06_token, qa_token,
+      storage_policy_public_key, storage_snapshot_public_key]
+    volumes:
+      - ${MEDIA_EDITORIAL_ROOT:?Set the verified instance root directory}:/srv/editorial:ro
+      - type: bind
+        source: ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}
+        target: /run/storage-admission
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${MEDIA_IMAGE_PIN_ROOT:-/run/max-postiz/unconfigured-image-pin}
+        target: /run/pins
+        read_only: true
+        bind:
+          create_host_path: false
+      - ${COMFYUI_ROOT:?Set the read-only ComfyUI root containing models/checkpoints}:/comfy:ro
+      - media_generation_outputs:/var/lib/media-output
+    networks: [editorial, recept, mediaqa]
+    depends_on:
+      media-qa-service:
+        condition: service_healthy
+    init: true
+    restart: "no"
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -m, media_generation_worker, --healthcheck]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=32m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    mem_limit: 1g
+    cpus: "1.0"
+
+  media-video-generation-worker:
+    profiles: [media-video-generation]
+    image: max-postiz-media-video-generation:0.15.28
+    build:
+      context: ../..
+      dockerfile: multifunctional-platform/profiles/Dockerfile.media-video-generation
+      network: none
+      args:
+        EDITORIAL_BASE: ${EDITORIAL_BASE:?Set the verified exact 0.15.28 platform image ID or digest}
+    environment:
+      EDITORIAL_INSTANCE_ID: ${EDITORIAL_INSTANCE_ID:?Set one isolated editorial instance ID}
+      EDITORIAL_STORAGE_ADMISSION_MODE: required
+      EDITORIAL_STORAGE_ADMISSION_INPUT_DIR: /run/storage-admission
+      STORAGE_ADMISSION_DEVICE: ${STORAGE_ADMISSION_DEVICE:?Set trusted admission mount major:minor pin}
+      STORAGE_ADMISSION_MOUNT_ROOT: ${STORAGE_ADMISSION_MOUNT_ROOT:?Set trusted admission mount root pin}
+      STORAGE_ADMISSION_DIRECTORY_INODE: ${STORAGE_ADMISSION_DIRECTORY_INODE:?Set trusted admission directory inode pin}
+      EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256: ${EDITORIAL_STORAGE_ADMISSION_POLICY_SHA256:?Set the reviewed runtime storage policy SHA-256 pin}
+      EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_POLICY_SIGNING_KEY_ID:?Set the trusted storage policy signer key ID}
+      EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_FILE: /run/secrets/storage_policy_public_key
+      EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID: ${EDITORIAL_STORAGE_SNAPSHOT_SIGNING_KEY_ID:?Set the trusted storage observer key ID}
+      EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_FILE: /run/secrets/storage_snapshot_public_key
+      MEDIA_VIDEO_REQUEST_ID: ${MEDIA_VIDEO_REQUEST_ID:-}
+      MEDIA_JOBS_DSN_FILE: /run/secrets/media_jobs_dsn
+      MEDIA_S06_TOKEN_FILE: /run/secrets/s06_token
+      MEDIA_QA_TOKEN_FILE: /run/secrets/qa_token
+      MEDIA_QA_SERVICE_URL: http://media-qa-service:8098
+      MEDIA_VIDEO_PIN_FILE: /run/pins/video-pin.json
+      COMFYUI_BASE_URL: http://comfyui:8188
+      EDITORIAL_ROOT: /srv/editorial
+      COMFY_MODEL_ROOT: /comfy
+      MEDIA_OUTPUT_DIR: /var/lib/media-output
+      MEDIA_RESOURCE_REF: ${MEDIA_RESOURCE_REF:-local-comfy-video-worker}
+      MEDIA_ACTUAL_COST: ${MEDIA_ACTUAL_COST:-0}
+    secrets: [media_jobs_dsn, s06_token, qa_token,
+      storage_policy_public_key, storage_snapshot_public_key]
+    volumes:
+      - ${MEDIA_EDITORIAL_ROOT:?Set the verified instance root directory}:/srv/editorial:ro
+      - type: bind
+        source: ${EDITORIAL_STORAGE_ADMISSION_HOST_DIR:?Set the per-instance storage policy and snapshot directory}
+        target: /run/storage-admission
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${MEDIA_VIDEO_PIN_ROOT:-/run/max-postiz/unconfigured-video-pin}
+        target: /run/pins
+        read_only: true
+        bind:
+          create_host_path: false
+      - ${COMFYUI_ROOT:?Set the read-only ComfyUI root containing the approved model artifacts}:/comfy:ro
+      - media_generation_outputs:/var/lib/media-output
+    networks: [editorial, recept, mediaqa]
+    depends_on:
+      media-qa-service:
+        condition: service_healthy
+    init: true
+    restart: "no"
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -m, media_video_generation_worker, --healthcheck]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777,size=32m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    mem_limit: 1g
+    cpus: "1.0"
+
+networks:
+  editorial:
+    external: true
+    name: ${EDITORIAL_INTERNAL_NETWORK:?Set the isolated editorial/database network}
+  recept:
+    external: true
+    name: ${RECEPT_NETWORK:?Set the private S06 network}
+  mediaqa:
+    internal: true
+    name: ${MEDIA_QA_NETWORK:?Set a unique internal QA network name}
+
+secrets:
+  storage_policy_public_key:
+    file: ${EDITORIAL_STORAGE_POLICY_PUBLIC_KEY_HOST_FILE:?Set the reviewed runtime policy signer public key}
+  storage_snapshot_public_key:
+    file: ${EDITORIAL_STORAGE_SNAPSHOT_PUBLIC_KEY_HOST_FILE:?Set the pinned storage observer public key}
+  media_jobs_dsn:
+    file: ${MEDIA_JOBS_DSN_SECRET_FILE:?Set an ignored media-journal DSN file}
+  s06_token:
+    file: ${MEDIA_S06_TOKEN_SECRET_FILE:?Set an ignored S06 service token file}
+  qa_token:
+    file: ${MEDIA_QA_TOKEN_SECRET_FILE:?Set an ignored internal QA token file}
+
+volumes:
+  media_generation_outputs:
+    name: ${MEDIA_OUTPUT_VOLUME:?Set a unique instance-scoped output volume}

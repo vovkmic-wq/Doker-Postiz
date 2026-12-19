@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://max-postiz.invalid/schemas/a22n-external-network-policy-v1.json",
+  "title": "A22 shared control network receipt policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "policy_id", "issued_at", "expires_at", "key_id",
+    "public_key_sha256", "host_id", "max_receipt_age_seconds",
+    "max_pair_gap_seconds", "owner", "news", "network"
+  ],
+  "properties": {
+    "schema_version": {"const": "a22n-external-network-policy-v1"},
+    "policy_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"},
+    "issued_at": {"type": "string", "format": "date-time"},
+    "expires_at": {"type": "string", "format": "date-time"},
+    "key_id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$"},
+    "public_key_sha256": {"$ref": "#/$defs/sha256"},
+    "host_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"},
+    "max_receipt_age_seconds": {"type": "integer", "minimum": 1, "maximum": 86400},
+    "max_pair_gap_seconds": {"type": "integer", "minimum": 1, "maximum": 86400},
+    "owner": {"$ref": "#/$defs/owner"},
+    "news": {"$ref": "#/$defs/news"},
+    "network": {"$ref": "#/$defs/networkExpectation"}
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "project": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"},
+    "service": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"},
+    "imageId": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+    "serviceImages": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"$ref": "#/$defs/service"},
+      "additionalProperties": {"$ref": "#/$defs/imageId"}
+    },
+    "owner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["compose_project", "compose_sha256", "service_allowlist", "service_image_ids"],
+      "properties": {
+        "compose_project": {"$ref": "#/$defs/project"},
+        "compose_sha256": {"$ref": "#/$defs/sha256"},
+        "service_allowlist": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {"$ref": "#/$defs/service"}
+        },
+        "service_image_ids": {"$ref": "#/$defs/serviceImages"}
+      }
+    },
+    "news": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instance_id", "compose_project", "compose_sha256", "lock_sha256", "service_image_ids"],
+      "properties": {
+        "instance_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,95}$"},
+        "compose_project": {"$ref": "#/$defs/project"},
+        "compose_sha256": {"$ref": "#/$defs/sha256"},
+        "lock_sha256": {"$ref": "#/$defs/sha256"},
+        "service_image_ids": {"$ref": "#/$defs/serviceImages"}
+      }
+    },
+    "networkExpectation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "driver", "compose_owner_external", "compose_news_external", "docker_internal", "options", "ipam"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"},
+        "driver": {"const": "bridge"},
+        "compose_owner_external": {"const": false},
+        "compose_news_external": {"const": true},
+        "docker_internal": {"const": true},
+        "options": {"type": "object", "propertyNames": {"type": "string"}, "additionalProperties": {"type": "string"}},
+        "ipam": {"$ref": "#/$defs/ipam"}
+      }
+    },
+    "ipam": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["driver", "config"],
+      "properties": {
+        "driver": {"type": ["string", "null"]},
+        "config": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["subnet", "gateway", "ip_range", "aux_addresses"],
+            "properties": {
+              "subnet": {"type": ["string", "null"]},
+              "gateway": {"type": ["string", "null"]},
+              "ip_range": {"type": ["string", "null"]},
+              "aux_addresses": {"type": "object", "propertyNames": {"type": "string"}, "additionalProperties": {"type": "string"}}
+            }
+          }
+        }
+      }
+    }
+  }
+}

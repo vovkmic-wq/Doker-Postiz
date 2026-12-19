@@ -1,0 +1,10 @@
+[Unit]
+Description=Max Postiz D11 storage observation for %i
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/max-postiz/storage-observer/%i.env
+ExecStart=/usr/bin/python3 ${D11_RUNNER}
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStartSec=40min

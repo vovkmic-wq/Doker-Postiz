@@ -1,0 +1,44 @@
+# Apply last to the isolated NEWS RU 0.15.28 project on VM113.
+# Access is provided by the checked systemd loopback bridge; do not publish a
+# Docker host port that would collide with its 127.0.0.1:443 socket.
+services:
+  postiz:
+    image: sha256:${NEWS_RU_VM113_POSTIZ_IMAGE_SHA256:?Set the verified 64-character Postiz image ID without the sha256 prefix}
+    pull_policy: never
+    environment:
+      MAIN_URL: https://10.20.30.142
+      FRONTEND_URL: https://10.20.30.142
+      NEXT_PUBLIC_BACKEND_URL: https://10.20.30.142/api
+      EDITORIAL_INSTANCE_ID: news-ru-production-vm113
+      EDITORIAL_INSTANCE_PROFILE: news
+      NOT_SECURED: ""
+    ports: !override []
+    volumes:
+      - type: bind
+        source: /srv/max-postiz-e1/news-ru-production-vm113/https-nginx/nginx.conf
+        target: /etc/nginx/nginx.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/max-postiz-e1/news-ru-production-vm113/tls-staging/tls.crt
+        target: /run/news-tls/tls.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/max-postiz-e1/news-ru-production-vm113/tls-staging/tls.key
+        target: /run/news-tls/tls.key
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:5000/api/auth/can-register',
+          {redirect: 'error', signal: AbortSignal.timeout(3000)})
+          .then(response => { if (!response.ok) process.exitCode = 1; })
+          .catch(() => { process.exitCode = 1; });

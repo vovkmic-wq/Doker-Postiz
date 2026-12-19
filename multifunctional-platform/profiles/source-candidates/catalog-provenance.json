@@ -1,0 +1,15 @@
+{
+  "activation_or_admission_performed": false,
+  "catalog_validation_limit": "Structural import only; does not establish current access, rights, freshness, endpoint behavior, or permission.",
+  "checked_on_values": [
+    "2026-12-06"
+  ],
+  "encoding": "UTF-8 with optional BOM accepted",
+  "format": "spblo-catalog-provenance-v1",
+  "network_fetch_performed": false,
+  "row_hash_method": "SHA-256 of UTF-8 canonical JSON (sorted keys, compact separators, no NaN) for each parsed source row",
+  "source_bytes": 1465375,
+  "source_filename": "565_istochnikov_SPb_LO_2026-12-06.json",
+  "source_row_count": 565,
+  "source_sha256": "07024a88637b469cdbe2454a05e56ff6c21648e6d4c48cade810786d41349fb4"
+}

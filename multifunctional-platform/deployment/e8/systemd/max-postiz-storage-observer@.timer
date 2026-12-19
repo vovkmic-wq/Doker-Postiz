@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule Max Postiz D11 storage observation for %i
+
+[Timer]
+OnActiveSec=5s
+OnUnitInactiveSec=2min
+AccuracySec=1s
+Unit=max-postiz-storage-observer@%i.service
+
+[Install]
+WantedBy=timers.target
