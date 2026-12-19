@@ -41,20 +41,37 @@ func TestIsolatedEvidence(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
-	if err = record("/probe/claims", "draft.intent.json", obj{"input_sha256": sha(input)}); err != nil {
-		t.Fatal(err)
-	}
 	var proof Completion
-	raw, e := client.Generate(ctx, Writer, "draft", input, &proof)
-	if e != nil {
-		t.Fatal(e)
+	var raw []byte
+	reviewOnly := os.Getenv("NEWS_GO_ISOLATED_REVIEW_SAVED") == "1"
+	if reviewOnly {
+		var saved struct {
+			Native Completion `json:"native"`
+		}
+		b, err := os.ReadFile("/probe/claims/draft.receipt.json")
+		if err != nil || !strictObject(b, &saved) {
+			t.Fatal("saved draft receipt")
+		}
+		proof = saved.Native
+		raw, e = client.Replay(Writer, "draft", input, proof)
+		if e != nil {
+			t.Fatal("saved draft replay", e)
+		}
+	} else {
+		if err = record("/probe/claims", "draft.intent.json", obj{"input_sha256": sha(input)}); err != nil {
+			t.Fatal(err)
+		}
+		raw, e = client.Generate(ctx, Writer, "draft", input, &proof)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = record("/probe/claims", "draft.receipt.json", obj{"native": proof}); e != nil {
+			t.Fatal(e)
+		}
 	}
 	replay, e := client.Replay(Writer, "draft", input, proof)
 	if e != nil || !bytes.Equal(raw, replay) {
 		t.Fatal("proof")
-	}
-	if e = record("/probe/claims", "draft.receipt.json", obj{"native": proof}); e != nil {
-		t.Fatal(e)
 	}
 	var answer Raw
 	if !strictObject(raw, &answer) {
@@ -64,6 +81,30 @@ func TestIsolatedEvidence(t *testing.T) {
 		t.Fatal("focus")
 	}
 	draft, e := Project(m, answer)
+	if reviewOnly {
+		if e != nil || durationConflict(draft) || os.Getenv("NEWS_GO_VERIFY_INSTRUCTION") != "scope-v2" {
+			t.Fatal("saved projection or instruction", e)
+		}
+		b, err := json.Marshal(reviewContext(m, draft))
+		if err != nil || record("/probe/claims", "verify.intent.json", obj{"input_sha256": sha(b)}) != nil {
+			t.Fatal("verify intent")
+		}
+		var receipt Completion
+		out, err := client.Generate(ctx, Reviewer, "verify", b, &receipt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := client.Replay(Reviewer, "verify", b, receipt)
+		var result Review
+		if err != nil || !bytes.Equal(out, got) || !strictObject(out, &result) || result.Issues == nil || result.Verified != (len(result.Issues) == 0) {
+			t.Fatal("verify protocol")
+		}
+		if err := record("/probe/claims", "verify.receipt.json", obj{"native": receipt, "result": result}); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("verified=%t issues=%d", result.Verified, len(result.Issues))
+		return
+	}
 	if input, idx := repairInput(m, answer); idx >= 0 && client.numericEvidence {
 		b, _ := json.Marshal(input)
 		if err = record("/probe/claims", "repair.intent.json", obj{"input_sha256": sha(b)}); err != nil {
