@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 import json
+import re
 
 from max_postiz_agent.collectors import Item, detect_language
 from news_filter import evaluate_news_candidate
@@ -59,6 +60,9 @@ def preview_news_item(events, profile_record, revision, observation_id, *, expec
             raise NewsStoreError("NEWS_PREVIEW_POLL_AMBIGUOUS")
         poll_id, state_hash, _ = attempts[0]
         terms_format = source["rights"].get("license_terms_format")
+        if terms_format == "mchs-regional-cc-by-v1" and not re.fullmatch(
+                re.escape(source["rights"]["license_url"]) + r"/[0-9]+/?", url):
+            raise NewsStoreError("NEWS_PREVIEW_PROVENANCE_CHANGED")
         if terms_format:
             cursor.execute(
                 "SELECT raw_sha256, observation, raw_asset_id, raw_size_bytes, raw_asset_revision, raw_receipt_id "

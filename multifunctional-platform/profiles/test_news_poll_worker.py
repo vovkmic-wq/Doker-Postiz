@@ -989,6 +989,25 @@ def test_worker_binds_pro_volhov_canonical_terms_and_original_raw_receipt(monkey
     _check_bound_terms(monkeypatch, tmp_path, scenario, feed_url, terms_url, "pro-volhov-terms-html-v1", terms, canonical)
 
 
+@pytest.mark.parametrize("region", ["47", "78"])
+@pytest.mark.parametrize("scenario", ["matching", "changed", "duplicate", "missing", "redirected"])
+def test_mchs_regional_terms(monkeypatch, tmp_path, scenario, region):
+    terms_url = f"https://{region}.mchs.gov.ru/deyatelnost/press-centr/novosti"
+    block = ('<p class="footer-copyright"><span>Все материалы сайта доступны по лицензии: '
+             '<a href="https://creativecommons.org/licenses/by/4.0/deed.ru">'
+             'Creative Commons «Attribution» 4.0</a> Всемирная</span></p>').encode()
+    canonical = b"mchs-regional-cc-by-v1\0" + block + b"\0" + block
+    terms = block + b"<aside>Latest headlines</aside>" + block
+    if scenario == "changed":
+        terms = terms.replace(b"/by/", b"/by-nc/", 1)
+    elif scenario == "duplicate":
+        terms += block
+    elif scenario == "missing":
+        terms = block
+    _check_bound_terms(monkeypatch, tmp_path, scenario, terms_url + "/rss", terms_url,
+                       "mchs-regional-cc-by-v1", terms, canonical)
+
+
 def _check_bound_terms(monkeypatch, tmp_path, scenario, feed_url, terms_url, terms_format, terms, canonical):
     from urllib.parse import urlsplit
     import news_poll_worker as worker
@@ -1000,7 +1019,8 @@ def _check_bound_terms(monkeypatch, tmp_path, scenario, feed_url, terms_url, ter
     raw_hash = hashlib.sha256(terms).hexdigest()
     record = profile_record()
     source = record["config"]["sources"][0]
-    source.update(url=feed_url, article_url_policy={"origin": origin, "path_prefixes": ["/articles/"]})
+    prefix = terms_path + "/" if terms_format == "mchs-regional-cc-by-v1" else "/articles/"
+    source.update(url=feed_url, article_url_policy={"origin": origin, "path_prefixes": [prefix]})
     source["rights"].update(license_url=terms_url, license_terms_sha256=terms_hash,
                             license_terms_format=terms_format, evidence_hashes=[terms_hash])
     _, record["revision"] = canonical_config(record["config"])
@@ -1013,7 +1033,7 @@ def _check_bound_terms(monkeypatch, tmp_path, scenario, feed_url, terms_url, ter
             return httpx.Response(302, headers={"location": terms_url + "moved/"}, request=request)
         if request.url.path != feed_path:
             return httpx.Response(200, content=terms, request=request)
-        article = FEED.replace(b"https://news.example.test/1", (origin + "/articles/1/").encode())
+        article = FEED.replace(b"https://news.example.test/1", (origin + prefix + "1/").encode())
         return httpx.Response(200, content=article, request=request)
 
     http = network.SafeHTTP(

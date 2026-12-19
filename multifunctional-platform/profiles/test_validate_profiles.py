@@ -658,6 +658,24 @@ def test_legacy_47news_terms_profile_preserves_its_content_revision():
         validate_profile(config)
 
 
+@pytest.mark.parametrize("key, value", [
+    ("license_url", "https://47.mchs.gov.ru/deyatelnost/press-centr/novosti"),
+    ("allowed_uses", ["summary", "full_repost"]),
+    ("allowed_uses", ["summary", "image"]),
+    ("status", "unknown"),
+])
+def test_mchs_rejects_mismatched_region_and_extended_rights(key, value):
+    page = "https://78.mchs.gov.ru/deyatelnost/press-centr/novosti"
+    config = _configured_news(page + "/rss")
+    rights = config["sources"][0]["rights"]
+    rights.update(status="verified", evidence_hashes=["b" * 64], allowed_uses=["link", "summary"],
+                  license_url=page, license_terms_sha256="b" * 64, license_terms_format="mchs-regional-cc-by-v1")
+    validate_profile(config)
+    rights[key] = value
+    with pytest.raises(ValueError, match="exact verified regional MCHS"):
+        validate_profile(config)
+
+
 def test_volhov_terms_require_exact_origin_and_verified_rights():
     config = _configured_news("https://pro-volhov.ru/feed/")
     source = config["sources"][0]

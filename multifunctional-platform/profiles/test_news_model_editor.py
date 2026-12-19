@@ -1004,8 +1004,9 @@ def test_aif_attribution_budget_and_scope():
         assert news_source_footer(other, module.RAW_CONTRACT_VERSION_V16) == "Источник: " + other
 
 
-@pytest.mark.parametrize("suffix,aif", [("", False), ("-timeout", False), ("-repeat", False), ("", True)])
-def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix, aif):
+@pytest.mark.parametrize("suffix,edition", [("", None), ("-timeout", None), ("-repeat", None), ("", "aif"),
+                                         ("", "47"), ("", "78")])
+def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix, edition):
     from news_review_evidence import _replay_generation, replay_review
     monkeypatch.setenv("NEWS_RU_SHORT_DRAFT", "1")
     monkeypatch.setenv("NEWS_RU_COPY_REPAIR", "1")
@@ -1029,8 +1030,10 @@ def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix, aif)
                          "Учёные подчеркнули, что результаты пока не подтверждают наличие жизни "
                          "и требуют дальнейших наблюдений.")}
     material["marker"] = "copy-v16" + suffix
-    if aif:
+    if edition:
         material["url"] = "https://spb.aif.ru/city/event/example"
+        if edition in ("47", "78"):
+            material["url"] = f"https://{edition}.mchs.gov.ru/deyatelnost/press-centr/novosti/123"
     original = {"channel": channel, "materials": [material]}
     try:
         if suffix:
@@ -1043,11 +1046,15 @@ def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix, aif)
         assert _replay_generation(settings.root, usage, "draft", "qwen35-9b",
                                   trusted_channel=channel) == (original, result)
         review_input = {**original, "draft": result}
-        if aif:
+        if edition:
             footer = "АиФ Петербург — https://www.aif.ru/\nИсточник: " + material["url"]
+            if edition in ("47", "78"):
+                footer = ("МЧС России, сокращено и адаптировано. CC BY 4.0 — "
+                          "https://creativecommons.org/licenses/by/4.0/deed.ru\nИсточник: " + material["url"])
             assert result["body"].endswith("\n\n" + footer)
             tampered = deepcopy(review_input)
-            tampered["draft"]["body"] = result["body"].replace("www.aif.ru", "example.invalid")
+            host = "creativecommons.org" if edition in ("47", "78") else "www.aif.ru"
+            tampered["draft"]["body"] = result["body"].replace(host, "example.invalid")
             with pytest.raises(ValueError):
                 module.news_ru_model_context(tampered, contract_version=module.RAW_CONTRACT_VERSION_V16)
         _, review_usage = editor.run("verify", review_input)

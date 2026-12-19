@@ -199,11 +199,18 @@ def test_preview_rejects_short_mixed_or_non_russian_text_before_preparation(titl
         preview_news_item(events, record, 7, "synthetic-observation")
 
 @pytest.mark.parametrize("scenario", ["valid", "duplicate-terms", "missing-receipt", "raw-hash-mismatch"])
-def test_preview_preserves_47news_terms_evidence_and_requires_one_bound_receipt(scenario):
+@pytest.mark.parametrize("region", [None, "78", "47"])
+def test_preview_preserves_terms_evidence_and_requires_one_bound_receipt(scenario, region):
     from source_observation import TERMS_47NEWS_FORMAT, TERMS_47NEWS_URL
 
     source_url = "https://47news.ru/rss/"
     article_url = "https://47news.ru/articles/296955/"
+    terms_url, terms_format = TERMS_47NEWS_URL, TERMS_47NEWS_FORMAT
+    if region:
+        terms_format = "mchs-regional-cc-by-v1"
+        terms_url = f"https://{region}.mchs.gov.ru/deyatelnost/press-centr/novosti"
+        source_url = terms_url + "/rss"
+        article_url = terms_url + "/123"
     events, record, raw_digest = _preview_fixture(
         "Избранный избранному металлолом не прощает",
         "Депутаты двух районов Ленобласти разошлись во взглядах на тонны старого железа. "
@@ -213,7 +220,7 @@ def test_preview_preserves_47news_terms_evidence_and_requires_one_bound_receipt(
     )
     terms_pin, terms_raw = "c" * 64, "d" * 64
     rights = record["config"]["sources"][0]["rights"]
-    rights.update(license_url=TERMS_47NEWS_URL, license_terms_format=TERMS_47NEWS_FORMAT,
+    rights.update(license_url=terms_url, license_terms_format=terms_format,
                   license_terms_sha256=terms_pin, evidence_hashes=[EVIDENCE, terms_pin])
     feed = build_source_observation(
         instance_id=INSTANCE, source_id=SOURCE_ID, cursor=None, url=source_url,
@@ -221,10 +228,10 @@ def test_preview_preserves_47news_terms_evidence_and_requires_one_bound_receipt(
         parser_version="synthetic-rss-v1", rights=rights, completeness="complete",
     )
     terms = build_source_observation(
-        instance_id=INSTANCE, source_id=SOURCE_ID, cursor=None, url=TERMS_47NEWS_URL,
+        instance_id=INSTANCE, source_id=SOURCE_ID, cursor=None, url=terms_url,
         fetched_at=feed["fetched_at"], raw_sha256=terms_raw, parser_version="synthetic-rss-v1",
         rights=rights, completeness="complete",
-        license_terms={"format": TERMS_47NEWS_FORMAT, "sha256": terms_pin},
+        license_terms={"format": terms_format, "sha256": terms_pin},
     )
     receipt_id = "sha256:" + "e" * 64
     terms_receipt_id = None if scenario == "missing-receipt" else receipt_id
@@ -243,6 +250,6 @@ def test_preview_preserves_47news_terms_evidence_and_requires_one_bound_receipt(
     item, evidence = preview_news_item(events, record, 7, "synthetic-observation")
     assert item.url == article_url
     assert evidence["raw_sha256"] == [raw_digest]
-    assert evidence["license_terms_format"] == TERMS_47NEWS_FORMAT
+    assert evidence["license_terms_format"] == terms_format
     assert evidence["license_terms_sha256"] == terms_pin
     assert evidence["license_terms_raw_sha256"] == terms_raw

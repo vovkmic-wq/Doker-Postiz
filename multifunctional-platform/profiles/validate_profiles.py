@@ -104,7 +104,15 @@ def validate_profile(profile: dict) -> None:
         if address is not None and not address.is_global:
             _fail("source URL may not target non-public IP addresses")
         rights = source["rights"]
-        if "license_terms_format" in rights:
+        if rights.get("license_terms_format") == "mchs-regional-cc-by-v1":
+            terms = rights.get("license_url")
+            if (profile["profile"] != "news" or source["kind"] != "rss"
+                    or terms not in ("https://78.mchs.gov.ru/deyatelnost/press-centr/novosti",
+                                     "https://47.mchs.gov.ru/deyatelnost/press-centr/novosti")
+                    or source["url"] != terms + "/rss" or rights["status"] != "verified"
+                    or set(rights["allowed_uses"]) - {"link", "summary"}):
+                _fail("license terms format requires the exact verified regional MCHS feed and terms")
+        elif "license_terms_format" in rights:
             feed, terms, label = {
                 "47news-terms-html-v1": ("https://47news.ru/rss/", "https://47news.ru/pages/14/", "47news"),
                 "pro-volhov-terms-html-v1": (

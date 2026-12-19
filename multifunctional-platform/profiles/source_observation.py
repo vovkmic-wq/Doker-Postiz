@@ -15,6 +15,39 @@ TERMS_47NEWS_URL = "https://47news.ru/pages/14/"
 
 TERMS_VOLHOV_FORMAT = "pro-volhov-terms-html-v1"
 TERMS_VOLHOV_URL = "https://pro-volhov.ru/privacy-policy/"
+TERMS_MCHS_FORMAT = "mchs-regional-cc-by-v1"
+TERMS_MCHS_URLS = frozenset(
+    f"https://{region}.mchs.gov.ru/deyatelnost/press-centr/novosti" for region in ("47", "78")
+)
+
+
+def canonical_mchs_terms(content: bytes) -> bytes:
+    """Keep both regional licence notices byte-exact and exclude rotating headlines."""
+    from bs4 import BeautifulSoup
+
+    invalid = "SOURCE_LICENSE_TERMS_CHANGED"
+    if not isinstance(content, bytes) or not 0 < len(content) <= 2 * 1024 * 1024:
+        raise ValueError(invalid)
+    try:
+        html = content.decode("utf-8")
+    except UnicodeError:
+        raise ValueError(invalid) from None
+    if "\x00" in html or "\ufffd" in html:
+        raise ValueError(invalid)
+    doc = BeautifulSoup(html, "html.parser")
+    notices = doc.select("p.footer-copyright")
+    blocks = re.findall(r'<p class="footer-copyright">.*?</p>', html, re.S)
+    if doc.find("base") or len(notices) != 2 or len(blocks) != 2:
+        raise ValueError(invalid)
+    for node, block in zip(notices, blocks):
+        anchors = node.select("a")
+        if (BeautifulSoup(block, "html.parser").p != node or len(anchors) != 1
+                or anchors[0].get("href") != "https://creativecommons.org/licenses/by/4.0/deed.ru"
+                or len(re.findall(r"\shref\s*=", block, re.I)) != 1
+                or " ".join(node.stripped_strings) != "Все материалы сайта доступны по лицензии: "
+                "Creative Commons «Attribution» 4.0 Всемирная"):
+            raise ValueError(invalid)
+    return b"mchs-regional-cc-by-v1\0" + b"\0".join(block.encode() for block in blocks)
 
 
 def canonical_volhov_terms(content: bytes) -> bytes:
@@ -249,7 +282,8 @@ def build_source_observation(
     if license_terms is not None:
         if (not isinstance(license_terms, dict) or set(license_terms) != {"format", "sha256"}
                 or (license_terms["format"], url) not in (
-                    (TERMS_47NEWS_FORMAT, TERMS_47NEWS_URL), (TERMS_VOLHOV_FORMAT, TERMS_VOLHOV_URL))
+                    (TERMS_47NEWS_FORMAT, TERMS_47NEWS_URL), (TERMS_VOLHOV_FORMAT, TERMS_VOLHOV_URL),
+                    *((TERMS_MCHS_FORMAT, endpoint) for endpoint in TERMS_MCHS_URLS))
                 or contract_rights.get("license_url") != url or contract_rights["status"] != "verified"
                 or not isinstance(license_terms["sha256"], str)
                 or ("sha256:" + license_terms["sha256"]) not in contract_rights["evidence_hashes"]):

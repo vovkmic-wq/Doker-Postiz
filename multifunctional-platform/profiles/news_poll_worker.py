@@ -25,6 +25,7 @@ from rss_update_metadata import MCHS_FEEDS, attach_rss_updated_at
 from source_observation import (
     TERMS_47NEWS_FORMAT, TERMS_47NEWS_URL, RawCaptureHTTP,
     TERMS_VOLHOV_FORMAT, TERMS_VOLHOV_URL, canonical_volhov_terms,
+    TERMS_MCHS_FORMAT, TERMS_MCHS_URLS, canonical_mchs_terms,
     build_source_observation, canonical_47news_terms,
 )
 from news_source_recovery import parked, recover_article, schedule_recheck
@@ -387,6 +388,9 @@ def poll_activated_source(
                         license_bytes = canonical_47news_terms(terms)
                     elif (terms_format, license_url) == (TERMS_VOLHOV_FORMAT, TERMS_VOLHOV_URL):
                         license_bytes = canonical_volhov_terms(terms)
+                    elif (terms_format == TERMS_MCHS_FORMAT and license_url in TERMS_MCHS_URLS
+                          and source["url"] == license_url + "/rss"):
+                        license_bytes = canonical_mchs_terms(terms)
                     else:
                         raise NewsStoreError("SOURCE_LICENSE_PIN_INVALID")
                 else:

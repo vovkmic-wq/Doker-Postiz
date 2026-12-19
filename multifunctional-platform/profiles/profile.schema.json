@@ -156,7 +156,7 @@
               "basis": {"type": "string", "minLength": 1, "maxLength": 512},
               "license_url": {"type": "string", "format": "uri"},
               "license_terms_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
-              "license_terms_format": {"enum": ["47news-terms-html-v1", "pro-volhov-terms-html-v1"]},
+              "license_terms_format": {"enum": ["47news-terms-html-v1", "pro-volhov-terms-html-v1", "mchs-regional-cc-by-v1"]},
               "evidence_hashes": {"type": "array", "items": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "uniqueItems": true},
               "allowed_uses": {"type": "array", "uniqueItems": true, "items": {"enum": ["link", "summary", "quote", "full_translation", "full_repost", "image", "video"]}}
             }

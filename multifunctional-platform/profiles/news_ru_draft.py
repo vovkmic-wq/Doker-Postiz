@@ -140,6 +140,9 @@ def news_source_footer(url: str, contract_version: str | None) -> str:
     prefix = ""
     if contract_version == RAW_CONTRACT_VERSION_V16 and url.lower().startswith("https://spb.aif.ru/"):
         prefix = "АиФ Петербург — https://www.aif.ru/\n"
+    if contract_version == RAW_CONTRACT_VERSION_V16 and re.fullmatch(
+            r"https://(?:47|78)\.mchs\.gov\.ru/deyatelnost/press-centr/novosti/[0-9]+/?", url):
+        prefix = "МЧС России, сокращено и адаптировано. CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/deed.ru\n"
     return prefix + "Источник: " + url
 
 
