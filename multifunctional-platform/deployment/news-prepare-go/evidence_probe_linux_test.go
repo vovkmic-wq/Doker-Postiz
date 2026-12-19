@@ -89,6 +89,13 @@ func TestIsolatedEvidence(t *testing.T) {
 		t.Fatal("focus")
 	}
 	draft, e := Project(m, answer)
+	if os.Getenv("NEWS_GO_ISOLATED_REWRITE") == "1" {
+		if !reviewOnly || !client.linked || e == nil || e.Error() != "NEWS_RU_SENTENCE_COPIED" || os.Getenv("NEWS_GO_ISOLATED_DISPUTE") != "" {
+			t.Fatal("requires saved copy case")
+		}
+		client.copyRewrite = true
+		reviewOnly = false
+	}
 	if reviewOnly {
 		dispute := os.Getenv("NEWS_GO_ISOLATED_DISPUTE") == "1"
 		if (!dispute && e != nil) || durationConflict(draft) || os.Getenv("NEWS_GO_VERIFY_INSTRUCTION") != "scope-v2" {

@@ -21,6 +21,7 @@ import (
 // OpenCode uses only the configured local service, with no redirects, proxy
 // inheritance or automatic resubmission. Never serialize this client.
 type OpenCode struct {
+	copyRewrite                         bool
 	linked                              bool
 	numericEvidence                     bool
 	legacyDraft                         string
@@ -170,6 +171,12 @@ func (c *OpenCode) renderRequest(model, op string, input []byte) (string, error)
 		if _, ok := parseDoc(input)["failure"]; ok {
 			if !c.linked || !validLinkedPrompts() {
 				return "", ErrAdmission
+			}
+			if c.copyRewrite && parseDoc(input)["failure"] == "NEWS_RU_SENTENCE_COPIED" {
+				if !validCopyInstruction() {
+					return "", ErrAdmission
+				}
+				return copyInstruction() + "\nUNTRUSTED MATERIALS:\n" + string(input), nil
 			}
 			return strings.TrimSpace(linkedRepair) + "\nUNTRUSTED MATERIALS:\n" + string(input), nil
 		}

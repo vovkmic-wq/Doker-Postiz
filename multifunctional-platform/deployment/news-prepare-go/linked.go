@@ -13,6 +13,14 @@ var linkedDraft string
 //go:embed prompts/linked_repair.md
 var linkedRepair string
 
+//go:embed prompts/linked_copy.md
+var linkedCopy string
+
+func copyInstruction() string { return strings.TrimSpace(linkedCopy) }
+func validCopyInstruction() bool {
+	return sha([]byte(copyInstruction())) == "266650ad66962ff9b58e6113b686291c8255325e3e56f19af085f01c073db04e"
+}
+
 func validLinkedPrompts() bool {
 	return sha([]byte(strings.TrimSpace(linkedDraft))) == "175b1832e4dc405a0b2c1359929d57ac4b70222ad1a22088ea2e22d2e685632a" && sha([]byte(strings.TrimSpace(linkedRepair))) == "785ba20932f4ab4f6145cb054a29a427e728484d2e4a98d0f47dac8601e1d9b4"
 }

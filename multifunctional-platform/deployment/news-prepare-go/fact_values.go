@@ -16,6 +16,9 @@ var scaleWord = regexp.MustCompile(`^ (тыс|тысяч[аи]?|млн|милл�
 var measureWord = regexp.MustCompile(`^ *(км/ч|км²|м²|км|километр(?:а|ов)?|м|метр(?:а|ов)?|руб|рубл(?:ь|я|ей)|₽|%|процент(?:а|ов)?)(?:$|[^\pL\pN/])`)
 var limitPrefix = regexp.MustCompile(`(?:^|[^\pL])(более чем|более|менее чем|менее|около|почти|свыше|не менее|не более|до|от|выше|ниже) $`)
 
+// Without a year, compare the day and month together, never as a bare count.
+var shortDate = regexp.MustCompile(`\b([0-3]?[0-9]) (января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:$|[^\pL])`)
+
 func factTokens(s string) ([]string, bool) {
 	s = strings.Join(strings.Fields(strings.ToLower(s)), " ")
 	var out []string
@@ -36,6 +39,19 @@ func factTokens(s string) ([]string, bool) {
 		}
 		out = append(out, "date:"+d.Format("2006-01-02"))
 		return " дата "
+	})
+	s = shortDate.ReplaceAllStringFunc(s, func(raw string) string {
+		p := shortDate.FindStringSubmatch(raw)
+		day, _ := strconv.Atoi(p[1])
+		for i, month := range months {
+			if month == p[2] {
+				if time.Date(2000, time.Month(i+1), day, 0, 0, 0, 0, time.UTC).Day() != day {
+					valid = false
+				}
+				out = append(out, fmt.Sprintf("day-month:%02d-%02d", i+1, day))
+			}
+		}
+		return " " + strings.TrimPrefix(raw, p[1]+" "+p[2])
 	})
 	for _, p := range quantity.FindAllStringIndex(s, -1) {
 		v := strings.ReplaceAll(strings.ReplaceAll(s[p[0]:p[1]], " ", ""), ",", ".")
@@ -110,7 +126,7 @@ func factNumbers(line, quote string) bool {
 	for _, v := range wanted {
 		found := false
 		for _, a := range available {
-			if v == a {
+			if v == a || (strings.HasPrefix(v, "day-month:") && strings.HasPrefix(a, "date:") && strings.HasSuffix(a, "-"+strings.TrimPrefix(v, "day-month:"))) {
 				found = true
 				break
 			}
