@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
+import gzip
 import hashlib
 import json
 import os
@@ -53,9 +55,15 @@ def safe_members(archive: tarfile.TarFile) -> list[tarfile.TarInfo]:
     return members
 
 
-def make_archive(source: Path, output: Path) -> None:
+def make_archive(source: Path, output: Path, *, compress: bool = False) -> None:
     rows = inventory(source)
-    with tarfile.open(output, "w", format=tarfile.PAX_FORMAT) as archive:
+    with ExitStack() as stack:
+        stream = stack.enter_context(output.open("wb"))
+        if compress:
+            stream = stack.enter_context(gzip.GzipFile(
+                filename="", fileobj=stream, mode="wb", compresslevel=1, mtime=0,
+            ))
+        archive = stack.enter_context(tarfile.open(fileobj=stream, mode="w", format=tarfile.PAX_FORMAT))
         for row in rows:
             path = source / row["path"]
             archive.add(path, arcname=row["path"], recursive=False)

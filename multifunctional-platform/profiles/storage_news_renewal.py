@@ -10,7 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
-from storage_governance_runtime import _time
+from storage_governance_runtime import _time, valid_news_schedule
 from storage_recovery_evidence import verify_storage_recovery
 from storage_snapshot_producer import _verify, canonical_json
 
@@ -171,7 +171,7 @@ def next_checkpoint(
     _verify(mandate, owner_key, "news-storage-owner", "STORAGE_MANDATE_SIGNATURE")
     _verify(evidence, verifier_key, "news-storage-verifier", "STORAGE_EVIDENCE_SIGNATURE")
     if (
-        set(mandate)
+        set(mandate) - {"delegation_ttl_seconds"}
         != {
             "schema",
             "instance_id",
@@ -193,8 +193,7 @@ def next_checkpoint(
     ages = [pinned_rules[k] for k in ("backup_max_age_seconds", "restore_max_age_seconds")]
     components = mandate["components"]
     if (
-        type(interval) is not int
-        or any(type(age) is not int or not 0 < interval < age for age in ages)
+        not valid_news_schedule(mandate, pinned_rules)
         or not isinstance(components, list)
         or not components
         or len(set(components)) != len(components)

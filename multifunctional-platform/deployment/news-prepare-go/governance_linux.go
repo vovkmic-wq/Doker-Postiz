@@ -66,6 +66,16 @@ func ids(v any) []string {
 
 var storageID = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$")
 
+func scheduleOK(m obj, backup, restore int64) bool {
+	interval := num(m["interval_seconds"])
+	ttl := interval
+	if value, exists := m["delegation_ttl_seconds"]; exists {
+		ttl = num(value)
+	}
+	limit := min(backup, restore)
+	return interval > 0 && interval < limit && interval <= ttl && ttl <= limit
+}
+
 func mandateOK(p obj) bool {
 	key, e := hex.DecodeString(str(p["owner_public_key_hex"]))
 	m := asMap(p["mandate"])
@@ -75,8 +85,7 @@ func mandateOK(p obj) bool {
 	if e != nil || len(p) != 19 || p["schema"] != "storage-policy-v4" || p["mode"] != "runtime" || p["synthetic_only"] != false || p["profile"] != "news" || p["instance_id"] != "news-ru-production-vm113" || p["continuity_mode"] != "verified_news_renewals" || !signed(canon(p), "vm113-news-ru-storage-policy", key) || !signed(canon(m), "news-storage-owner", key) || m["schema"] != "news-storage-mandate-v1" || m["instance_id"] != p["instance_id"] || rules["publication_authority"] != false || ap["bootstrap"] != nil || ap["approval_record_sha256"] != sha(canon(m)) || ap["window_exception"] != "vm113-news-ru-short-control-window-v1" || !hash.MatchString(str(m["verifier_sha256"])) || m["verifier_sha256"] == sha(key) || !hash.MatchString(str(rules["baseline_manifest_sha256"])) || len(ids(m["components"])) == 0 || len(ids(rules["expected_writers"])) == 0 || !slices.Equal(ids(p["allowed_operations"]), []string{"new_collection", "new_preparation", "new_send"}) {
 		return false
 	}
-	n := num(m["interval_seconds"])
-	if n <= 0 || n >= min(num(p["backup_max_age_seconds"]), num(p["restore_max_age_seconds"])) {
+	if !scheduleOK(m, num(p["backup_max_age_seconds"]), num(p["restore_max_age_seconds"])) {
 		return false
 	}
 	for _, k := range strings.Fields("instance_id profile allowed_operations volumes data_classes metric_max_age_seconds backup_max_age_seconds restore_max_age_seconds") {

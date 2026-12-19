@@ -50,3 +50,32 @@ func TestPythonV4(t *testing.T) {
 		}
 	}
 }
+
+func TestMandateLifetime(t *testing.T) {
+	for _, test := range []struct {
+		raw string
+		ok  bool
+	}{
+		{"{}", true}, {"{\"delegation_ttl_seconds\":46800}", true},
+		{"{\"delegation_ttl_seconds\":86400}", true},
+		{"{\"delegation_ttl_seconds\":86401}", false},
+		{"{\"delegation_ttl_seconds\":39599}", false},
+		{"{\"delegation_ttl_seconds\":null}", false},
+		{"{\"delegation_ttl_seconds\":true}", false},
+		{"{\"delegation_ttl_seconds\":\"46800\"}", false},
+		{"{\"delegation_ttl_seconds\":46800.5}", false},
+	} {
+		m := parseDoc([]byte(test.raw))
+		if m == nil {
+			if test.ok {
+				t.Fatalf("valid schedule rejected %s", test.raw)
+			}
+			t.Logf("parser rejected %s", test.raw)
+			continue
+		}
+		m["interval_seconds"] = json.Number("39600")
+		if scheduleOK(m, 86400, 604800) != test.ok || scheduleOK(m, 86400, 39600) {
+			t.Errorf("wrong schedule decision %s", test.raw)
+		}
+	}
+}
