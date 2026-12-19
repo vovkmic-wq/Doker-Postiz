@@ -1006,14 +1006,20 @@ def test_aif_attribution_budget_and_scope():
 
 @pytest.mark.parametrize("suffix,edition", [("", None), ("-timeout", None), ("-repeat", None), ("", "aif"),
                                          ("", "47"), ("", "78")])
-def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix, edition):
+@pytest.mark.parametrize("exact", [False, True])
+def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix, edition, exact):
     from news_review_evidence import _replay_generation, replay_review
     monkeypatch.setenv("NEWS_RU_SHORT_DRAFT", "1")
     monkeypatch.setenv("NEWS_RU_COPY_REPAIR", "1")
     repair = "NEWS_RU_COPY_V16.md"
     module.NEWS_RU_DRAFT_PROMPT.with_name(repair).write_bytes(
         module.NEWS_RU_DRAFT_V2_PROMPT.with_name(repair).read_bytes())
-    name = "NEWS_RU_DRAFT_V16.md"
+    monkeypatch.setenv("NEWS_RU_EXACT_FACTS", "1" if exact else "0")
+    if exact:
+        verify = "NEWS_RU_VERIFY_V17.md"
+        module.NEWS_RU_VERIFY_PROMPT.with_name(verify).write_bytes(
+            module.NEWS_RU_DRAFT_V2_PROMPT.with_name(verify).read_bytes())
+    name = "NEWS_RU_DRAFT_V17.md" if exact else "NEWS_RU_DRAFT_V16.md"
     module.NEWS_RU_DRAFT_PROMPT.with_name(name).write_bytes(
         module.NEWS_RU_DRAFT_V2_PROMPT.with_name(name).read_bytes())
     base, _ = model_clients
@@ -1056,8 +1062,15 @@ def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix, edit
             host = "creativecommons.org" if edition in ("47", "78") else "www.aif.ru"
             tampered["draft"]["body"] = result["body"].replace(host, "example.invalid")
             with pytest.raises(ValueError):
-                module.news_ru_model_context(tampered, contract_version=module.RAW_CONTRACT_VERSION_V16)
+                module.news_ru_model_context(tampered, contract_version=(module.RAW_CONTRACT_VERSION_V17 if exact else module.RAW_CONTRACT_VERSION_V16))
         _, review_usage = editor.run("verify", review_input)
+        if exact:
+            assert review_usage["ru_verify_prompt_sha256"] == module.RAW_VERIFY_PROMPT_SHA256_V17
+        mixed = deepcopy(usage)
+        mixed["copy_original"]["raw_contract_version"] = (
+            module.RAW_CONTRACT_VERSION_V16 if exact else module.RAW_CONTRACT_VERSION_V17)
+        with pytest.raises(ValueError, match="NEWS_RU_COPY_REPAIR_INVALID"):
+            _replay_generation(settings.root, mixed, "draft", "qwen35-9b", trusted_channel=channel)
         assert replay_review(settings.root, review_usage, result, material, channel) == review_input
         altered = deepcopy(usage)
         del altered["copy_original"]
@@ -1065,3 +1078,22 @@ def test_ru_copy_repair_verified_replay(model_clients, monkeypatch, suffix, edit
             _replay_generation(settings.root, altered, "draft", "qwen35-9b", trusted_channel=channel)
     finally:
         editor.client.close()
+
+
+def test_v17_never_rounds_evidence_when_shortening():
+    from news_ru_draft import RAW_CONTRACT_VERSION_V17, project_versioned_news_ru_draft
+
+    context = {"channel": {"publication": {"max_chars": 4000}},
+               "materials": [{"url": "https://example.invalid/news/1", "language": "ru", "id": "fraction",
+                              "text": ("В Петербурге число организаторов мероприятий выросло на 5%. "
+                                       "В деловом сегменте действуют 817 организаций, прирост составил 8,07%.")}]}
+    raw = {"title": "В Петербурге стало больше организаторов мероприятий",
+           "segments": [{"text": "В городе количество организаторов увеличилось на 5%.", "evidence_id": 1},
+                        {"text": "Число компаний в деловом сегменте выросло на 8% до 817.", "evidence_id": 2}],
+           "decision": "accept", "reason_codes": [], "confidence": 0.95,
+           "payload": {"optional_trailing_segments": 0}}
+    with pytest.raises(ValueError, match="NEWS_RU_DRAFT_QUOTE_INVALID"):
+        project_versioned_news_ru_draft(raw, context, RAW_CONTRACT_VERSION_V17)
+    raw["segments"][1]["text"] = raw["segments"][1]["text"].replace("8%", "8,07%")
+    result = project_versioned_news_ru_draft(raw, context, RAW_CONTRACT_VERSION_V17)
+    assert "8,07%" in result["body"]
