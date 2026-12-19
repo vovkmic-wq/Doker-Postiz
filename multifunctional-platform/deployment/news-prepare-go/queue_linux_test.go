@@ -160,11 +160,27 @@ func checkQueue(t *testing.T, ctx context.Context, db *sql.DB, task Task, makeJo
 			return nil
 		}
 		job.Binding = HubBinding{}
-		exec("INSERT INTO editorial_news.prepare_claims(instance_id,observation_id,claim_id,state) VALUES('test','other',gen_random_uuid(),'model_started')")
+		abandoned := sha([]byte("abandoned-before-selective-review"))
+		exec(`INSERT INTO editorial_news.observations VALUES('test','r','interrupted',$1,'https://example.invalid/news/9',$2,$3,null,to_timestamp(5),'new_event','summary',true,'[]','interrupted-ext',$4)`, abandoned, c.SourceTitle, m.Published.Unix(), c.Source)
+		exec("INSERT INTO editorial_news.prepare_claims(instance_id,observation_id,claim_id,state,profile_revision) VALUES('test',$1,gen_random_uuid(),'model_started',$2)", abandoned, task.Revision)
 		if _, err := selectOne(); err != Reconcile {
 			t.Fatal("interrupted", err)
 		}
-		exec("UPDATE editorial_news.prepare_claims SET state='blocked_unknown' WHERE instance_id='test' AND observation_id='other'")
+		fencer := newJournal()
+		if err := fencer.fenceAbandoned(ctx, "test"); err != nil {
+			t.Fatal("recover", err)
+		}
+		if err := fencer.fenceAbandoned(ctx, "test"); err != Reconcile {
+			t.Fatal("double recovery", err)
+		}
+		var count int
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM editorial_news.prepare_claims c JOIN editorial_news.prepare_claim_events e USING(claim_id)
+		WHERE c.observation_id=$1 AND c.state='blocked_unknown' AND e.event_type='blocked_unknown'`, abandoned).Scan(&count); err != nil || count != 1 {
+			t.Fatal("unknown history", count, err)
+		}
+		if entries, e := ReadDiagnosticDigest(ctx, db, job.Store.Binding.Config, "", abandoned); e != nil || len(entries) != 0 {
+			t.Fatal("interrupted observation selected", e)
+		}
 		current, err := job.SelectNext(ctx, task.Instance, NativeSettings{Channel: task.Channel, Sources: map[string]obj{"r": job.Store.Native}, ConfigID: "cfg", WindowDays: 7}, "", obs)
 		if err != nil {
 			t.Fatal(err)

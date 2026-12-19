@@ -52,6 +52,9 @@ WHERE i.instance_id=$1 AND a.state='polling' AND NOT EXISTS(SELECT FROM editoria
 			return zero, ErrScope
 		}
 		b, e := ReadRegistry(ctx, j.Store.Control, t, d.Source, n)
+		if e == sql.ErrNoRows {
+			return zero, ErrScope
+		}
 		if e != nil {
 			return zero, e
 		}
@@ -59,6 +62,9 @@ WHERE i.instance_id=$1 AND a.state='polling' AND NOT EXISTS(SELECT FROM editoria
 			return zero, ErrScope
 		}
 		v, e := ReadSourceInput(ctx, j.Events, b, d, exclusions)
+		if e == sql.ErrNoRows {
+			return zero, ErrScope
+		}
 		if e != nil {
 			return zero, e
 		}
@@ -76,7 +82,11 @@ WHERE i.instance_id=$1 AND a.state='polling' AND NOT EXISTS(SELECT FROM editoria
 		if e = j.PlanIngest(ctx, settings.ConfigID, d.Source, v.Item.ID, settings.WindowDays); e != nil {
 			return zero, e
 		}
-		return j.BindCandidate(ctx, t, d, exclusions)
+		bound, err := j.BindCandidate(ctx, t, d, exclusions)
+		if err == sql.ErrNoRows {
+			return zero, ErrScope
+		}
+		return bound, err
 	}
 	return zero, sql.ErrNoRows
 }
