@@ -22,6 +22,7 @@ func TestDisposablePG(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer db.Close()
+	t.Run("grants", func(t *testing.T) { checkLayoutGrants(t, ctx, db) })
 	_, e = db.ExecContext(ctx, `CREATE SCHEMA editorial_news;
  CREATE TABLE editorial_news.prepare_claims(instance_id text,observation_id text,claim_id uuid unique,profile_revision text,evidence_sha256 text,state text,error_code text,updated_at timestamptz,primary key(instance_id,observation_id));
  CREATE TABLE editorial_news.prepare_claim_events(instance_id text,observation_id text,claim_id uuid references editorial_news.prepare_claims(claim_id),event_type text,payload jsonb)`)

@@ -1,0 +1,212 @@
+{
+  "columns": [
+    "INSERT",
+    "REFERENCES",
+    "SELECT",
+    "UPDATE"
+  ],
+  "count": 5,
+  "grants": "WITH relations AS (\n    SELECT c.oid, c.relname, c.relkind, r.oid AS role_oid,\n           CASE WHEN c.relkind = 'S' THEN ARRAY['USAGE','SELECT','UPDATE']\n                ELSE ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']\n                    || CASE WHEN pg_catalog.current_setting('server_version_num')::integer >= 170000\n                            THEN ARRAY['MAINTAIN'] ELSE ARRAY[]::text[] END END AS privileges\n    FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace\n    CROSS JOIN pg_catalog.pg_roles r\n    WHERE n.nspname=$1 AND r.rolname=$2 AND c.relkind IN ('r','p','v','m','f','S')\n)\nSELECT rel.relname, rel.relkind::text, a.attname,\n       ARRAY(SELECT p || suffix\n             FROM pg_catalog.unnest(rel.privileges) AS p\n             CROSS JOIN (VALUES (''),(' WITH GRANT OPTION')) AS option(suffix)\n             WHERE CASE WHEN rel.relkind = 'S' THEN\n                    pg_catalog.has_sequence_privilege(rel.role_oid,rel.oid,p || suffix)\n                   ELSE pg_catalog.has_table_privilege(rel.role_oid,rel.oid,p || suffix) END),\n       ARRAY(SELECT p || suffix\n             FROM pg_catalog.unnest(ARRAY['SELECT','INSERT','UPDATE','REFERENCES']) AS p\n             CROSS JOIN (VALUES (''),(' WITH GRANT OPTION')) AS option(suffix)\n             WHERE a.attnum IS NOT NULL AND\n                   pg_catalog.has_column_privilege(rel.role_oid,rel.oid,a.attnum,p || suffix))\nFROM relations rel\nLEFT JOIN pg_catalog.pg_attribute a ON a.attrelid=rel.oid AND a.attnum>0 AND NOT a.attisdropped\n    AND rel.relkind <> 'S'",
+  "guard": "SELECT session_user=current_user, current_user::text, NOT (r.rolinherit OR r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls), NOT EXISTS (SELECT FROM pg_auth_members WHERE member=r.oid), (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('channels','materials','drafts','draft_revisions','jobs') AND t.tgname='news_prepare_hub_guard' AND t.tgtype=23 AND t.tgenabled IN ('O','A') AND t.tgfoid=to_regprocedure('public.news_prepare_hub_guard()') AND t.tgargs=convert_to(current_user::text,'UTF8') || decode('00','hex')) FROM pg_catalog.pg_roles r WHERE r.rolname=current_user",
+  "hub": {
+    "columns": {
+      "budget_ledger": {
+        "state": [
+          "UPDATE"
+        ]
+      },
+      "channels": {
+        "id": [
+          "UPDATE"
+        ]
+      },
+      "drafts": {
+        "id": [
+          "UPDATE"
+        ]
+      },
+      "jobs": {
+        "attempts": [
+          "UPDATE"
+        ],
+        "error": [
+          "UPDATE"
+        ],
+        "lease_until": [
+          "UPDATE"
+        ],
+        "owner": [
+          "UPDATE"
+        ],
+        "state": [
+          "UPDATE"
+        ]
+      },
+      "materials": {
+        "id": [
+          "UPDATE"
+        ]
+      },
+      "source_cursors": {
+        "last_success": [
+          "UPDATE"
+        ],
+        "next_due": [
+          "UPDATE"
+        ],
+        "status": [
+          "UPDATE"
+        ]
+      }
+    },
+    "sequences": {},
+    "tables": {
+      "alembic_version": [
+        "SELECT"
+      ],
+      "audit_events": [
+        "INSERT"
+      ],
+      "budget_ledger": [
+        "INSERT",
+        "SELECT"
+      ],
+      "channels": [
+        "SELECT"
+      ],
+      "draft_revisions": [
+        "INSERT",
+        "SELECT"
+      ],
+      "drafts": [
+        "INSERT",
+        "SELECT"
+      ],
+      "generation_runs": [
+        "INSERT",
+        "SELECT"
+      ],
+      "jobs": [
+        "INSERT",
+        "SELECT"
+      ],
+      "material_media": [
+        "INSERT"
+      ],
+      "materials": [
+        "INSERT",
+        "SELECT"
+      ],
+      "source_cursors": [
+        "SELECT"
+      ],
+      "stories": [
+        "INSERT",
+        "SELECT"
+      ]
+    }
+  },
+  "identity": "SELECT pg_catalog.current_database(), oid::bigint, pg_catalog.host(pg_catalog.inet_server_addr()),\n       pg_catalog.inet_server_port(), pg_catalog.pg_postmaster_start_time(),\n       session_user::text, current_user::text\nFROM pg_catalog.pg_database WHERE datname=pg_catalog.current_database()",
+  "news": {
+    "columns": {
+      "prepare_claim_events": {
+        "claim_id": [
+          "INSERT"
+        ],
+        "event_type": [
+          "INSERT"
+        ],
+        "instance_id": [
+          "INSERT"
+        ],
+        "observation_id": [
+          "INSERT"
+        ],
+        "payload": [
+          "INSERT"
+        ]
+      },
+      "prepare_claims": {
+        "claim_id": [
+          "INSERT"
+        ],
+        "draft_id": [
+          "UPDATE"
+        ],
+        "draft_revision": [
+          "UPDATE"
+        ],
+        "draft_sha256": [
+          "UPDATE"
+        ],
+        "error_code": [
+          "UPDATE"
+        ],
+        "evidence_sha256": [
+          "INSERT"
+        ],
+        "hub_job_id": [
+          "UPDATE"
+        ],
+        "instance_id": [
+          "INSERT"
+        ],
+        "material_id": [
+          "UPDATE"
+        ],
+        "observation_id": [
+          "INSERT"
+        ],
+        "profile_revision": [
+          "INSERT"
+        ],
+        "result": [
+          "UPDATE"
+        ],
+        "state": [
+          "INSERT",
+          "UPDATE"
+        ],
+        "story_id": [
+          "UPDATE"
+        ],
+        "updated_at": [
+          "UPDATE"
+        ]
+      }
+    },
+    "sequences": {
+      "prepare_claim_events_event_id_seq": [
+        "SELECT",
+        "USAGE"
+      ]
+    },
+    "tables": {
+      "events": [
+        "SELECT"
+      ],
+      "observations": [
+        "SELECT"
+      ],
+      "prepare_claim_events": [
+        "SELECT"
+      ],
+      "prepare_claims": [
+        "SELECT"
+      ],
+      "source_cursors": [
+        "SELECT"
+      ],
+      "source_observations": [
+        "SELECT"
+      ],
+      "source_poll_events": [
+        "SELECT"
+      ],
+      "source_poll_state": [
+        "SELECT"
+      ]
+    }
+  },
+  "privileges": "SELECT r.rolcanlogin AND NOT (r.rolinherit OR r.rolsuper OR r.rolcreatedb OR r.rolcreaterole\n                            OR r.rolreplication OR r.rolbypassrls)\n   AND NOT EXISTS (SELECT FROM pg_catalog.pg_auth_members WHERE member=r.oid)\n   AND NOT pg_catalog.has_database_privilege(r.oid,pg_catalog.current_database(),'CREATE')\n   AND pg_catalog.has_schema_privilege(r.oid,$1,'USAGE')\n   AND NOT EXISTS (\n       SELECT FROM pg_catalog.pg_namespace n\n       WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'\n         AND (n.nspowner=r.oid OR pg_catalog.has_schema_privilege(r.oid,n.oid,'CREATE')))\n   AND NOT EXISTS (\n       SELECT FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace\n       WHERE n.nspname = $2 AND (\n           c.relowner=r.oid OR\n           CASE WHEN c.relkind='S' THEN\n               pg_catalog.has_sequence_privilege(r.oid,c.oid,'USAGE,SELECT,UPDATE')\n           WHEN c.relkind IN ('r','p','v','m','f') THEN\n               pg_catalog.has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')\n               OR pg_catalog.has_any_column_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,REFERENCES')\n           ELSE FALSE END))\n   AND NOT EXISTS (\n       SELECT FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace\n       WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'\n         AND p.prosecdef AND pg_catalog.has_schema_privilege(r.oid,n.oid,'USAGE')\n         AND pg_catalog.has_function_privilege(r.oid,p.oid,'EXECUTE'))\nFROM pg_catalog.pg_roles r WHERE r.rolname=$3"
+}
