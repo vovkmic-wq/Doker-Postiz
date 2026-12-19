@@ -22,7 +22,7 @@ dev = [
   "PyYAML==6.0.3"
 ]
 browser = ["playwright==1.63.0"]
-images = ["onnxruntime>=1.31,<1.32", "Pillow>=13,<14", "tokenizers>=0.23,<0.24", "numpy>=2.5,<3"]
+images = ["onnxruntime>=1.31,<1.33", "Pillow>=13,<14", "tokenizers>=0.23,<0.24", "numpy>=2.5,<3"]
 
 [project.scripts]
 hub-agent = "max_postiz_agent.hub_cli:main"
