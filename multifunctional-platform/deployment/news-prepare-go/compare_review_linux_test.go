@@ -31,6 +31,18 @@ func TestCompareReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Only the isolated comparison can opt into this candidate instruction.
+	switch os.Getenv("NEWS_GO_COMPARE_INSTRUCTION") {
+	case "":
+	case "scope-v2":
+		if client.prompts["verify"] != scopeInstruction() {
+			t.Fatal("scope-v2 must use the pinned client instruction")
+		}
+	case "scope-v1":
+		client.prompts["verify"] = "Проверяй только утверждения заметки. Не требуй сведений, отсутствующих в обоих текстах, и большей точности, чем дал источник. Одинаковый месяц без дня достаточен, если обе стороны указывают этот месяц и ту же точку отсчёта. Планы нельзя выдавать за состоявшееся событие. Оценивай действие и объект вместе. Возобновление работы можно описать словами «снова работает». При подсчёте перевезённых людей допустимо общее слово «человек» вместо обозначения их роли, если сохранены действие, группа, период и граница количества. Не допускай замены одной группы другой или числа поездок числом людей.\n" + client.prompts["verify"]
+	default:
+		t.Fatal("unknown comparison instruction")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Minute)
 	defer cancel()
 	start := time.Now()
@@ -41,10 +53,13 @@ func TestCompareReview(t *testing.T) {
 		input, _ := json.Marshal(reviewContext(m, d))
 		route := ReviewRoute{"required", "baseline"}
 		before := time.Now()
-		if mode == selectiveMode {
+		if durationConflict(d) {
+			route = ReviewRoute{"blocked", "duration_conflict"}
+		} else if mode == selectiveMode {
 			route = routeReview(m, d)
 		}
-		entry := obj{"case": c.ID, "input_sha256": sha(input), "decision": route}
+		entry := obj{"case": c.ID, "input_sha256": sha(input), "decision": route,
+			"verify_instruction_sha256": sha([]byte(client.prompts["verify"]))}
 		if err = record("/probe/claims", c.ID+".intent.json", entry); err != nil {
 			t.Fatal(err)
 		}
@@ -64,8 +79,10 @@ func TestCompareReview(t *testing.T) {
 			entry["native"] = proof
 			entry["result"] = result
 			accepted = result.Verified
-		} else {
+		} else if route.Mode == "skipped" {
 			accepted = true
+		} else if route.Mode != "blocked" {
+			t.Fatal("unknown route")
 		}
 		entry["elapsed_us"] = time.Since(before).Microseconds()
 		entry["accepted"] = accepted

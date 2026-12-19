@@ -21,6 +21,7 @@ import (
 // OpenCode uses only the configured local service, with no redirects, proxy
 // inheritance or automatic resubmission. Never serialize this client.
 type OpenCode struct {
+	legacyVerify                        string
 	user, password, base, root, runtime string
 	prompts                             map[string]string
 	client                              *http.Client
@@ -46,7 +47,20 @@ func NewOpenCode(root, runtime, base, user, password string, fence Fence) (*Open
 		}
 		c.prompts[op] = strings.TrimRight(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n\t ")
 	}
+	if mode := os.Getenv("NEWS_GO_VERIFY_INSTRUCTION"); mode != "" {
+		if mode != "scope-v2" || sha([]byte(scopeInstruction())) != "cfe00b5583a75ebbfad72fc1cd73284e270910ec5f85c320dde5a5e2e596760b" {
+			return nil, ErrAdmission
+		}
+		c.legacyVerify, c.prompts["verify"] = c.prompts["verify"], scopeInstruction()
+	}
 	return c, nil
+}
+
+//go:embed prompts/verify_scope_v2.md
+var scopePrompt string
+
+func scopeInstruction() string {
+	return strings.TrimSpace(strings.ReplaceAll(scopePrompt, "\r\n", "\n"))
 }
 func sha(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
 func stamp() float64      { return float64(time.Now().UnixMicro()) / 1e6 }
@@ -164,6 +178,10 @@ func (c *OpenCode) Replay(model, op string, input []byte, proof Completion) ([]b
 	prompt, e := c.renderRequest(model, op, input)
 	if e != nil {
 		return nil, e
+	}
+	if op == "verify" && c.legacyVerify != "" && proof.Prompt != sha([]byte(prompt)) {
+		// Only replay the previously pinned instruction with the same input.
+		prompt = c.legacyVerify + strings.TrimPrefix(prompt, c.prompts[op])
 	}
 	return ReplayCompletion(c.root, model, prompt, proof)
 }

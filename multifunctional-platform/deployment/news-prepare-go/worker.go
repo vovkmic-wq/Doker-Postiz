@@ -211,7 +211,7 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 		return finish("review_required", nil)
 	}
 	draft, e := Project(t.Source, answer)
-	if e != nil {
+	if e != nil || durationConflict(draft) {
 		return finish("review_required", nil)
 	}
 	if selective && routeReview(t.Source, draft).Mode == "skipped" {

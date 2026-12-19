@@ -15,6 +15,7 @@ import (
 )
 
 func TestOpenCode(t *testing.T) {
+	t.Setenv("NEWS_GO_VERIFY_INSTRUCTION", "")
 	m, raw := fixture(t)
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "data", "opencode-requests"), 0700); err != nil {
@@ -36,6 +37,15 @@ func TestOpenCode(t *testing.T) {
 	c, e := NewOpenCode(root, "/synthetic", "http://127.0.0.1:4108", "fixture", "fixture", j)
 	if e != nil {
 		t.Fatal(e)
+	}
+	t.Setenv("NEWS_GO_VERIFY_INSTRUCTION", "unknown")
+	if _, err := NewOpenCode(root, "/synthetic", c.base, "fixture", "fixture", j); err != ErrAdmission {
+		t.Fatal("unknown instruction accepted")
+	}
+	t.Setenv("NEWS_GO_VERIFY_INSTRUCTION", "scope-v2")
+	next, err := NewOpenCode(root, "/synthetic", c.base, "fixture", "fixture", j)
+	if err != nil || next.legacyVerify != c.prompts["verify"] || next.prompts["verify"] == next.legacyVerify {
+		t.Fatal("instruction pin", err)
 	}
 	var generated atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -131,6 +141,9 @@ func TestOpenCode(t *testing.T) {
 		} else {
 			_, task, _ := strings.Cut(prompt, "\nTask type: ")
 			op, input, _ = strings.Cut(task, "\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n")
+		}
+		if _, err := next.Replay(model, op, []byte(input), proof); err != nil {
+			t.Fatal("historical replay", op, err)
 		}
 		if _, e = c.Replay(model, op, []byte(input), proof); e != nil {
 			t.Fatal(op, e)
