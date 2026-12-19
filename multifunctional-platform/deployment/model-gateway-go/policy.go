@@ -162,6 +162,15 @@ var pins = map[string]string{
 	"v12": "71ea492e9eeb69f7de87f98b9aade21870921cb6a9b105d0c087f2b33611e7be",
 }
 
+func instructionHash(s string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(s))) }
+
+func scopeFormat() obj {
+	return obj{"type": "json_schema", "json_schema": obj{"name": "news_review_scope_v2", "strict": true, "schema": obj{
+		"type": "object", "additionalProperties": false, "required": []string{"verified", "issues"},
+		"properties": obj{"verified": obj{"type": "boolean"}, "issues": obj{"type": "array", "maxItems": 1, "items": obj{"type": "string", "maxLength": 160}}},
+	}}}
+}
+
 func project(m obj, p policy) {
 	delete(m, "store")
 	if !reflect.DeepEqual(m["response_format"], obj{"type": "json_object"}) {
@@ -174,12 +183,39 @@ func project(m obj, p policy) {
 		}
 		m["max_tokens"] = min(n, 512)
 		m["response_format"] = formats["review"]
+		if msgs, ok := m["messages"].([]any); ok && len(msgs) > 0 {
+			last, _ := msgs[len(msgs)-1].(obj)
+			head, body, found := strings.Cut(text(last["content"]), strings.Replace(separator, "draft", "verify", 1))
+			if found && last["role"] == "user" && instructionHash(head) == "cfe00b5583a75ebbfad72fc1cd73284e270910ec5f85c320dde5a5e2e596760b" {
+				if data, valid := decode([]byte(body)); valid && data["news_ru_draft_contract_version"] == "news-ru-draft-segments-v18" {
+					m["response_format"] = scopeFormat()
+				}
+			}
+		}
 		return
 	}
 	msgs := m["messages"].([]any)
 	last := msgs[len(msgs)-1].(obj)
 	prefix, body, ok := strings.Cut(text(last["content"]), separator)
 	if !ok || last["role"] != "user" {
+		return
+	}
+	// Evidence-v2 adds trusted instructions after the single-line material.
+	// Require every suffix exactly. Never ignore arbitrary trailing text.
+	if instructionHash(prefix) == "6260232f7612675e8541a1bcd820a946b4a117dddc7a02d4ffef6484d6d6f8fa" {
+		lines := strings.Split(body, "\n")
+		if len(lines) != 2 && len(lines) != 3 {
+			return
+		}
+		if len(lines) == 3 && instructionHash(lines[1]) != "c7de5d7465c0caa362021544324892190d1d85d8caf1684ed5947f72b96bc47f" {
+			return
+		}
+		if instructionHash(lines[len(lines)-1]) != "546c8fac33bb48b8bf389dddbe2416a92389f0e23a5e945e1158cd4b147ce060" {
+			return
+		}
+		if data, valid := decode([]byte(lines[0])); valid && data["news_ru_draft_contract_version"] == "news-ru-draft-segments-v18" {
+			m["response_format"] = formats["2"]
+		}
 		return
 	}
 	data, valid := decode([]byte(body))
