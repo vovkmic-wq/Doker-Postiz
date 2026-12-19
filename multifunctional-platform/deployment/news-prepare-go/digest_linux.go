@@ -54,35 +54,9 @@ func ReadDiagnosticDigest(ctx context.Context, db *sql.DB, cfg obj, exclusions, 
 	if err != nil || json.Unmarshal(raw, &age) != nil || age <= 0 || instance == "" || cfg["profile"] != "news" || asMap(cfg["pipeline"])["translation"] != "none" || !slices.Equal(ids(asMap(cfg["topics"])["languages"]), []string{"ru"}) {
 		return nil, ErrScope
 	}
-	skip := map[string]bool{}
-	if exclusions != "" {
-		for _, id := range strings.Split(exclusions, ",") {
-			if skip[id] || len(skip) >= 100 || !digestSourceID.MatchString(id) {
-				return nil, ErrScope
-			}
-			skip[id] = true
-		}
-	}
-	sources := []string{}
-	seen := map[string]bool{}
-	for _, v := range list(cfg["sources"]) {
-		s := asMap(v)
-		id := str(s["source_id"])
-		rights := asMap(s["rights"])
-		if id == "" || seen[id] {
-			return nil, ErrScope
-		}
-		seen[id] = true
-		if skip[id] {
-			delete(skip, id)
-			continue
-		}
-		if rights["status"] == "verified" && slices.Contains(ids(rights["allowed_uses"]), "summary") {
-			sources = append(sources, id)
-		}
-	}
-	if len(skip) > 0 {
-		return nil, ErrScope
+	sources, err := digestSources(cfg, exclusions)
+	if err != nil {
+		return nil, err
 	}
 	var exact *string
 	if pin != "" {
@@ -113,4 +87,38 @@ func ReadDiagnosticDigest(ctx context.Context, db *sql.DB, cfg obj, exclusions, 
 		return nil, err
 	}
 	return result, nil
+}
+
+func digestSources(cfg obj, exclusions string) ([]string, error) {
+	skip := map[string]bool{}
+	if exclusions != "" {
+		for _, id := range strings.Split(exclusions, ",") {
+			if skip[id] || len(skip) >= 100 || !digestSourceID.MatchString(id) {
+				return nil, ErrScope
+			}
+			skip[id] = true
+		}
+	}
+	sources := []string{}
+	seen := map[string]bool{}
+	for _, v := range list(cfg["sources"]) {
+		s := asMap(v)
+		id := str(s["source_id"])
+		rights := asMap(s["rights"])
+		if id == "" || seen[id] {
+			return nil, ErrScope
+		}
+		seen[id] = true
+		if skip[id] {
+			delete(skip, id)
+			continue
+		}
+		if rights["status"] == "verified" && slices.Contains(ids(rights["allowed_uses"]), "summary") {
+			sources = append(sources, id)
+		}
+	}
+	if len(skip) > 0 {
+		return nil, ErrScope
+	}
+	return sources, nil
 }
