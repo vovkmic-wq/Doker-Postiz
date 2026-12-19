@@ -11,7 +11,7 @@ type ReviewRoute struct {
 	Reason string `json:"reason"`
 }
 
-const selectiveMode = "selective-v1"
+const selectiveMode = "selective-v2"
 
 var complexFact = regexp.MustCompile(`(^|[^а-яё])(не|нет|без|если|но|кроме|до|после|может|долж[а-яё]*|план[а-яё]*|предполаг[а-яё]*|вероят[а-яё]*|возмож[а-яё]*|пострада[а-яё]*|погиб[а-яё]*|авари[а-яё]*|суд[а-яё]*|пожар[а-яё]*|полиц[а-яё]*|уголов[а-яё]*|врач[а-яё]*|болез[а-яё]*|штраф[а-яё]*|миллион[а-яё]*|рубл[а-яё]*|около|более|менее)([^а-яё]|$)`)
 var plainFact = regexp.MustCompile(`^[а-яё -]+$`)
@@ -43,12 +43,17 @@ func routeReview(m Material, d Draft) ReviewRoute {
 	if strings.TrimSpace(m.Text) != d.Claims[0].Quote+" "+d.Claims[1].Quote {
 		return require("additional_context")
 	}
-	title := factForm(d.Title)
-	if title == "" || title != factForm(d.Claims[0].Text) {
+	first := eventForm(d.Claims[0].Quote)
+	title := eventForm(d.Title)
+	if title == "" || title != first {
 		return require("headline_inference")
 	}
-	for _, claim := range d.Claims {
-		if claim.MaterialID != m.ID || factForm(claim.Text) == "" || factForm(claim.Text) != factForm(claim.Quote) {
+	for i, claim := range d.Claims {
+		form := eventForm
+		if i == 1 {
+			form = func(text string) string { return detailForm(first, text) }
+		}
+		if claim.MaterialID != m.ID || form(claim.Text) == "" || form(claim.Text) != form(claim.Quote) {
 			return require("claim_inference")
 		}
 	}
