@@ -315,6 +315,11 @@ func (j *PGJournal) Execute(ctx context.Context, models Models, t Task) error {
 		return ErrScope
 	}
 	j.cluster, _ = models.(clusterClient)
+	if client, ok := models.(*OpenCode); ok {
+		j.Store.Replay = func(ctx context.Context, tx *sql.Tx, d DraftCommit) error {
+			return NativeReplay(j.Root, j.id, client, t, j.SelectiveReview)(ctx, tx, d)
+		}
+	}
 	w := Worker{j.Store.Leader, j, models, j.Store.Now}
 	e := w.Prepare(ctx, t)
 	if e == nil || j.id == "" {
