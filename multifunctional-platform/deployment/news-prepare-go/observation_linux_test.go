@@ -18,7 +18,7 @@ func checkSourceInput(t *testing.T, ctx context.Context, db *sql.DB, cfg obj) {
  ALTER TABLE editorial_news.source_poll_events ADD poll_id text DEFAULT 'poll', ADD outcome text DEFAULT 'success',ADD state_hash text DEFAULT repeat('b',64);
  INSERT INTO editorial_news.source_poll_events(instance_id,source_id,created_at) VALUES('digest','aa',to_timestamp(1));
  CREATE TABLE editorial_news.source_observations(instance_id text,source_id text,created_at timestamptz,observation_hash text,raw_sha256 text,observation jsonb,raw_asset_id text,raw_size_bytes bigint,raw_asset_revision bigint,raw_receipt_id text);
- INSERT INTO editorial_news.source_observations VALUES('digest','aa',to_timestamp(1),'h',repeat('c',64),jsonb_build_object('url','https://example.org/rss','completeness','complete','raw_hash','sha256:'||repeat('c',64),'rights',jsonb_build_object('basis','permit','status','verified','evidence_hashes',jsonb_build_array('sha256:'||repeat('a',64)))))`)
+ INSERT INTO editorial_news.source_observations VALUES('digest','aa',to_timestamp(1),'68f0aa2b743cc43c34b233dfd88aa232d82fe8d548299810124c5bb1273f5d3d',repeat('c',64),'{"completeness":"complete","contract":"SourceObservation/v1","cursor":null,"fetched_at":"2026-12-19T13:00:00Z","instance_id":"digest","parser_version":"rss-v1","raw_hash":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","rights":{"basis":"permit","evidence_hashes":["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"status":"verified"},"source_id":"aa","url":"https://example.org/rss"}')`)
 	r, err := ReadDiagnosticDigest(ctx, db, cfg, "", "latest")
 	if err != nil || len(r) != 1 {
 		t.Fatal(err)

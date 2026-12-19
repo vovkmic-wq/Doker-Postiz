@@ -74,7 +74,7 @@ func ReadSourceInput(ctx context.Context, db *sql.DB, b RegistryBinding, d Diges
 	v.Item.Published = time.Unix(int64(seconds), int64(math.Round(fraction*1e9))).UTC()
 	v.Item.Title = d.Title
 	v.Item.URL = d.URL
-	pages, err := tx.QueryContext(ctx, `SELECT raw_sha256,observation,raw_asset_id,raw_size_bytes,raw_asset_revision,raw_receipt_id
+	pages, err := tx.QueryContext(ctx, `SELECT observation_hash,raw_sha256,observation,raw_asset_id,raw_size_bytes,raw_asset_revision,raw_receipt_id
  FROM editorial_news.source_observations WHERE instance_id=$1 AND source_id=$2 AND created_at=$3 ORDER BY observation_hash LIMIT 21`, b.Instance, b.Source, received)
 	if err != nil {
 		return zero, err
@@ -95,15 +95,15 @@ func ReadSourceInput(ctx context.Context, db *sql.DB, b RegistryBinding, d Diges
 	slices.Sort(expected)
 	found := false
 	for n := 1; pages.Next(); n++ {
-		var raw string
+		var stored, raw string
 		var data []byte
 		var page obj
 		var asset, receipt sql.NullString
 		var size, rev sql.NullInt64
-		if err = pages.Scan(&raw, &data, &asset, &size, &rev, &receipt); err != nil {
+		if err = pages.Scan(&stored, &raw, &data, &asset, &size, &rev, &receipt); err != nil {
 			return zero, err
 		}
-		if n > 20 || len(expected) == 0 || !hash.MatchString(raw) || json.Unmarshal(data, &page) != nil || page["completeness"] != "complete" || page["raw_hash"] != "sha256:"+raw {
+		if n > 20 || len(expected) == 0 || !hash.MatchString(raw) || json.Unmarshal(data, &page) != nil || !validSourcePage(page, b.Instance, d.Source, stored) || page["raw_hash"] != "sha256:"+raw {
 			return zero, ErrScope
 		}
 		rights := asMap(page["rights"])
