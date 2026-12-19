@@ -110,12 +110,7 @@ def _max_detail(preview_item, raw):
     )
 
 
-def public_channel_candidates(source, raw, *, details=None):
-    """Parse already captured pages, never fetch a link or treat a MAX teaser as full text.
-
-    The caller owns policy checks and raw receipts. Only exact, previously captured
-    MAX permalinks may supply details. Return rejects separately for the audit log.
-    """
+def _scope(source):
     if source.get("kind") != "html" or source.get("enabled") is not False:
         raise ValueError("PREVIEW_SCOPE_INVALID")
     match = re.fullmatch(r"https://(t\.me/s|max\.ru)/([A-Za-z0-9_]{3,64})", source.get("url", ""))
@@ -134,7 +129,13 @@ def public_channel_candidates(source, raw, *, details=None):
     origin = "https://t.me" if platform == "telegram" else "https://max.ru"
     if policy.get("origin") != origin or policy.get("path_prefixes") != ["/" + match[2] + "/"]:
         raise ValueError("PREVIEW_SCOPE_INVALID")
-    rows, rejected = _preview(platform, match[2], raw, source["source_id"])
+    return platform, match[2], limit
+
+
+def public_channel_candidates(source, raw, *, details=None):
+    """Parse already captured pages. The caller owns policy checks and raw receipts."""
+    platform, handle, limit = _scope(source)
+    rows, rejected = _preview(platform, handle, raw, source["source_id"])
     if platform == "telegram":
         return rows[:limit], rejected
     output = []
@@ -154,3 +155,46 @@ def public_channel_candidates(source, raw, *, details=None):
                 )
             )
     return output, rejected
+
+
+def collect_public_channel(source, capture):
+    """Use only the worker's approved HTTP route and receipt-backed captures."""
+    from collections import Counter
+
+    platform, handle, limit = _scope(source)
+    rights = source["rights"]
+    if rights["status"] != "verified" or "summary" not in rights["allowed_uses"]:
+        raise ValueError("CHANNEL_SUMMARY_NOT_ALLOWED")
+
+    def read(url):
+        status, content, _, final = capture.get(url)
+        if final != url or status != 200:
+            raise ValueError("CHANNEL_RESPONSE_INVALID")
+        return content
+
+    raw = read(source["url"])
+    details = {}
+    if platform == "max":
+        rows, _ = _preview(platform, handle, raw, source["source_id"])
+        targets = rows[:limit]
+        if len(targets) + len(capture.captures) > capture.MAX_CAPTURED_PAGES:
+            raise ValueError("RAW_CAPTURE_LIMIT_EXCEEDED")
+        for row in targets:
+            details[row["url"]] = read(row["url"])
+    candidates, errors = public_channel_candidates(source, raw, details=details)
+    if not candidates:
+        raise ValueError(errors[0][1] if errors else "CHANNEL_NO_USABLE_POSTS")
+    items = [
+        Item(
+            row["external_id"],
+            row["title"],
+            row["text"],
+            row["url"],
+            row["published_at"],
+            row["language"],
+        )
+        for row in candidates
+    ]
+    # No high-water mark: pinned posts and edits may reorder the page.
+    counts = Counter(code for _, code in errors)
+    return items, {"channel_rejections": dict(counts)}

@@ -128,6 +128,9 @@ def _source_observation(*, profile, source, capture, cursor, now: float,
             or not re.fullmatch(r"[a-f0-9]{64}", receipt["sha256"])):
         raise NewsStoreError("POLL_RAW_RECEIPT_MISSING")
     parser = "max-postiz-agent-0.15.28.collect_web-v1"
+    if source["kind"] == "html" and source["collector"].get("extraction_profile") in (
+            "telegram_public_v1", "max_public_v1"):
+        parser = "max-postiz-agent-0.15.28." + source["collector"]["extraction_profile"]
     if (source["kind"] == "rss" and source["collector"]["full_text"] is True
             and source["url"] in MCHS_FEEDS and capture["final_url"] == source["url"]):
         parser += "+mchs-v1"
@@ -413,9 +416,16 @@ def poll_activated_source(
             recovering = (profile["profile"] == "news" and source["kind"] in {"html", "rss"}
                           and parked(snapshot["poll_state"]))
             try:
-                items, next_cursor = parse(
-                    compiled, {} if recovering else snapshot["cursor"] or {}, capture_http, root, **options
-                )
+                if compiled.get("extraction_profile") in ("telegram_public_v1", "max_public_v1"):
+                    from news_public_channel import collect_public_channel
+
+                    if profile["profile"] != "news":
+                        raise ValueError("PREVIEW_SCOPE_INVALID")
+                    items, next_cursor = collect_public_channel(source, capture_http)
+                else:
+                    items, next_cursor = parse(
+                        compiled, {} if recovering else snapshot["cursor"] or {}, capture_http, root, **options
+                    )
             except Exception as exc:
                 if (getattr(exc, "code", None) != "ARTICLE_SELECTOR_NO_MATCH"
                         or profile["profile"] != "news" or source["kind"] != "html"
