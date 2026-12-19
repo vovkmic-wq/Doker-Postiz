@@ -168,6 +168,15 @@ func (c *OpenCode) Replay(model, op string, input []byte, proof Completion) ([]b
 	return ReplayCompletion(c.root, model, prompt, proof)
 }
 
+func (c *OpenCode) CheckVersion(ctx context.Context) error {
+	info, status, e := c.request(ctx, "/api/info", nil)
+	var version struct{ Version string }
+	if e != nil || status != 200 || !uniqueJSON(info) || json.Unmarshal(info, &version) != nil || version.Version != "2.6.4" {
+		return ErrAdmission
+	}
+	return nil
+}
+
 func (c *OpenCode) Generate(ctx context.Context, model, op string, input []byte, receipt *Completion) ([]byte, error) {
 	if receipt == nil {
 		return nil, ErrAdmission
@@ -177,10 +186,8 @@ func (c *OpenCode) Generate(ctx context.Context, model, op string, input []byte,
 	if e != nil {
 		return nil, e
 	}
-	info, status, e := c.request(ctx, "/api/info", nil)
-	var version struct{ Version string }
-	if e != nil || status != 200 || !uniqueJSON(info) || json.Unmarshal(info, &version) != nil || version.Version != "2.6.4" {
-		return nil, ErrAdmission
+	if e = c.CheckVersion(ctx); e != nil {
+		return nil, e
 	}
 	sum := sha([]byte(prompt))
 	m := map[string]string{"providerID": "proxmox", "id": strings.TrimPrefix(model, "proxmox/")}

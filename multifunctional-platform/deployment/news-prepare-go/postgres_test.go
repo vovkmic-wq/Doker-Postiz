@@ -51,6 +51,7 @@ func TestDisposablePG(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer a.Close()
+	t.Run("worker_health", func(t *testing.T) { checkProgress(t, ctx, db, a) })
 	if _, e = db.ExecContext(ctx, `CREATE TABLE materials(id text primary key,story_id text,source_id text,external_id text,url text,title text,text text);
  CREATE TABLE drafts(story_id text,channel_id text);
  CREATE TABLE jobs(key text,id text,subject_id text,config_id text,kind text,state text,attempts int,owner text,lease_until integer,error text);

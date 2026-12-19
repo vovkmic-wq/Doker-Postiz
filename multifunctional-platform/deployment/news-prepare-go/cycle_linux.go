@@ -11,6 +11,7 @@ import (
 // PreparationCycle owns no mutable journal or model session across iterations.
 // Run supplies the current exclusive Hub leader, including after a reconnect.
 type PreparationCycle struct {
+	progress                                                  func(string) error
 	Control, Events, Hub                                      *sql.DB
 	Instance, Root, Runtime, Base, User, Password, Exclusions string
 	Settings                                                  NativeSettings
@@ -25,6 +26,19 @@ func (c PreparationCycle) Step(ctx context.Context, l *Leader) error {
 	if err := l.Check(ctx); err != nil {
 		return err
 	}
+	client, err := NewOpenCode(c.Root, c.Runtime, c.Base, c.User, c.Password, l)
+	if err != nil {
+		return err
+	}
+	check, cancel := context.WithTimeout(ctx, 10*time.Second)
+	err = client.CheckVersion(check)
+	cancel()
+	if err != nil {
+		return err
+	}
+	if c.progress != nil {
+		client.fence = progressFence{l, c.progress}
+	}
 	j := &PGJournal{Events: c.Events, Root: filepath.Join(c.Root, "claims"), ActiveReady: c.Authority.ActiveReady, SelectiveReview: c.Selective, Store: RevisionStore{Control: c.Control, Hub: c.Hub, Leader: l, Now: time.Now, Gate: c.Authority.WithReceipt}}
 	t, err := j.SelectNext(ctx, c.Instance, c.Settings, c.Exclusions, "")
 	if err == sql.ErrNoRows {
@@ -33,10 +47,6 @@ func (c PreparationCycle) Step(ctx context.Context, l *Leader) error {
 	if err == Reconcile && j.Binding == (HubBinding{}) {
 		return j.fenceAbandoned(ctx, c.Instance)
 	}
-	if err != nil {
-		return err
-	}
-	client, err := NewOpenCode(c.Root, c.Runtime, c.Base, c.User, c.Password, l)
 	if err != nil {
 		return err
 	}
