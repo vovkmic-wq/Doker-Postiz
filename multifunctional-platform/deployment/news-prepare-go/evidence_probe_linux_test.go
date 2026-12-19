@@ -85,7 +85,22 @@ func TestIsolatedEvidence(t *testing.T) {
 		if e != nil || durationConflict(draft) || os.Getenv("NEWS_GO_VERIFY_INSTRUCTION") != "scope-v2" {
 			t.Fatal("saved projection or instruction", e)
 		}
-		b, err := json.Marshal(reviewContext(m, draft))
+		input := reviewContext(m, draft)
+		switch os.Getenv("NEWS_GO_ISOLATED_REVIEW_LAYOUT") {
+		case "":
+		case "source-first":
+			input["1. Полный источник, включая справочные сведения"] = input["Оригинал"]
+			input["2. Проверяемая краткая заметка"] = obj{
+				"Заголовок": input["Заголовок заметки"],
+				"Утверждения и подтверждающие фрагменты": input["Абзацы"],
+			}
+			delete(input, "Оригинал")
+			delete(input, "Заголовок заметки")
+			delete(input, "Абзацы")
+		default:
+			t.Fatal("unknown review layout")
+		}
+		b, err := json.Marshal(input)
 		if err != nil || record("/probe/claims", "verify.intent.json", obj{"input_sha256": sha(b)}) != nil {
 			t.Fatal("verify intent")
 		}
