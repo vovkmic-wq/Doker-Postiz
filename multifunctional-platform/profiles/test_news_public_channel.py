@@ -1,55 +1,55 @@
 import pytest
 
-from news_public_channel import public_channel_candidates
+from news_public_channel import max_candidate, max_index, telegram_candidates
+
+DATE = "2026-12-19T19:10:24+03:00"
+URL = "https://max.ru/spb/abc"
+INDEX = f'<a class="channel-post" href="{URL}"><p class="channel-post__content">Транспорт…</p><time datetime="{DATE}"></time></a>'
+DETAIL = f'<link rel="canonical" href="{URL}"><div><time class="date" datetime="{DATE}"></time></div><p class="paragraph">Транспорт Петербурга</p>'
+TG = f'<div class="tgme_widget_message" data-post="spbprav/1"><div class="tgme_widget_message_text">Транспорт<br>Петербурга</div><a class="tgme_widget_message_date" href="https://t.me/spbprav/1"><time datetime="{DATE}"></time></a></div>'
 
 
-def source(tg):
-    domain = "https://t.me" if tg else "https://max.ru"
-    return dict(
-        kind="html",
-        enabled=False,
-        source_id="spb-test",
-        url=domain + ("/s" if tg else "") + "/daily",
-        collector=dict(
-            max_items_per_run=10, extraction_profile=("telegram" if tg else "max") + "_public_v1"
-        ),
-        article_url_policy=dict(origin=domain, path_prefixes=["/daily/"]),
-    )
+def test_telegram_stable_identity_and_partial_rejection():
+    bad = TG.replace("prav/1", "prav/2").replace(DATE, "bad")
+    items, errors = telegram_candidates("city", "spbprav", (bad + TG + TG).encode())
+    assert len(items) == 1 and len(errors) == 1
+    assert items[0]["published_at"] == 1797696624
+    assert items[0]["text"] == "Транспорт\nПетербурга"
+    assert items[0]["external_id"] == "https://t.me/spbprav/1"
+    assert items == telegram_candidates("city", "spbprav", TG.encode())[0]
 
 
-def test_telegram_rejects_bad_neighbours():
-    msg = b'<div class="tgme_widget_message" data-post="daily/41"><a class="tgme_widget_message_date" href="https://t.me/daily/41"><time datetime="2026-12-17T20:15:17Z"></time></a><p class="tgme_widget_message_text">News</p><p class="tgme_widget_message_text">News</p></div>'
-    rows, errors = public_channel_candidates(
-        source(True),
-        msg.replace(b"t.me/", b"t.me.evil/") + msg.replace(b"News", b"Old", 1) + msg + msg,
-    )
-    assert [r["text"] for r in rows] == ["News"]
-    assert [x[1] for x in errors] == [
-        "PREVIEW_LINK_INVALID",
-        "PREVIEW_TEXT_AMBIGUOUS",
-        "PREVIEW_DUPLICATE",
-    ]
-
-
-def test_max_requires_matching_detail():
-    url = "https://max.ru/daily/ABC123"
-    msg = b'<div class="channel-posts__item"><a class="channel-post" href="https://max.ru/daily/ABC123"><time datetime="2026-12-17T20:15:00Z"></time><p class="channel-post__content">News...</p></a></div>'
-    detail = b'<link rel="canonical" href="https://max.ru/daily/ABC123"><time class="date" datetime="2026-12-17T20:15:00Z"></time><p class="paragraph">News today</p>'
+def test_telegram_scope_and_edits():
+    with pytest.raises(ValueError, match="CHANNEL_ID_MISMATCH"):
+        telegram_candidates("city", "other", TG.encode())
+    with pytest.raises(ValueError, match="CHANNEL_REVISION_CONFLICT"):
+        telegram_candidates("city", "spbprav", (TG + TG.replace("Транспорт", "Мосты")).encode())
     for bad in (
-        None,
-        detail.replace(b"ABC123", b"ABC234"),
-        detail.replace(b"15:00", b"15:01"),
-        detail.replace(b"News", b"Old"),
-        detail.replace(b"today", b"..."),
+        TG.replace("t.me", "example.org"),
+        TG.replace("+03:00", ""),
+        TG.replace("Петербурга", "Петербурга…"),
     ):
-        rows, errors = public_channel_candidates(source(False), msg, details={url: bad})
-        assert not rows and len(errors) == 1
-    rows, errors = public_channel_candidates(source(False), msg, details={url: detail})
-    assert not errors and rows[0]["text"] == "News today"
+        assert not telegram_candidates("city", "spbprav", bad.encode())[0]
 
 
-def test_channel_origin_scope():
-    src = source(True)
-    src["article_url_policy"]["path_prefixes"] = ["/"]
-    with pytest.raises(ValueError, match="PREVIEW_SCOPE_INVALID"):
-        public_channel_candidates(src, b"x")
+def test_max_full_text():
+    item = max_candidate("city", "spb", INDEX.encode(), URL, DETAIL.encode())
+    assert item["text"] == "Транспорт Петербурга"
+    assert item["external_id"] == URL
+    assert item["published_at"] == 1797696624
+    with pytest.raises(ValueError, match="CHANNEL_LINK_MISMATCH"):
+        max_index("spb", INDEX.replace("/abc", "/abc?x=1").encode())
+
+
+@pytest.mark.parametrize(
+    "detail",
+    [
+        DETAIL.replace(URL, URL + "2"),
+        DETAIL.replace("19:10", "19:11"),
+        DETAIL.replace("Транспорт", "Мосты"),
+        DETAIL.replace("Петербурга", "Петербурга…"),
+    ],
+)
+def test_max_mismatched_evidence(detail):
+    with pytest.raises(ValueError, match="CHANNEL_"):
+        max_candidate("city", "spb", INDEX.encode(), URL, detail.encode())
