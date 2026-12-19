@@ -1,0 +1,10 @@
+[Unit]
+Description=NEWS RU single approved dispatch %i
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -w 55 /run/news113-dispatch.lock /usr/bin/python3 -IB /usr/local/libexec/news113-dispatch once %i
+Restart=no
+TimeoutStartSec=300
+LimitCORE=0
+UMask=0077
