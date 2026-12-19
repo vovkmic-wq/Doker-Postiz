@@ -3,12 +3,17 @@ package prepare
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
+
+//go:embed prompts/verify_scope_v3.md
+var isolatedScopeV3 string
 
 func TestIsolatedEvidence(t *testing.T) {
 	if os.Getenv("NEWS_GO_ISOLATED_EVIDENCE") != "1" {
@@ -85,6 +90,23 @@ func TestIsolatedEvidence(t *testing.T) {
 		if e != nil || durationConflict(draft) || os.Getenv("NEWS_GO_VERIFY_INSTRUCTION") != "scope-v2" {
 			t.Fatal("saved projection or instruction", e)
 		}
+		var expected *bool
+		scenario := os.Getenv("NEWS_GO_ISOLATED_SCOPE_CASE")
+		if scenario != "" {
+			if os.Getenv("NEWS_GO_ISOLATED_REVIEW_LAYOUT") != "" || !strings.Contains(m.Text, "федеральный капитальный грант") || !strings.Contains(draft.Title, "ВСМ") {
+				t.Fatal("unexpected comparison fixture")
+			}
+			accept := scenario == "original"
+			expected = &accept
+			switch scenario {
+			case "original":
+			case "invented-cause":
+				draft.Title = "Никитин провёл совещание по ВСМ из-за сокращения гранта"
+			default:
+				t.Fatal("unknown comparison case")
+			}
+			client.prompts["verify"] = strings.TrimSpace(strings.ReplaceAll(isolatedScopeV3, "\r\n", "\n"))
+		}
 		input := reviewContext(m, draft)
 		switch os.Getenv("NEWS_GO_ISOLATED_REVIEW_LAYOUT") {
 		case "":
@@ -101,7 +123,7 @@ func TestIsolatedEvidence(t *testing.T) {
 			t.Fatal("unknown review layout")
 		}
 		b, err := json.Marshal(input)
-		if err != nil || record("/probe/claims", "verify.intent.json", obj{"input_sha256": sha(b)}) != nil {
+		if err != nil || record("/probe/claims", "verify.intent.json", obj{"input_sha256": sha(b), "case": scenario, "instruction_sha256": sha([]byte(client.prompts["verify"]))}) != nil {
 			t.Fatal("verify intent")
 		}
 		var receipt Completion
@@ -118,6 +140,9 @@ func TestIsolatedEvidence(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Logf("verified=%t issues=%d", result.Verified, len(result.Issues))
+		if expected != nil && *expected != result.Verified {
+			t.Fatal("unexpected verdict", scenario)
+		}
 		return
 	}
 	if input, idx := repairInput(m, answer); idx >= 0 && client.numericEvidence {
