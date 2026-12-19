@@ -82,7 +82,10 @@ func TestIsolatedEvidence(t *testing.T) {
 	if !strictObject(raw, &answer) {
 		t.Fatal("syntax")
 	}
-	if focusEvidence(a.Text) && (len(answer.Segments) != 2 || answer.Segments[0].EvidenceID != 1 || answer.Segments[1].EvidenceID != 2) {
+	if client.linked != (answer.Links != nil) {
+		t.Fatal("instruction mismatch")
+	}
+	if client.usesFocus(a.Text) && (len(answer.Segments) != 2 || answer.Segments[0].EvidenceID != 1 || answer.Segments[1].EvidenceID != 2) {
 		t.Fatal("focus")
 	}
 	draft, e := Project(m, answer)
@@ -92,8 +95,9 @@ func TestIsolatedEvidence(t *testing.T) {
 		}
 		var expected *bool
 		scenario := os.Getenv("NEWS_GO_ISOLATED_SCOPE_CASE")
+		layout := os.Getenv("NEWS_GO_ISOLATED_REVIEW_LAYOUT")
 		if scenario != "" {
-			if os.Getenv("NEWS_GO_ISOLATED_REVIEW_LAYOUT") != "" || !strings.Contains(m.Text, "федеральный капитальный грант") || !strings.Contains(draft.Title, "ВСМ") {
+			if (layout != "" && layout != "paired" && layout != "headline") || !strings.Contains(m.Text, "федеральный капитальный грант") || !strings.Contains(draft.Title, "ВСМ") {
 				t.Fatal("unexpected comparison fixture")
 			}
 			accept := scenario == "original"
@@ -105,11 +109,17 @@ func TestIsolatedEvidence(t *testing.T) {
 			default:
 				t.Fatal("unknown comparison case")
 			}
-			client.prompts["verify"] = strings.TrimSpace(strings.ReplaceAll(isolatedScopeV3, "\r\n", "\n"))
+			if layout == "" {
+				client.prompts["verify"] = strings.TrimSpace(strings.ReplaceAll(isolatedScopeV3, "\r\n", "\n"))
+			}
 		}
 		input := reviewContext(m, draft)
-		switch os.Getenv("NEWS_GO_ISOLATED_REVIEW_LAYOUT") {
+		switch layout {
 		case "":
+		case "paired":
+			input = pairedReview(m, draft)
+		case "headline":
+			input = headlineReview(m, draft)
 		case "source-first":
 			input["1. Полный источник, включая справочные сведения"] = input["Оригинал"]
 			input["2. Проверяемая краткая заметка"] = obj{
@@ -170,5 +180,46 @@ func TestIsolatedEvidence(t *testing.T) {
 	}
 	if e != nil || durationConflict(draft) {
 		t.Fatal("projection", e)
+	}
+}
+
+func pairedReview(m Material, d Draft) map[string]any {
+	input := reviewContext(m, d)
+	pairs := []obj{{"Фрагмент источника": m.Title, "Проверяемый заголовок": d.Title}}
+	for _, c := range d.Claims {
+		pairs = append(pairs, obj{"Фрагмент источника": c.Quote, "Проверяемое утверждение": c.Text})
+	}
+	delete(input, "Абзацы")
+	delete(input, "Заголовок заметки")
+	input["Проверяемые пары"] = pairs
+	return input
+}
+
+func headlineReview(m Material, d Draft) map[string]any {
+	input := pairedReview(m, d)
+	pairs := input["Проверяемые пары"].([]obj)
+	input["Проверяемые пары"] = pairs[1:]
+	input["Сверка заголовка заметки со всеми фактами и сроками источника"] = d.Title
+	return input
+}
+
+func TestPairedReview(t *testing.T) {
+	m := Material{Title: "Источник", Text: "План. Условие. Контекст."}
+	d := Draft{Title: "Заголовок", Claims: []Claim{{Text: "А", Quote: "План."}, {Text: "Б", Quote: "Условие."}}}
+	in := pairedReview(m, d)
+	pairs := in["Проверяемые пары"].([]obj)
+	if len(pairs) != 3 || pairs[0]["Проверяемый заголовок"] != d.Title || pairs[0]["Фрагмент источника"] != m.Title ||
+		in["Оригинал"].(map[string]string)["Полный текст"] != m.Text || in["news_ru_draft_contract_version"] != Version {
+		t.Fatal("incomplete review context")
+	}
+	for i, c := range d.Claims {
+		if pairs[i+1]["Проверяемое утверждение"] != c.Text || pairs[i+1]["Фрагмент источника"] != c.Quote {
+			t.Fatal("misaligned evidence", i)
+		}
+	}
+	h := headlineReview(m, d)
+	if h["Сверка заголовка заметки со всеми фактами и сроками источника"] != d.Title ||
+		len(h["Проверяемые пары"].([]obj)) != len(d.Claims) || h["Оригинал"].(map[string]string)["Заголовок источника"] != m.Title {
+		t.Fatal("incomplete headline review")
 	}
 }

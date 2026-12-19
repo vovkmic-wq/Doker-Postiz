@@ -50,7 +50,24 @@ func TestCompareReview(t *testing.T) {
 	for _, c := range append(ordinaryCases(), reviewCases()...) {
 		m, d := routeCase(c)
 		m.Published = time.Unix(1796144744, 0).UTC()
-		input, _ := json.Marshal(reviewContext(m, d))
+		contextData := reviewContext(m, d)
+		switch os.Getenv("NEWS_GO_ISOLATED_REVIEW_LAYOUT") {
+		case "":
+		case "paired", "headline":
+			if client.prompts["verify"] != scopeInstruction() {
+				t.Fatal("paired review requires scope-v2")
+			}
+			contextData = pairedReview(m, d)
+			if os.Getenv("NEWS_GO_ISOLATED_REVIEW_LAYOUT") == "headline" {
+				contextData = headlineReview(m, d)
+			}
+		default:
+			t.Fatal("unknown comparison layout")
+		}
+		input, err := json.Marshal(contextData)
+		if err != nil {
+			t.Fatal(err)
+		}
 		route := ReviewRoute{"required", "baseline"}
 		before := time.Now()
 		if durationConflict(d) {

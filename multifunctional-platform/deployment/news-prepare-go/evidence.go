@@ -20,7 +20,7 @@ var numericInstruction = strings.TrimSpace(numericPrompt)
 var focusInstruction string
 
 func (c *OpenCode) usesFocus(parts map[string]string) bool {
-	return c.legacyDraft != "" && focusEvidence(parts)
+	return !c.linked && c.legacyDraft != "" && focusEvidence(parts)
 }
 
 func focusEvidence(parts map[string]string) bool {

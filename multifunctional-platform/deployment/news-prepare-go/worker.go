@@ -220,19 +220,38 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	if client, ok := w.Models.(interface{ usesFocus(map[string]string) bool }); ok && client.usesFocus(parts) && answer.Decision == "accept" && (len(answer.Segments) != 2 || answer.Segments[0].EvidenceID != 1 || answer.Segments[1].EvidenceID != 2) {
 		return reject("NEWS_RU_DRAFT_FOCUS_MISMATCH")
 	}
+	c, native := w.Models.(*OpenCode)
+	if native && c.linked != (answer.Links != nil) {
+		return reject("NEWS_RU_DRAFT_RAW_INVALID")
+	}
 	draft, e := Project(t.Source, answer)
-	if c, ok := w.Models.(*OpenCode); ok && c.numericEvidence && e != nil && e.Error() == "NEWS_RU_SENTENCE_COPIED" {
+	repaired := false
+	if native && c.numericEvidence && e != nil && (c.linked || e.Error() == "NEWS_RU_SENTENCE_COPIED") {
 		if input, idx := repairInput(t.Source, answer); idx >= 0 {
 			replacement, err := call(Writer, "repair", input)
 			if err != nil {
 				return err
 			}
 			changed, valid := applyRepair(t.Source, answer, replacement)
+			if c.linked {
+				candidate := answer
+				if valid {
+					candidate = changed
+				}
+				if _, failure := Project(t.Source, candidate); failure != nil {
+					// Diagnostic review cannot override a failed fact check.
+					if _, err := call(Reviewer, "verify", disputeContext(t.Source, candidate, failure.Error())); err != nil {
+						return err
+					}
+					return reject(failure.Error())
+				}
+			}
 			if !valid {
 				return reject("NEWS_RU_DRAFT_RAW_INVALID")
 			}
 			draft, e = Project(t.Source, changed)
-			if e == nil && selective && routeReview(t.Source, draft).Mode == "skipped" {
+			repaired = true
+			if e == nil && selective && checkedRoute(t.Source, draft, repaired).Mode == "skipped" {
 				return reject("NEWS_RU_SENTENCE_COPIED")
 			}
 		}
@@ -246,7 +265,7 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	if durationConflict(draft) {
 		return reject("NEWS_RU_DURATION_CONFLICT")
 	}
-	if selective && routeReview(t.Source, draft).Mode == "skipped" {
+	if selective && checkedRoute(t.Source, draft, repaired).Mode == "skipped" {
 		return finish("completed", &draft)
 	}
 	r, e := call(Reviewer, "verify", reviewContext(t.Source, draft))

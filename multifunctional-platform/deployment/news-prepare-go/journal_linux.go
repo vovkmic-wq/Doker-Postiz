@@ -302,7 +302,7 @@ func (j *PGJournal) Finish(ctx context.Context, id, state string, d *Draft) erro
 	var route ReviewRoute
 	expected := len(operations)
 	if j.SelectiveReview {
-		route = routeReview(j.task.Source, *d)
+		route = checkedRoute(j.task.Source, *d, j.repairAttempted)
 		if route.Mode == "skipped" {
 			expected--
 			if state != "completed" || j.review.Verified || j.review.Issues != nil {

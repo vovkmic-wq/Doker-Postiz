@@ -58,7 +58,7 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 	}
 	route := ReviewRoute{}
 	if selective {
-		route = routeReview(m, d.Draft)
+		route = checkedRoute(m, d.Draft, present["repair.intent.json"] || present["repair.receipt.json"])
 	}
 	if d.Route != route || route.Mode == "skipped" && (d.Review.Verified || d.Review.Issues != nil) {
 		return Reconcile

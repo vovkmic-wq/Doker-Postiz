@@ -28,6 +28,27 @@ func unsupportedSequence(m Material, d Draft) bool {
 }
 
 func repairInput(m Material, a Raw) (obj, int) {
+	if a.Links != nil {
+		_, failure := Project(m, a)
+		if failure == nil || (failure != quoteErr && failure.Error() != "NEWS_RU_SENTENCE_COPIED" && failure.Error() != "NEWS_RU_QUALIFIER_CHANGED") {
+			return nil, -1
+		}
+		parts, err := numberedSource(m.Text, false)
+		if err != nil {
+			return nil, -1
+		}
+		for i, s := range a.Segments {
+			refs, err := linkedParts(a, parts, i)
+			if err != nil {
+				return nil, -1
+			}
+			q, err := linkedEvidence(m, a, parts, i)
+			if err != nil || strings.Contains(normal(m.Text), normal(s.Text)) || (partial.MatchString(strings.ToLower(q)) && !partial.MatchString(strings.ToLower(s.Text))) {
+				return obj{"failure": failure.Error(), "support": refs, "sentence": s, "original": m.Text, "previous_sha256": sha(canon(a))}, i
+			}
+		}
+		return nil, -1
+	}
 	if _, err := Project(m, a); err == nil || err.Error() != "NEWS_RU_SENTENCE_COPIED" {
 		return nil, -1
 	}

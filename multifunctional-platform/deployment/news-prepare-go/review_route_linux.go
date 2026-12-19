@@ -32,8 +32,20 @@ func factForm(s string) string {
 
 // Only after Project and the admission, rights, geography and freshness checks.
 // Ambiguous equivalence always requires an independent decision.
+func checkedRoute(m Material, d Draft, repaired bool) ReviewRoute {
+	if repaired && len(d.Support) > 0 {
+		return ReviewRoute{"required", "targeted_repair"}
+	}
+	return routeReview(m, d)
+}
+
 func routeReview(m Material, d Draft) ReviewRoute {
 	require := func(reason string) ReviewRoute { return ReviewRoute{"required", reason} }
+	for _, refs := range d.Support {
+		if len(refs) > 1 {
+			return require("linked_evidence")
+		}
+	}
 	if d.Decision != "accept" || d.Confidence < 0.95 || len(d.Claims) != 2 || utf8.RuneCountInString(m.Text) > 550 {
 		return require("complex_or_uncertain")
 	}

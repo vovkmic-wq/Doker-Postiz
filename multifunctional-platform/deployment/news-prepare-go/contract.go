@@ -48,6 +48,10 @@ var quoteErr = errors.New("NEWS_RU_DRAFT_QUOTE_INVALID")
 
 // Numbered preserves whitespace and Unicode code-point offsets for evidence replay.
 func Numbered(text string) (map[string]string, error) {
+	return numberedSource(text, true)
+}
+
+func numberedSource(text string, legacySplit bool) (map[string]string, error) {
 	r := []rune(text)
 	type token struct{ start, end, next int }
 	var words []token
@@ -93,7 +97,7 @@ func Numbered(text string) (map[string]string, error) {
 	if start < len(r) {
 		add(len(r))
 	}
-	if len(result) == 1 && text == strings.TrimSpace(text) && len(words) > 1 {
+	if legacySplit && len(result) == 1 && text == strings.TrimSpace(text) && len(words) > 1 {
 		cut := 0
 		for _, w := range words[1:] {
 			if min(w.start, len(r)-w.start) > min(cut, len(r)-cut) {
@@ -115,6 +119,7 @@ type Segment struct {
 	EvidenceID int    `json:"evidence_id"`
 }
 type Raw struct {
+	Links      [][]int        `json:"evidence_ids,omitempty"`
 	Title      string         `json:"title"`
 	Segments   []Segment      `json:"segments"`
 	Decision   string         `json:"decision"`
@@ -128,6 +133,7 @@ type Claim struct {
 	MaterialID string `json:"material_id"`
 }
 type Draft struct {
+	Support    [][]Support    `json:"support,omitempty"`
 	Title      string         `json:"title"`
 	Body       string         `json:"body"`
 	Language   string         `json:"language"`
@@ -149,16 +155,22 @@ func footer(link string) string {
 	}
 	return prefix + "Источник: " + link
 }
+
 // Match the entire year expression. A short end year is not a standalone count.
 var yearSpan = regexp.MustCompile(`(^|[[:space:]])(20[0-9]{2})[-–—]([0-9]{2}|20[0-9]{2})[[:space:]]+годах([.,;:!?»)]|[[:space:]]|$)`)
 
-func hasNumbers(line, quote string) bool {
+func matchYearSpan(line, quote string) (string, string) {
 	if q := yearSpan.FindStringSubmatch(quote); q != nil && len(q[3]) == 2 && q[3] > q[2][2:] {
 		if l := yearSpan.FindStringSubmatch(line); l != nil && l[2] == q[2] && (l[3] == q[3] || l[3] == "20"+q[3]) {
 			line = strings.Replace(line, l[0], " ", 1)
 		}
 		quote = strings.Replace(quote, q[0], " ", 1)
 	}
+	return line, quote
+}
+
+func hasNumbers(line, quote string) bool {
+	line, quote = matchYearSpan(line, quote)
 	allowed := map[string]bool{}
 	for _, n := range decimal.FindAllString(quote, -1) {
 		allowed[n] = true
@@ -196,7 +208,8 @@ func normal(line string) string {
 func Project(m Material, raw Raw) (Draft, error) {
 	invalid := errors.New("NEWS_RU_DRAFT_RAW_INVALID")
 	u, err := url.Parse(m.URL)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Port() != "" || m.ID == "" || m.Published.IsZero() || !russian(raw.Title) || raw.Decision != "accept" || len(raw.Segments) != 2 || len(raw.Reasons) != 0 || raw.Reasons == nil || !(raw.Confidence >= 0 && raw.Confidence <= 1) || raw.Payload == nil {
+	linked := raw.Links != nil
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Port() != "" || m.ID == "" || m.Published.IsZero() || !russian(raw.Title) || raw.Decision != "accept" || (len(raw.Segments) != 2 && !(linked && len(raw.Segments) == 1)) || len(raw.Reasons) != 0 || raw.Reasons == nil || !(raw.Confidence >= 0 && raw.Confidence <= 1) || raw.Payload == nil {
 		return Draft{}, invalid
 	}
 	for k, v := range raw.Payload {
@@ -204,14 +217,21 @@ func Project(m Material, raw Raw) (Draft, error) {
 			return Draft{}, invalid
 		}
 	}
-	parts, e := Numbered(m.Text)
+	parts, e := numberedSource(m.Text, !linked)
 	if e != nil {
 		return Draft{}, e
 	}
 	d := Draft{Title: raw.Title, Language: "ru", Sources: []string{m.ID}, Confidence: raw.Confidence, Decision: "accept", Reasons: []string{}, Payload: raw.Payload}
-	for _, s := range raw.Segments {
+	for idx, s := range raw.Segments {
 		q := strings.TrimSpace(parts[strconv.Itoa(s.EvidenceID)])
-		if q == "" || strings.Count(m.Text, q) != 1 || !hasNumbers(s.Text, q) {
+		if linked {
+			q, e = linkedEvidence(m, raw, parts, idx)
+			if e != nil {
+				return Draft{}, e
+			}
+			refs, _ := linkedParts(raw, parts, idx)
+			d.Support = append(d.Support, refs)
+		} else if q == "" || strings.Count(m.Text, q) != 1 || !hasNumbers(s.Text, q) {
 			return Draft{}, quoteErr
 		}
 		if !russian(s.Text) || !sentence.MatchString(s.Text) {
@@ -226,7 +246,7 @@ func Project(m Material, raw Raw) (Draft, error) {
 		d.Claims = append(d.Claims, Claim{s.Text, q, m.ID})
 		d.Body += s.Text + "\n\n"
 	}
-	if !hasNumbers(d.Title, d.Body) {
+	if (!linked && !hasNumbers(d.Title, d.Body)) || (linked && !factNumbers(d.Title, d.Body)) {
 		return Draft{}, quoteErr
 	}
 	d.Body += footer(m.URL)
@@ -239,6 +259,9 @@ func Project(m Material, raw Raw) (Draft, error) {
 
 func reviewContext(m Material, d Draft) map[string]any {
 	ctx := previousReviewContext(m, d)
+	if len(d.Support) > 0 {
+		ctx["Фрагменты по утверждениям"] = d.Support
+	}
 	delete(ctx, "Заголовок источника")
 	ctx["Оригинал"] = map[string]string{"Заголовок источника": m.Title, "Полный текст": m.Text}
 	ctx["news_ru_draft_contract_version"] = Version

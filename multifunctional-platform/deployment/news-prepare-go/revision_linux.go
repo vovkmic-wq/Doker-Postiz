@@ -110,7 +110,7 @@ func storeRevision(ctx context.Context, db *sql.DB, leader Fence, d DraftCommit,
 	var empty RevisionReceipt
 	b, m := d.Binding, d.Material
 	skip := d.Route.Mode == "skipped"
-	if d.Route != (ReviewRoute{}) && d.Route != routeReview(m, d.Draft) {
+	if d.Route != (ReviewRoute{}) && d.Route != checkedRoute(m, d.Draft, d.Route.Reason == "targeted_repair") {
 		return empty, Reconcile
 	}
 	if skip && (d.Review.Verified || d.Review.Issues != nil) {
