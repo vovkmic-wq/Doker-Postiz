@@ -232,6 +232,37 @@ func TestIsolatedEvidence(t *testing.T) {
 			t.Fatal("unknown review layout")
 		}
 		b, err := json.Marshal(input)
+		if proposed && os.Getenv("NEWS_GO_ISOLATED_HUB_REPLAY") == "1" {
+			if err != nil || layout != "" || scenario != "" || !client.linked {
+				t.Fatal("proposal binding")
+			}
+			var proof struct {
+				Native Completion `json:"native"`
+				Result Review     `json:"result"`
+			}
+			v, err := os.ReadFile("/probe/claims/verify.receipt.json")
+			if err != nil || !strictObject(v, &proof) {
+				t.Fatal("review receipt")
+			}
+			reply, err := client.Replay(Reviewer, "verify", b, proof.Native)
+			var result Review
+			if err != nil || !strictObject(reply, &result) || !result.Verified || result.Issues == nil || len(result.Issues) != 0 || !bytes.Equal(canon(result), canon(proof.Result)) {
+				t.Fatal("proposal not verified")
+			}
+			claims, err := hubClaims(m, draft)
+			if err != nil {
+				t.Fatal(err)
+			}
+			payload := parseDoc(canon(draft))
+			payload["claims"] = claims
+			payload["checks"] = []string{}
+			payload["review_route"] = routeReview(m, draft)
+			if err := record("/out", "proposal.hub.json", payload); err != nil {
+				t.Fatal(err)
+			}
+			t.Log("verified proposal", sha(serializeHub(payload)), len(claims))
+			return
+		}
 		if err != nil || record("/probe/claims", "verify.intent.json", obj{"input_sha256": sha(b), "case": scenario, "instruction_sha256": sha([]byte(client.prompts["verify"]))}) != nil {
 			t.Fatal("verify intent")
 		}

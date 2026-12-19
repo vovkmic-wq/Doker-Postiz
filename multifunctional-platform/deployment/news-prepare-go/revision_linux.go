@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -106,6 +107,43 @@ func (store RevisionStore) StoreRevision(ctx context.Context, t Task, d DraftCom
 	}
 	return result, nil
 }
+
+// The reviewer sees one claim per sentence. Hub validates each quote as an
+// exact substring, so non-contiguous evidence needs one row per fragment.
+func hubClaims(m Material, d Draft) ([]Claim, error) {
+	if len(d.Support) == 0 {
+		return d.Claims, nil
+	}
+	if len(d.Support) != len(d.Claims) {
+		return nil, Reconcile
+	}
+	parts, err := numberedSource(m.Text, false)
+	if err != nil {
+		return nil, err
+	}
+	var result []Claim
+	for i, refs := range d.Support {
+		c := d.Claims[i]
+		if c.MaterialID != m.ID || c.Text == "" || !strings.Contains(d.Body, c.Text) || len(refs) == 0 || len(refs) > 3 {
+			return nil, Reconcile
+		}
+		var quotes []string
+		seen := map[int]bool{}
+		for _, ref := range refs {
+			if seen[ref.ID] || ref.Quote == "" || strings.TrimSpace(parts[strconv.Itoa(ref.ID)]) != ref.Quote || strings.Count(m.Text, ref.Quote) != 1 {
+				return nil, Reconcile
+			}
+			seen[ref.ID] = true
+			quotes = append(quotes, ref.Quote)
+			result = append(result, Claim{c.Text, ref.Quote, c.MaterialID})
+		}
+		if strings.Join(quotes, "\n") != c.Quote {
+			return nil, Reconcile
+		}
+	}
+	return result, nil
+}
+
 func storeRevision(ctx context.Context, db *sql.DB, leader Fence, d DraftCommit, replay Replay, check func() error) (RevisionReceipt, error) {
 	var empty RevisionReceipt
 	b, m := d.Binding, d.Material
@@ -138,6 +176,13 @@ func storeRevision(ctx context.Context, db *sql.DB, leader Fence, d DraftCommit,
 		return empty, Reconcile
 	}
 	payload["checks"] = d.Checks
+	if len(d.Draft.Support) > 0 {
+		claims, err := hubClaims(m, d.Draft)
+		if err != nil {
+			return empty, err
+		}
+		payload["claims"] = claims
+	}
 	if d.Route != (ReviewRoute{}) {
 		payload["review_route"] = d.Route
 	}
