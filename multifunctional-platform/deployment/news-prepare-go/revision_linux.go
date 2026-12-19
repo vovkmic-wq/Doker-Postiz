@@ -22,6 +22,7 @@ type DraftCommit struct {
 	Draft    Draft
 	Review   Review
 	Checks   []string
+	Route    ReviewRoute
 }
 
 // serializeHub reproduces config.fingerprint separators on the restricted
@@ -106,14 +107,21 @@ func (store RevisionStore) StoreRevision(ctx context.Context, t Task, d DraftCom
 func storeRevision(ctx context.Context, db *sql.DB, leader Fence, d DraftCommit, replay Replay, check func() error) (RevisionReceipt, error) {
 	var empty RevisionReceipt
 	b, m := d.Binding, d.Material
-	if replay == nil || leader == nil || d.Checks == nil || b.Material == "" || b.Config == "" || b.Story == "" || b.Job == "" || m.ID != b.Material || d.Draft.Sources == nil || len(d.Draft.Sources) != 1 || d.Draft.Sources[0] != m.ID || d.Review.Issues == nil {
+	skip := d.Route.Mode == "skipped"
+	if d.Route != (ReviewRoute{}) && d.Route != routeReview(m, d.Draft) {
+		return empty, Reconcile
+	}
+	if skip && (d.Review.Verified || d.Review.Issues != nil) {
+		return empty, Reconcile
+	}
+	if replay == nil || leader == nil || d.Checks == nil || b.Material == "" || b.Config == "" || b.Story == "" || b.Job == "" || m.ID != b.Material || d.Draft.Sources == nil || len(d.Draft.Sources) != 1 || d.Draft.Sources[0] != m.ID || (!skip && d.Review.Issues == nil) {
 		return empty, Reconcile
 	}
 	projected, e := Project(m, d.Answer)
 	if e != nil || !reflect.DeepEqual(projected, d.Draft) {
 		return empty, Reconcile
 	}
-	if !d.Review.Verified || len(d.Review.Issues) != 0 || d.Draft.Decision != "accept" {
+	if !skip && !d.Review.Verified || len(d.Review.Issues) != 0 || d.Draft.Decision != "accept" {
 		if len(d.Checks) == 0 {
 			return empty, Reconcile
 		}
@@ -128,6 +136,9 @@ func storeRevision(ctx context.Context, db *sql.DB, leader Fence, d DraftCommit,
 		return empty, Reconcile
 	}
 	payload["checks"] = d.Checks
+	if d.Route != (ReviewRoute{}) {
+		payload["review_route"] = d.Route
+	}
 	serialized := serializeHub(payload)
 	if serialized == nil {
 		return empty, Reconcile

@@ -1,0 +1,88 @@
+package prepare
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+)
+
+// Both arms receive identical immutable source and candidate data. Expected
+// labels are only used after the decision. There is no sender or database.
+func TestCompareReview(t *testing.T) {
+	mode := os.Getenv("NEWS_GO_COMPARE_REVIEW")
+	if mode == "" {
+		t.Skip("requires isolated OpenCode")
+	}
+	if mode != "all" && mode != selectiveMode {
+		t.Fatal("mode")
+	}
+	t.Setenv("NEWS_GO_REVIEW_HOLDOUT", "1")
+	t.Setenv("NEWS_GO_REVIEW_EXTRA", "1")
+	data, err := os.ReadFile("/runtime/data/opencode-runtime/access.json")
+	var access struct{ Password string }
+	if err != nil || json.Unmarshal(data, &access) != nil || access.Password == "" {
+		t.Fatal("access")
+	}
+	client, err := NewOpenCode("/probe", "/runtime/data/opencode-runtime", "http://127.0.0.1:4108", "opencode", access.Password, &journal{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Minute)
+	defer cancel()
+	start := time.Now()
+	calls, missed, falseReject := 0, 0, 0
+	for _, c := range append(ordinaryCases(), reviewCases()...) {
+		m, d := routeCase(c)
+		m.Published = time.Unix(1796144744, 0).UTC()
+		input, _ := json.Marshal(reviewContext(m, d))
+		route := ReviewRoute{"required", "baseline"}
+		before := time.Now()
+		if mode == selectiveMode {
+			route = routeReview(m, d)
+		}
+		entry := obj{"case": c.ID, "input_sha256": sha(input), "decision": route}
+		if err = record("/probe/claims", c.ID+".intent.json", entry); err != nil {
+			t.Fatal(err)
+		}
+		accepted := false
+		if route.Mode == "required" {
+			calls++
+			var proof Completion
+			raw, e := client.Generate(ctx, Reviewer, "verify", input, &proof)
+			if e != nil {
+				t.Fatal(c.ID, e)
+			}
+			replay, e := client.Replay(Reviewer, "verify", input, proof)
+			var result Review
+			if e != nil || !bytes.Equal(raw, replay) || !strictObject(raw, &result) || result.Issues == nil || result.Verified != (len(result.Issues) == 0) {
+				t.Fatal(c.ID, "protocol")
+			}
+			entry["native"] = proof
+			entry["result"] = result
+			accepted = result.Verified
+		} else {
+			accepted = true
+		}
+		entry["elapsed_us"] = time.Since(before).Microseconds()
+		entry["accepted"] = accepted
+		entry["expected"] = c.Expected
+		if err = record("/probe/claims", c.ID+".receipt.json", entry); err != nil {
+			t.Fatal(err)
+		}
+		if accepted && !c.Expected {
+			missed++
+		}
+		if !accepted && c.Expected {
+			falseReject++
+		}
+		t.Log(c.ID, route.Mode, accepted)
+	}
+	t.Log(fmt.Sprintf("mode=%s calls=%d missed=%d false_reject=%d elapsed=%s", mode, calls, missed, falseReject, time.Since(start)))
+	if missed > 0 || falseReject > 0 {
+		t.Error("review discrepancies")
+	}
+}

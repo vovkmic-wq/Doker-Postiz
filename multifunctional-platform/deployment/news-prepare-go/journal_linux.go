@@ -14,13 +14,14 @@ import (
 // PGJournal is allocated once per observation. An interrupted attempt cannot
 // be reconstructed from process memory or replayed after a lost commit reply.
 type PGJournal struct {
-	cluster        clusterClient
-	distinct       map[string]string
-	Events         *sql.DB
-	ingestDays     int
-	Store          RevisionStore
-	Binding        HubBinding
-	Evidence, Root string
+	SelectiveReview bool
+	cluster         clusterClient
+	distinct        map[string]string
+	Events          *sql.DB
+	ingestDays      int
+	Store           RevisionStore
+	Binding         HubBinding
+	Evidence, Root  string
 	// Revalidate must read the authoritative source observation and current
 	// rights and return the evidence SHA, not a caller-supplied receipt.
 	Revalidate func(context.Context, Task, HubBinding) (string, error)
@@ -34,6 +35,8 @@ type PGJournal struct {
 	answer         Raw
 	review         Review
 }
+
+func (j *PGJournal) Selective() bool { return j.SelectiveReview }
 
 var operations = []string{"language", "language_review", "classify", "draft", "verify"}
 
@@ -197,6 +200,9 @@ func (j *PGJournal) Receipt(ctx context.Context, id, op string, raw []byte, c Co
 		_ = json.Unmarshal(raw, &j.review)
 	}
 	j.index++
+	if j.SelectiveReview && op == "language" {
+		j.index++
+	}
 	j.inFlight = ""
 	return nil
 }
@@ -264,7 +270,18 @@ func (j *PGJournal) Finish(ctx context.Context, id, state string, d *Draft) erro
 		}
 		return j.event(ctx, state, obj{}, nil)
 	}
-	if j.index != len(operations) || j.state != "model_started" {
+	var route ReviewRoute
+	expected := len(operations)
+	if j.SelectiveReview {
+		route = routeReview(j.task.Source, *d)
+		if route.Mode == "skipped" {
+			expected--
+			if state != "completed" || j.review.Verified || j.review.Issues != nil {
+				return Unknown
+			}
+		}
+	}
+	if j.index != expected || j.state != "model_started" {
 		return Unknown
 	}
 	checks := []string{}
@@ -277,12 +294,16 @@ func (j *PGJournal) Finish(ctx context.Context, id, state string, d *Draft) erro
 	if e != nil {
 		return e
 	}
-	rec, e := j.Store.StoreRevision(ctx, t, DraftCommit{j.Binding, t.Source, j.answer, *d, j.review, checks})
+	rec, e := j.Store.StoreRevision(ctx, t, DraftCommit{j.Binding, t.Source, j.answer, *d, j.review, checks, route})
 	if e != nil {
 		return e
 	}
 	details := obj{"draft_id": rec.DraftID, "draft_revision": rec.Revision, "draft_sha256": rec.Digest}
 	result := obj{"state": verdict, "draft_id": rec.DraftID, "draft_revision": rec.Revision, "draft_sha256": rec.Digest, "story_id": j.Binding.Story, "material_id": j.Binding.Material, "publishable": false, "quality_state": d.Decision, "checks": checks}
+	if j.SelectiveReview {
+		details["review_route"] = route
+		result["review_route"] = route
+	}
 	return j.event(ctx, state, details, result)
 }
 

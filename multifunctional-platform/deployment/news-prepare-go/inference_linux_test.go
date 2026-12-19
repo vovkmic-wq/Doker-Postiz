@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -39,11 +39,22 @@ func checkNativeInference(t *testing.T, db *sql.DB, task Task, makeJournal func(
 	exec("INSERT INTO editorial_control.profile_revisions SELECT $1,revision,jsonb_set(config,'{instance_id}',to_jsonb($1::text)) FROM editorial_control.profile_revisions WHERE instance_id='test'", task.Instance)
 	exec("INSERT INTO editorial_control.profile_activation_state SELECT $1,profile_revision,state,activation_revision,source_ids,plan_sha256 FROM editorial_control.profile_activation_state WHERE instance_id='test'", task.Instance)
 	m := task.Source
-	exec("INSERT INTO materials VALUES($1,'library','r','extlib',$2,$3,$4,$5)", m.ID, m.URL, m.Title, m.Text, m.Published.Unix())
-	exec("INSERT INTO jobs VALUES ('edit:main:library:cfg','editlib','library','cfg','edit','queued',0,NULL,0,NULL)")
+	page := obj{"contract": "SourceObservation/v1", "instance_id": task.Instance, "source_id": "r", "url": "https://example.invalid/rss", "parser_version": "rss-v1", "cursor": nil, "completeness": "complete", "raw_hash": "sha256:" + strings.Repeat("c", 64), "fetched_at": m.Published.Format(time.RFC3339), "rights": obj{"basis": "permit", "status": "verified", "evidence_hashes": []any{"sha256:" + strings.Repeat("a", 64)}}}
+	exec(`INSERT INTO editorial_news.observations VALUES($1,'r','library-event',$2,$3,$4,$5,null,to_timestamp(10),'new_event','summary',true,'[]','extlib',$6)`, task.Instance, task.Observation, m.URL, m.Title, m.Published.Unix(), m.Text)
+	exec(`INSERT INTO editorial_news.source_poll_events(instance_id,source_id,created_at) VALUES($1,'r',to_timestamp(10))`, task.Instance)
+	exec(`INSERT INTO editorial_news.source_observations VALUES($1,'r',to_timestamp(10),$2,repeat('c',64),$3::jsonb)`, task.Instance, sourceHash(page), string(canon(page)))
+	task.Channel["enabled"] = true
 	j := makeJournal()
 	j.Root = "/probe/claims"
-	j.Binding = HubBinding{"library", m.ID, "r", "extlib", "cfg", "editlib"}
+	j.Binding = HubBinding{}
+	j.Evidence = ""
+	j.Revalidate = nil
+	j.Store.Native["enabled"] = true
+	j.Store.Native["purpose"] = "news"
+	j.Store.Native["type"] = "rss"
+	j.Store.Native["language_hint"] = "ru"
+	j.Store.Native["article_url_policy"] = obj{"origin": "https://example.invalid", "path_prefixes": []any{"/news/"}}
+	asMap(j.Store.Native["rights"])["verified"] = true
 	j.Store.Now = time.Now
 	j.Store.Binding, e = ReadRegistry(ctx, db, task, "r", j.Store.Native)
 	if e != nil {
@@ -54,14 +65,16 @@ func checkNativeInference(t *testing.T, db *sql.DB, task Task, makeJournal func(
 	j.Store.Gate = func(ctx context.Context, t Task, commit func(json.RawMessage) error) error {
 		return a.WithReceipt(ctx, t, func(r json.RawMessage) error { seen[t.Admission] = true; return commit(r) })
 	}
-	j.Evidence = task.Observation
-	j.Revalidate = func(ctx context.Context, t Task, b HubBinding) (string, error) {
-		var title, body, url string
-		err := db.QueryRowContext(ctx, "SELECT title,text,url FROM materials WHERE id=$1 AND story_id=$2", b.Material, b.Story).Scan(&title, &body, &url)
-		if err != nil || title != m.Title || body != m.Text || url != m.URL {
-			return "", Reconcile
-		}
-		return sha(canon(t.Source)), nil
+	entries, e := ReadDiagnosticDigest(ctx, db, j.Store.Binding.Config, "", task.Observation)
+	if e != nil || len(entries) != 1 {
+		t.Fatal("digest", e)
+	}
+	if e = j.PlanIngest(ctx, "cfg", "r", "extlib", 7); e != nil {
+		t.Fatal(e)
+	}
+	task, e = j.BindCandidate(ctx, task, entries[0], "")
+	if e != nil {
+		t.Fatal("bind", e)
 	}
 	data, e := os.ReadFile("/runtime/data/opencode-runtime/access.json")
 	var access struct{ Password string }
@@ -87,12 +100,8 @@ func checkNativeInference(t *testing.T, db *sql.DB, task Task, makeJournal func(
 	if e != nil || n != 1 {
 		t.Fatal("readback", e, n)
 	}
-	next := &PGJournal{Events: db, Store: j.Store, Binding: j.Binding, Root: j.Root, Evidence: j.Evidence, Revalidate: j.Revalidate, ActiveReady: j.ActiveReady}
-	task.Admission, e = a.ActiveReady(ctx)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if e = next.Execute(ctx, calls, task); !errors.Is(e, sql.ErrNoRows) || len(calls.rows) != 5 {
+	next := &PGJournal{Events: db, Store: j.Store, Binding: j.Binding, Root: j.Root, ActiveReady: j.ActiveReady}
+	if _, e = next.BindCandidate(ctx, task, entries[0], ""); e != ErrScope || len(calls.rows) != 5 {
 		t.Fatal("restart", e)
 	}
 	t.Log("verified", j.state, "revisions", n, "generations", len(seen), "calls", len(calls.rows))

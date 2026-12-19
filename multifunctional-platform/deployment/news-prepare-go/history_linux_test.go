@@ -73,7 +73,7 @@ func checkRegistryAndHistory(t *testing.T, ctx context.Context, db *sql.DB, task
 	if e != nil {
 		t.Fatal(e)
 	}
-	commit := DraftCommit{binding, m, raw, d, Review{true, []string{}}, []string{}}
+	commit := DraftCommit{binding, m, raw, d, Review{true, []string{}}, []string{}, ReviewRoute{}}
 	replay := func(_ context.Context, _ *sql.Tx, v DraftCommit) error {
 		if !v.Review.Verified || len(v.Review.Issues) > 0 || v.Draft.Body != d.Body {
 			return Reconcile

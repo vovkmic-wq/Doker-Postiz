@@ -29,6 +29,9 @@ var summaryInstruction string
 //go:embed prompts/NEWS_RU_VERIFY_V24.md
 var semanticInstruction string
 
+//go:embed prompts/NEWS_RU_VERIFY_V25.md
+var headlineInstruction string
+
 type reviewCase struct {
 	ID                                                          string
 	SourceTitle, Source, Title, First, Second, Anchor1, Anchor2 string
@@ -116,6 +119,9 @@ func (r reviewCase) input() []byte {
 }
 
 func TestReview19Inputs(t *testing.T) {
+	if sha([]byte(strings.TrimSpace(strings.ReplaceAll(headlineInstruction, "\r\n", "\n")))) != "d07b042cb1bbae8715c03b89edf2f2431a19d4b0321bb75569ffc0fde4d1ca48" {
+		t.Fatal("headline pin")
+	}
 	if sha([]byte(strings.TrimSpace(strings.ReplaceAll(summaryInstruction, "\r\n", "\n")))) != "137427a540a6482ba21cbbcfac3ff2af06a1235982c8412983e56a03652459ce" {
 		t.Fatal("summary pin")
 	}
@@ -162,6 +168,8 @@ func TestIsolatedReview19(t *testing.T) {
 		instruction = factInstruction
 	case "23":
 		instruction = summaryInstruction
+	case "25":
+		instruction = headlineInstruction
 	case "24":
 		instruction = semanticInstruction
 		if sha([]byte(strings.TrimSpace(strings.ReplaceAll(instruction, "\r\n", "\n")))) != "bd8a937cb6185f2b4b44d755e522f23c0b603c75a263d19be57a7854bca64db1" {

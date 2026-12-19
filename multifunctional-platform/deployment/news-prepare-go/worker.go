@@ -160,7 +160,12 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 		return raw, nil
 	}
 	diagnosis := map[string]any{"expected_language": "ru", "parser_signal": t.Source.Language, "title": t.Source.Title, "text": t.Source.Text}
+	policy, ok := w.Journal.(interface{ Selective() bool })
+	selective := ok && policy.Selective()
 	for _, step := range [][2]string{{Writer, "language"}, {Reviewer, "language_review"}} {
+		if selective && step[0] == Reviewer {
+			continue
+		}
 		raw, e := call(step[0], step[1], diagnosis)
 		if e != nil {
 			return e
@@ -208,6 +213,9 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	draft, e := Project(t.Source, answer)
 	if e != nil {
 		return finish("review_required", nil)
+	}
+	if selective && routeReview(t.Source, draft).Mode == "skipped" {
+		return finish("completed", &draft)
 	}
 	r, e := call(Reviewer, "verify", reviewContext(t.Source, draft))
 	if e != nil {

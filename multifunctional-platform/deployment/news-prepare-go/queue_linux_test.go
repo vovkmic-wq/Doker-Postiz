@@ -133,4 +133,41 @@ func checkQueue(t *testing.T, ctx context.Context, db *sql.DB, task Task, makeJo
 	if e != nil || n != 1 {
 		t.Fatal("revision readback", n, e)
 	}
+	t.Run("selective", func(t *testing.T) {
+		c := ordinaryCases()[0]
+		obs := strings.Repeat("3", 64)
+		exec(`INSERT INTO editorial_news.observations VALUES('test','r','ordinary',$1,'https://example.invalid/news/3',$2,$3,null,to_timestamp(5),'new_event','summary',true,'[]','ordinary-ext',$4)`, obs, c.SourceTitle, m.Published.Unix(), c.Source)
+		job := newJournal()
+		job.Binding.ExternalID = "ordinary-ext"
+		job.SelectiveReview = true
+		job.Store.Replay = func(_ context.Context, _ *sql.Tx, v DraftCommit) error {
+			if v.Review.Verified || v.Review.Issues != nil || v.Route.Mode != "skipped" {
+				return Reconcile
+			}
+			return nil
+		}
+		items, err := ReadDiagnosticDigest(ctx, db, job.Store.Binding.Config, "", obs)
+		if err != nil || len(items) != 1 {
+			t.Fatal(err)
+		}
+		testTask := task
+		testTask.Observation = obs
+		current, err := job.BindCandidate(ctx, testTask, items[0], "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		answer := Raw{Title: c.Title, Decision: "accept", Confidence: 0.99, Reasons: []string{}, Payload: map[string]int{}, Segments: []Segment{{c.First, 1}, {c.Second, 2}}}
+		model := &syntheticModel{answer: answer}
+		if err = job.Execute(ctx, model, current); err != nil || model.count != 3 {
+			t.Fatal("optional", err, model.count)
+		}
+		err = db.QueryRowContext(ctx, `SELECT count(*) FROM editorial_news.prepare_claims c
+ JOIN public.draft_revisions r ON r.draft_id=c.draft_id AND r.revision=c.draft_revision
+ WHERE c.claim_id=$1 AND c.state='completed' AND c.result->'publishable'='false'::jsonb
+ AND c.result->'review_route'=r.payload::jsonb->'review_route'
+ AND c.result->'review_route'->>'mode'='skipped' AND c.result->'review_route'->>'reason'='two_equivalent_facts'`, job.id).Scan(&n)
+		if err != nil || n != 1 {
+			t.Fatal("route readback", n, err)
+		}
+	})
 }
