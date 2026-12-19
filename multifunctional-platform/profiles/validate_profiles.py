@@ -104,12 +104,16 @@ def validate_profile(profile: dict) -> None:
         if address is not None and not address.is_global:
             _fail("source URL may not target non-public IP addresses")
         rights = source["rights"]
-        if "license_terms_format" in rights and (
-                profile["profile"] != "news" or source["kind"] != "rss"
-                or source["url"] != "https://47news.ru/rss/"
-                or rights.get("license_url") != "https://47news.ru/pages/14/"
-                or rights["status"] != "verified"):
-            _fail("license terms format requires the exact verified 47news source and terms URL")
+        if "license_terms_format" in rights:
+            feed, terms, label = {
+                "47news-terms-html-v1": ("https://47news.ru/rss/", "https://47news.ru/pages/14/", "47news"),
+                "pro-volhov-terms-html-v1": (
+                    "https://pro-volhov.ru/feed/", "https://pro-volhov.ru/privacy-policy/", "pro-volhov"),
+            }[rights["license_terms_format"]]
+            if (profile["profile"] != "news" or source["kind"] != "rss"
+                    or source["url"] != feed or rights.get("license_url") != terms
+                    or rights["status"] != "verified"):
+                _fail(f"license terms format requires the exact verified {label} source and terms URL")
         if bool(rights.get("license_url")) != bool(rights.get("license_terms_sha256")):
             _fail("license URL and pinned terms hash must be configured together")
         if rights.get("license_url"):

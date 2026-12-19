@@ -645,7 +645,7 @@ def test_legacy_47news_terms_profile_preserves_its_content_revision():
     for field, value, message in (
         ("license_url", "https://47news.ru/pages/15/", "exact verified 47news source"),
         ("status", "unknown", "exact verified 47news source"),
-        ("license_terms_format", "any-other-format", "const"),
+        ("license_terms_format", "any-other-format", "enum"),
         ("unknown_rights_extension", True, "additionalProperties"),
         ("evidence_hashes", ["c" * 64], "included in immutable rights evidence"),
     ):
@@ -656,3 +656,26 @@ def test_legacy_47news_terms_profile_preserves_its_content_revision():
     del config["sources"][0]["rights"]["license_terms_sha256"]
     with pytest.raises(ValueError, match="configured together"):
         validate_profile(config)
+
+
+def test_volhov_terms_require_exact_origin_and_verified_rights():
+    config = _configured_news("https://pro-volhov.ru/feed/")
+    source = config["sources"][0]
+    source["rights"].update(
+        status="verified", evidence_hashes=["b" * 64], allowed_uses=["summary"],
+        license_url="https://pro-volhov.ru/privacy-policy/", license_terms_sha256="b" * 64,
+        license_terms_format="pro-volhov-terms-html-v1",
+    )
+    validate_profile(config)
+    for key, value in (
+        ("url", "https://pro-volhov.ru/feed/other"),
+        ("license_url", "https://pro-volhov.ru/privacy-policy/?other"),
+        ("status", "unknown"),
+        ("license_terms_format", "47news-terms-html-v1"),
+    ):
+        changed = copy.deepcopy(config)
+        item = changed["sources"][0]
+        target = item if key == "url" else item["rights"]
+        target[key] = value
+        with pytest.raises(ValueError, match="exact verified"):
+            validate_profile(changed)

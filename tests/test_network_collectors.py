@@ -214,3 +214,19 @@ def test_html_profile(project, service):
     items, _ = collect_web(source, {}, HTTP(), project)
     assert items[0].text == "Text"
     assert clean_html("<p>a</p><script>secret</script>") == "a"
+
+
+def test_rss_moscow_time():
+    from datetime import UTC, datetime
+
+    import feedparser
+
+    from max_postiz_agent.collectors import rss_timestamp
+
+    for zone in ("MSK", "msk", "+0300"):
+        value = f"Sat, 19 December 2026 00:14:00 {zone}"
+        raw = f"<rss version='2.0'><channel><item><pubDate>{value}</pubDate></item></channel></rss>"
+        entry = feedparser.parse(raw).entries[0]
+        assert rss_timestamp(entry) == int(datetime(2026, 12, 18, 21, 14, tzinfo=UTC).timestamp())
+        assert entry.published == value
+    assert rss_timestamp({"updated": "invalid MSK"}) is None

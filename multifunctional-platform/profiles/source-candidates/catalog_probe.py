@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import calendar
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
@@ -13,6 +12,7 @@ from urllib.parse import urlsplit
 
 import feedparser
 
+from max_postiz_agent.collectors import rss_timestamp
 from max_postiz_agent.config import AgentError
 from max_postiz_agent.network import SafeHTTP, validate_url
 
@@ -53,9 +53,8 @@ def inspect_body(raw: bytes, url: str, now: int) -> dict:
     same_origin_items = 0
     latest = None
     for entry in feed.entries:
-        time = entry.get("published_parsed") or entry.get("updated_parsed")
-        if time:
-            stamp = calendar.timegm(time)
+        stamp = rss_timestamp(entry)
+        if stamp is not None:
             dated_items += 1
             if stamp <= now:
                 latest = stamp if latest is None else max(latest, stamp)
@@ -69,7 +68,7 @@ def inspect_body(raw: bytes, url: str, now: int) -> dict:
         if urlsplit(link).scheme != "https":
             continue
         same_origin_items += 1
-        if time and now - 7_200 <= stamp <= now:
+        if stamp is not None and now - 7_200 <= stamp <= now:
             fresh_links.add(link)
         unique_links.add(link)
     return {

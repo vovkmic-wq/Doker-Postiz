@@ -13,6 +13,47 @@ TERMS_47NEWS_FORMAT = "47news-terms-html-v1"
 TERMS_47NEWS_URL = "https://47news.ru/pages/14/"
 
 
+TERMS_VOLHOV_FORMAT = "pro-volhov-terms-html-v1"
+TERMS_VOLHOV_URL = "https://pro-volhov.ru/privacy-policy/"
+
+
+def canonical_volhov_terms(content: bytes) -> bytes:
+    """Bind the full article and footer including attribution, excluding rotating news."""
+    from bs4 import BeautifulSoup
+
+    invalid = "SOURCE_LICENSE_TERMS_CHANGED"
+    if not isinstance(content, bytes) or not 0 < len(content) <= 2 * 1024 * 1024:
+        raise ValueError(invalid)
+    try:
+        html = content.decode("utf-8")
+    except UnicodeError:
+        raise ValueError(invalid) from None
+    if "\x00" in html or "\ufffd" in html:
+        raise ValueError(invalid)
+    doc = BeautifulSoup(html, "html.parser")
+    if doc.find("base") or len(doc.select("article")) != 1 or len(doc.select("footer")) != 1:
+        raise ValueError(invalid)
+    for selector in ("article#post-3", ".footer-bottom", "#block-17",
+                     ".footer-bottom .footerbottom-widget > div#block-17.widget_block",
+                     "footer.copyright"):
+        if len(doc.select(selector)) != 1:
+            raise ValueError(invalid)
+    markers = ('<article id="post-3"', '</article>', '<div class="footer-bottom text-center">', '</footer>')
+    if any(html.count(m) != 1 for m in markers):
+        raise ValueError(invalid)
+    a, b, c, d = (html.index(m) for m in markers)
+    if not a < b < c < d:
+        raise ValueError(invalid)
+    article, bottom = html[a:b+len(markers[1])], html[c:d+len(markers[3])]
+    fragment = BeautifulSoup(article + bottom, "html.parser")
+    for selector in ("article", ".footer-bottom", "#block-17", "footer"):
+        if fragment.select(selector) != doc.select(selector):
+            raise ValueError(invalid)
+    if "ссылка на pro-volhov.ru обязательна" not in doc.select_one("#block-17").get_text(" ", strip=True):
+        raise ValueError(invalid)
+    return b"pro-volhov-terms-html-v1\0" + article.encode() + b"\0" + bottom.encode()
+
+
 def canonical_47news_terms(content: bytes) -> bytes:
     """Extract one known legal block, preserving its links and markup."""
     from bs4 import BeautifulSoup
@@ -207,7 +248,8 @@ def build_source_observation(
     }
     if license_terms is not None:
         if (not isinstance(license_terms, dict) or set(license_terms) != {"format", "sha256"}
-                or license_terms["format"] != TERMS_47NEWS_FORMAT or url != TERMS_47NEWS_URL
+                or (license_terms["format"], url) not in (
+                    (TERMS_47NEWS_FORMAT, TERMS_47NEWS_URL), (TERMS_VOLHOV_FORMAT, TERMS_VOLHOV_URL))
                 or contract_rights.get("license_url") != url or contract_rights["status"] != "verified"
                 or not isinstance(license_terms["sha256"], str)
                 or ("sha256:" + license_terms["sha256"]) not in contract_rights["evidence_hashes"]):

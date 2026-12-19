@@ -954,8 +954,6 @@ def test_worker_preserves_issuer_lease_unknown_and_fails_closed_on_denial(
 
 @pytest.mark.parametrize("scenario", ["matching", "changed", "duplicate-link", "redirected"])
 def test_worker_binds_47news_canonical_terms_and_original_raw_receipt(monkeypatch, tmp_path, scenario):
-    import news_poll_worker as worker
-
     canonical = (b'<div class="centerblock p20 m20"><h2 class="header">Terms</h2>'
                  b'<div><p><a href="/rules">Synthetic summary rights.</a></p></div></div>')
     legal_html = canonical
@@ -965,26 +963,57 @@ def test_worker_binds_47news_canonical_terms_and_original_raw_receipt(monkeypatc
         legal_html = canonical.replace(b'href="/rules"', b'href="/different" href="/rules"')
     terms = b'<div id="content"><section class="centercol">' + legal_html + b'</section></div>'
     terms += b'<footer>Ads and metadata are outside the pinned legal block</footer>'
+    feed_url = "https://47news.ru/rss/"
+    terms_url = "https://47news.ru/pages/14/"
+    _check_bound_terms(monkeypatch, tmp_path, scenario, feed_url, terms_url, "47news-terms-html-v1", terms, canonical)
+
+
+@pytest.mark.parametrize("scenario", ["matching", "changed", "duplicate", "changed-footer", "missing", "redirected"])
+def test_worker_binds_pro_volhov_canonical_terms_and_original_raw_receipt(monkeypatch, tmp_path, scenario):
+    article = b'<article id="post-3"><p>Terms</p></article>'
+    footer = ('<div class="footer-bottom text-center"><div class="footerbottom-widget">'
+              '<div id="block-17" class="widget_block"><p>ссылка на pro-volhov.ru обязательна.</p>'
+              '</div></div></div><footer class="copyright">Rights</footer>').encode()
+    canonical = b"pro-volhov-terms-html-v1\0" + article + b"\0" + footer
+    terms = b"<aside>Latest headlines</aside>" + article + footer
+    if scenario == "changed":
+        terms = terms.replace(b"Terms", b"New terms")
+    elif scenario == "changed-footer":
+        terms = terms.replace(b"Rights", b"Other rights")
+    elif scenario == "duplicate":
+        terms += footer
+    elif scenario == "missing":
+        terms = article
+    feed_url = "https://pro-volhov.ru/feed/"
+    terms_url = "https://pro-volhov.ru/privacy-policy/"
+    _check_bound_terms(monkeypatch, tmp_path, scenario, feed_url, terms_url, "pro-volhov-terms-html-v1", terms, canonical)
+
+
+def _check_bound_terms(monkeypatch, tmp_path, scenario, feed_url, terms_url, terms_format, terms, canonical):
+    from urllib.parse import urlsplit
+    import news_poll_worker as worker
+
+    feed_path = urlsplit(feed_url).path
+    terms_path = urlsplit(terms_url).path
+    origin = "https://" + urlsplit(feed_url).netloc
     terms_hash = hashlib.sha256(canonical).hexdigest()
     raw_hash = hashlib.sha256(terms).hexdigest()
     record = profile_record()
-    feed_url = "https://47news.ru/rss/"
-    terms_url = "https://47news.ru/pages/14/"
     source = record["config"]["sources"][0]
-    source.update(url=feed_url, article_url_policy={"origin": "https://47news.ru", "path_prefixes": ["/articles/"]})
+    source.update(url=feed_url, article_url_policy={"origin": origin, "path_prefixes": ["/articles/"]})
     source["rights"].update(license_url=terms_url, license_terms_sha256=terms_hash,
-                            license_terms_format="47news-terms-html-v1", evidence_hashes=[terms_hash])
+                            license_terms_format=terms_format, evidence_hashes=[terms_hash])
     _, record["revision"] = canonical_config(record["config"])
     activation = activation_for(record)
     requests = []
 
     def respond(request):
         requests.append(request.url.path)
-        if request.url.path == "/pages/14/" and scenario == "redirected":
-            return httpx.Response(302, headers={"location": "https://47news.ru/pages/14-moved/"}, request=request)
-        if request.url.path != "/rss/":
+        if request.url.path == terms_path and scenario == "redirected":
+            return httpx.Response(302, headers={"location": terms_url + "moved/"}, request=request)
+        if request.url.path != feed_path:
             return httpx.Response(200, content=terms, request=request)
-        article = FEED.replace(b"https://news.example.test/1", b"https://47news.ru/articles/1/")
+        article = FEED.replace(b"https://news.example.test/1", (origin + "/articles/1/").encode())
         return httpx.Response(200, content=article, request=request)
 
     http = network.SafeHTTP(
@@ -992,7 +1021,7 @@ def test_worker_binds_47news_canonical_terms_and_original_raw_receipt(monkeypatc
         resolver=lambda host, port, **kwargs: [(None, None, None, None, ("93.184.216.34", port))],
     )
     raw = C05RawAssetAdapter(
-        VolumeAssetStore(tmp_path / "c05-47news"),
+        VolumeAssetStore(tmp_path / "c05-rss"),
         principal={"subject": "news-worker", "write_scopes": ["source"], "read_scopes": ["source"]},
     )
     monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *args, **kwargs: snapshot())
@@ -1020,14 +1049,14 @@ def test_worker_binds_47news_canonical_terms_and_original_raw_receipt(monkeypatc
     assert observed_terms["receipt"]["sha256"] == raw_hash != terms_hash
     assert observed_terms["observation"]["raw_hash"] == "sha256:" + raw_hash
     if scenario == "matching":
-        assert requests == ["/pages/14/", "/rss/"]
+        assert requests == [terms_path, feed_path]
         assert result["status"] == "success"
         assert observed_terms["observation"]["license_terms"] == {
-            "format": "47news-terms-html-v1", "sha256": terms_hash,
+            "format": terms_format, "sha256": terms_hash,
         }
         assert seen["raw_pages"][-1]["observation"]["url"] == feed_url
     else:
-        assert "/rss/" not in requests
+        assert feed_path not in requests
         assert result["status"] == "failed"
         assert result["error_code"] == (
             "SOURCE_LICENSE_URL_CHANGED" if scenario == "redirected" else "SOURCE_LICENSE_TERMS_CHANGED"

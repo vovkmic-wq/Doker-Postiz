@@ -2,6 +2,7 @@
 """RSS, HTML and authorized messenger collectors."""
 
 import calendar
+from email.utils import parsedate_to_datetime
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -13,6 +14,27 @@ from bs4 import BeautifulSoup
 
 from .config import AgentError
 from .network import canonical_url
+
+
+def rss_timestamp(entry: dict) -> int | None:
+    """Parse explicit MSK as UTC+03 for modern feeds, preserving source bytes."""
+    for key in ("published", "updated"):
+        raw = entry.get(key) or ""
+        if re.search(r"\sMSK\s*$", raw, re.IGNORECASE):
+            # feedparser treats the unrecognised MSK suffix as UTC.
+            try:
+                stamp = re.sub(r"\sMSK\s*$", " +0300", raw, flags=re.IGNORECASE)
+                value = parsedate_to_datetime(stamp)
+                offset = value.utcoffset()
+                if value.year < 2015 or offset is None or offset.total_seconds() != 10800:
+                    return None
+                return int(value.timestamp())
+            except (ValueError, TypeError, OverflowError, OSError):
+                return None
+        parsed = entry.get(key + "_parsed")
+        if parsed:
+            return calendar.timegm(parsed)
+    return None
 
 
 # Структура Item объединяет связанные данные и операции модуля.
@@ -300,11 +322,7 @@ def collect_web(source, cursor, http, root, *, excluded_sections=None):
             # Обрабатываем ветвь при условии: source['full_text'] and entry.get('content').
             if source["full_text"] and entry.get("content"):
                 text = clean_html(entry.content[0].get("value", text))
-            time = entry.get("published_parsed")
-            # Обрабатываем ветвь при условии: time is None.
-            if time is None:
-                time = entry.get("updated_parsed")
-            published = calendar.timegm(time) if time else None
+            published = rss_timestamp(entry)
             try:
                 article_url = validate_item_source_url(source, canonical_url(link))
             except _OutsideArticleSection:

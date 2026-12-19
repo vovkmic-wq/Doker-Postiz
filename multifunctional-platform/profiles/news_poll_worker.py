@@ -24,6 +24,7 @@ from profile_activation import compile_source_activation
 from rss_update_metadata import MCHS_FEEDS, attach_rss_updated_at
 from source_observation import (
     TERMS_47NEWS_FORMAT, TERMS_47NEWS_URL, RawCaptureHTTP,
+    TERMS_VOLHOV_FORMAT, TERMS_VOLHOV_URL, canonical_volhov_terms,
     build_source_observation, canonical_47news_terms,
 )
 from news_source_recovery import parked, recover_article, schedule_recheck
@@ -382,9 +383,12 @@ def poll_activated_source(
                     raise NewsStoreError("SOURCE_LICENSE_URL_CHANGED")
                 terms_format = rights.get("license_terms_format")
                 if terms_format is not None:
-                    if terms_format != TERMS_47NEWS_FORMAT or license_url != TERMS_47NEWS_URL:
+                    if (terms_format, license_url) == (TERMS_47NEWS_FORMAT, TERMS_47NEWS_URL):
+                        license_bytes = canonical_47news_terms(terms)
+                    elif (terms_format, license_url) == (TERMS_VOLHOV_FORMAT, TERMS_VOLHOV_URL):
+                        license_bytes = canonical_volhov_terms(terms)
+                    else:
                         raise NewsStoreError("SOURCE_LICENSE_PIN_INVALID")
-                    license_bytes = canonical_47news_terms(terms)
                 else:
                     license_bytes = terms
                 observed_terms = hashlib.sha256(license_bytes).hexdigest()

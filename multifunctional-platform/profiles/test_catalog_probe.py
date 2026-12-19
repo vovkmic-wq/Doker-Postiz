@@ -78,3 +78,10 @@ def test_forum_post_fragment_only_when_redundant_for_pinned_feed():
     assert result["same_https_origin_items"] == 2
     assert result["unique_same_origin_links"] == result["fresh_same_origin_links_2h"] == 1
     assert catalog_probe.inspect_body(raw, url + "?other", NOW)["same_https_origin_items"] == 1
+
+
+def test_msk_is_not_utc():
+    feed = FEED.replace(b"Sun, 13 Dec 2026 10:00:00 GMT", b"Sun, 13 December 2026 10:00:00 MSK")
+    result = catalog_probe.inspect_body(feed, RSS_URL, NOW)
+    assert result["fresh_same_origin_links_2h"] == 0
+    assert result["latest_nonfuture_utc"] == "2026-12-13T07:00:00+00:00"
