@@ -149,7 +149,16 @@ func footer(link string) string {
 	}
 	return prefix + "Источник: " + link
 }
+// Match the entire year expression. A short end year is not a standalone count.
+var yearSpan = regexp.MustCompile(`(^|[[:space:]])(20[0-9]{2})[-–—]([0-9]{2}|20[0-9]{2})[[:space:]]+годах([.,;:!?»)]|[[:space:]]|$)`)
+
 func hasNumbers(line, quote string) bool {
+	if q := yearSpan.FindStringSubmatch(quote); q != nil && len(q[3]) == 2 && q[3] > q[2][2:] {
+		if l := yearSpan.FindStringSubmatch(line); l != nil && l[2] == q[2] && (l[3] == q[3] || l[3] == "20"+q[3]) {
+			line = strings.Replace(line, l[0], " ", 1)
+		}
+		quote = strings.Replace(quote, q[0], " ", 1)
+	}
 	allowed := map[string]bool{}
 	for _, n := range decimal.FindAllString(quote, -1) {
 		allowed[n] = true
