@@ -72,6 +72,7 @@ func TestDisposableComplete(t *testing.T) {
 	at := func(d time.Duration) string { return now.Add(d).Format(time.RFC3339) }
 	const instance = "news-ru-production-vm113"
 	const cp = "news-vm113-111111111111"
+	t.Setenv("CHECKPOINT_ID", cp)
 	rules := doc{"instance_id": instance, "profile": "news", "allowed_operations": []string{"new_collection", "new_preparation", "new_send"}, "backup_max_age_seconds": 86400, "restore_max_age_seconds": 604800, "metric_max_age_seconds": 180, "volumes": []string{"data"}, "data_classes": []string{"news"}, "publication_authority": false, "archive_uuid": "test", "expected_writers": []string{"rss"}, "observer_image_digest": "sha256:" + hash(nil)}
 	ids := []string{"db"}
 	m := doc{"schema": "news-storage-mandate-v1", "instance_id": instance, "rules": rules, "components": ids, "interval_seconds": 39600, "verifier_sha256": hash(pub(v))}
@@ -120,6 +121,7 @@ func TestDisposableComplete(t *testing.T) {
 	old := sign(doc{"schema": "storage-cycle-pins-v3", "instance_id": instance, "profile": "news", "project": "news", "policy_key_id": "vm113-news-ru-storage-policy", "sequence": 20, "renewal_sequence": 20, "renewal_sha256": hash(r), "mandate_sha256": mh, "issued_at": at(-10*time.Hour - 40*time.Minute), "expires_at": at(20 * time.Minute), "pins": doc{"policy": hash(policy), "backup": hash(a), "restore": hash(z), "plan": hash(plan), "tables": hash(nil), "readiness": hash(nil)}}, v, "news-storage-verifier")
 	evidence := raw(doc{"cycle-pins": enc(old), "backup": enc(a), "restore": enc(z), "renewal": enc(r)})
 	write("/scratch/evidence", evidence)
+	write("/previous/cycle-pins.json", old)
 	prev, trust, _, e := renewal.ReadEvidence(evidence, policy, hash(policy), pub(v), now)
 	if e != nil {
 		t.Fatal(e)

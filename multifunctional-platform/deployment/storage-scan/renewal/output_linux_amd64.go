@@ -136,6 +136,20 @@ func stageInput(dir int, data []byte) (*os.File, error) {
 	return f, nil
 }
 
+// Probe the target filesystem before the first durable reservation.
+func CheckOutput(folder string) error {
+	fd, e := syscall.Open(folder, syscall.O_DIRECTORY|syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if e != nil {
+		return e
+	}
+	defer syscall.Close(fd)
+	f, e := stageInput(fd, []byte("check"))
+	if e != nil {
+		return e
+	}
+	return f.Close()
+}
+
 func linkInput(dir int, name string, data []byte) error {
 	f, e := stageInput(dir, data)
 	if e != nil {

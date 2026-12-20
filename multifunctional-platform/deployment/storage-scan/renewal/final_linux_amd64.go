@@ -41,12 +41,8 @@ func (p Preparation) FinalMounted(root *os.File, inputs map[string][]byte, trans
 	pins := object(old["pins"])
 	plan := decode(priorPlan)
 	authority := object(plan["owner_generation"])
-	m := object(decode(inputs["policy"])["mandate"])
-	if len(plan) != 9 || digest(priorPlan) != pins["plan"] || plan["schema"] != "storage-recovery-plan-v3" || plan["instance_id"] != instance || plan["profile"] != "news" ||
-		plan["boundary_key_id"] != "checkpoint-boundary" || plan["policy_key_id"] != "vm113-news-ru-storage-policy" || plan["support_key_id"] != "vm113-news-ru-storage-support" ||
-		len(authority) != 7 || authority["authority_key_id"] != "vm113-owner-generation-v1" || authority["authority_public_key_sha256"] != digest(p.Generation) ||
-		!bytes.Equal(canonical(plan["expected_writers"]), canonical(object(m["rules"])["expected_writers"])) || !bytes.Equal(canonical(plan["required_components"]), canonical(m["components"])) {
-		return nil, invalidIssue
+	if err := p.CheckPlan(priorPlan); err != nil {
+		return nil, err
 	}
 	for _, k := range []string{"owner_lock", "deployment", "source_runtime", "restored_runtime"} {
 		authority[k+"_sha256"] = digest(inputs[k])
@@ -100,4 +96,18 @@ func StoreFinal(folder string, files map[string][]byte) error {
 		}
 	}
 	return commitInputs(folder, names, files)
+}
+
+func (p Preparation) CheckPlan(priorPlan []byte) error {
+	pins := object(decode(p.Previous.Manifest)["pins"])
+	plan := decode(priorPlan)
+	authority := object(plan["owner_generation"])
+	m := object(decode(p.Previous.Policy)["mandate"])
+	if len(plan) != 9 || digest(priorPlan) != pins["plan"] || plan["schema"] != "storage-recovery-plan-v3" || plan["instance_id"] != instance || plan["profile"] != "news" ||
+		plan["boundary_key_id"] != "checkpoint-boundary" || plan["policy_key_id"] != "vm113-news-ru-storage-policy" || plan["support_key_id"] != "vm113-news-ru-storage-support" ||
+		len(authority) != 7 || authority["authority_key_id"] != "vm113-owner-generation-v1" || authority["authority_public_key_sha256"] != digest(p.Generation) ||
+		!bytes.Equal(canonical(plan["expected_writers"]), canonical(object(m["rules"])["expected_writers"])) || !bytes.Equal(canonical(plan["required_components"]), canonical(m["components"])) {
+		return invalidIssue
+	}
+	return nil
 }

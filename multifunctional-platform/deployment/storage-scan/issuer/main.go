@@ -4,16 +4,42 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"news113/storage-scan/renewal"
 	"os"
 	"path/filepath"
+	"regexp"
 	"syscall"
 	"time"
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "ready" {
+		if err := ready(); err != nil {
+			fmt.Println("READY_FAILED", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 3 && os.Args[1] == "prior" {
+		data, e := io.ReadAll(io.LimitReader(os.Stdin, 800001))
+		policy, pe := readPinned(os.Args[2], 16<<20, false)
+		verifier, ke := public("VERIFIER_PUBLIC")
+		if e != nil || pe != nil || ke != nil {
+			os.Exit(1)
+		}
+		b, _, _, err := renewal.ReadEvidence(data, policy, os.Getenv("POLICY_SHA256"), verifier, time.Now().UTC())
+		var backup struct {
+			ID string `json:"checkpoint_id"`
+		}
+		if err != nil || json.Unmarshal(b.Backup, &backup) != nil || !regexp.MustCompile("^news-vm113-[a-f0-9]{12}$").MatchString(backup.ID) {
+			os.Exit(1)
+		}
+		fmt.Println(backup.ID)
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "complete" {
 		if err := complete(); err != nil {
 			fmt.Println("ISSUE_FAILED", err)

@@ -26,6 +26,59 @@ func public(name string) (ed25519.PublicKey, error) {
 func complete() error {
 	return completeAt("/transfer.json")
 }
+func ready() error {
+	data, e := io.ReadAll(io.LimitReader(os.Stdin, 800001))
+	if e != nil {
+		return invalid
+	}
+	policy, e := readPinned("/policy.json", 16<<20, false)
+	if e != nil {
+		return e
+	}
+	verifier, e := public("VERIFIER_PUBLIC")
+	if e != nil {
+		return e
+	}
+	generation, e := public("GENERATION_PUBLIC")
+	if e != nil {
+		return e
+	}
+	boundary, e := public("BOUNDARY_PUBLIC")
+	if e != nil {
+		return e
+	}
+	prev, trust, _, e := renewal.ReadEvidence(data, policy, os.Getenv("POLICY_SHA256"), verifier, time.Now().UTC())
+	if e != nil {
+		return e
+	}
+	old, e := readPinned("/previous/cycle-pins.json", 65536, true)
+	if e != nil || !bytes.Equal(old, prev.Manifest) {
+		return invalid
+	}
+	plan, e := readPinned("/previous/plan.json", 1<<20, true)
+	if e != nil {
+		return e
+	}
+	p := renewal.Preparation{Previous: prev, Trust: trust, Generation: generation}
+	if e = p.CheckPlan(plan); e != nil {
+		return e
+	}
+	for name, key := range map[string]ed25519.PublicKey{"owner_generation": generation, "checkpoint_boundary": boundary, "renewal_verifier": verifier} {
+		k, e := privateKey("/secrets/"+name+".pem", key)
+		if e != nil {
+			return e
+		}
+		clear(k)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	snap, e := readOnly(ctx, "/ledger/ledger.sqlite3", generation)
+	if e != nil || snap.Pending != 0 || snap.Last < 1 {
+		return invalid
+	}
+	fmt.Printf("READY generation=%d last=%d pending=0\n", trust.Sequence, snap.Last)
+	return nil
+}
 func completeAt(transferPath string) error {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	data, e := io.ReadAll(io.LimitReader(os.Stdin, 800001))
@@ -60,6 +113,12 @@ func completeAt(transferPath string) error {
 	if sum(inputs["authority-job"]) != jobPin {
 		return invalid
 	}
+	var selected struct {
+		ID string `json:"checkpoint_id"`
+	}
+	if json.Unmarshal(inputs["backup"], &selected) != nil || selected.ID != os.Getenv("CHECKPOINT_ID") {
+		return invalid
+	}
 	var job struct {
 		Head  string `json:"ledger_head"`
 		Floor int64  `json:"sequence_floor"`
@@ -73,6 +132,10 @@ func completeAt(transferPath string) error {
 	}
 	plan, e := readPinned("/previous/plan.json", 1<<20, true)
 	if e != nil {
+		return invalid
+	}
+	old, e := readPinned("/previous/cycle-pins.json", 65536, true)
+	if e != nil || !bytes.Equal(old, prev.Manifest) {
 		return invalid
 	}
 	var manifest struct {
@@ -105,6 +168,14 @@ func completeAt(transferPath string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	p := renewal.Preparation{Previous: prev, Trust: trust, Head: job.Head, Archive: os.Getenv("ARCHIVE_UUID"), Floor: job.Floor, Generation: generation, Now: now}
+	if e = p.CheckPlan(plan); e != nil {
+		return e
+	}
+	for _, folder := range []string{"/out", "/issued"} {
+		if e = renewal.CheckOutput(folder); e != nil {
+			return e
+		}
+	}
 	commit := func(raw []byte, approved string) ([]byte, error) {
 		w := transaction{path, generation, raw, approved}
 		return w.finish(ctx, func(msg []byte) ([]byte, error) { return ed25519.Sign(ownerKey, msg), nil })

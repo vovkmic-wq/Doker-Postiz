@@ -1,0 +1,45 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd /opt/news113-storage-signer-staged
+source /etc/news113-issuer-go.env
+export BOUNDARY_PUBLIC POLICY_SHA256 GENERATION_PUBLIC VERIFIER_PUBLIC ARCHIVE_UUID
+echo "$BINARY_SHA256  $BINARY" | sha256sum -c - >/dev/null
+test "$(findmnt -no UUID -T "$VOLUME")" = "$VOLUME_UUID"
+cpid=$(./link/vm113 next-docs | "$BINARY" next)
+if [[ "$cpid" == waiting ]]; then echo WAITING; exit 0; fi
+[[ "$cpid" =~ ^news-vm113-[a-f0-9]{12}$ ]]
+job="$VOLUME/news113-verified-import/$cpid"
+for file in "$job" "$job/archive" "$job/documents" "$job/transfer.json" "$STAGE" "$STAGE/ledger" "$STAGE/keys/renewal_verifier.pem"; do
+ test "$(realpath -e "$file")" = "$file"
+done
+test -f "$job/transfer.json"
+test -d "$job/archive" && test -d "$job/documents"
+exec 9<"$STAGE/.issuer.lock"
+flock -n 9
+test "$(stat -c '%a:%u:%h' "$STAGE/ledger/ledger.sqlite3")" = 600:0:1
+test "$(stat -c '%a:%u' "$STAGE/ledger")" = 700:0
+mkdir -p "$job/issued" "$job/final"
+for part in inputs inputs/authority-job.json issued final; do
+ test "$(realpath -e "$job/$part")" = "$job/$part"
+done
+test -f "$job/inputs/authority-job.json"
+prior=$(./link/vm113 evidence | "$BINARY" prior "$job/inputs/policy.json")
+[[ "$prior" =~ ^news-vm113-[a-f0-9]{12}$ && "$prior" != "$cpid" ]]
+previous="$VOLUME/news113-verified-import/$prior/final"
+test "$(realpath -e "$previous")" = "$previous"
+digest=$(sha256sum "$job/inputs/authority-job.json" | cut -d' ' -f1)
+export JOB_SHA256="$digest" CHECKPOINT_ID="$cpid"
+./link/vm113 evidence | docker run --rm --pull=never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 32 --memory 256m --cpus 1 --user 0:0 -i \
+ -e GENERATION_PUBLIC -e VERIFIER_PUBLIC -e BOUNDARY_PUBLIC -e POLICY_SHA256 -e ARCHIVE_UUID -e JOB_SHA256 -e CHECKPOINT_ID \
+ --mount "type=bind,src=$BINARY,dst=/check,readonly" \
+ --mount "type=bind,src=$STAGE/ledger,dst=/ledger" \
+ --mount "type=bind,src=$STAGE/keys,dst=/secrets,readonly" \
+ --mount "type=bind,src=$job/inputs,dst=/inputs,readonly" \
+ --mount "type=bind,src=$job/archive,dst=/archive,readonly" \
+ --mount "type=bind,src=$job/transfer.json,dst=/transfer.json,readonly" \
+ --mount "type=bind,src=$previous,dst=/previous,readonly" \
+ --mount "type=bind,src=$job/issued,dst=/issued" \
+ --mount "type=bind,src=$job/final,dst=/out" \
+ --entrypoint /check sha256:f6bb90dcfa495e8b034030603fd777db16031bbf2e0e5f3d23450f65dc4ca430 complete
+test "$(./link/vm113 evidence | "$BINARY" prior "$job/inputs/policy.json")" = "$prior"
