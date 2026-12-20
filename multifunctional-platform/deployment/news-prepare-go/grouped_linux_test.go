@@ -13,6 +13,41 @@ func TestV3GroupedReferences(t *testing.T) {
 		t.Fatalf("expected copy rejection, got %v", err)
 	}
 	input, i := repairPlan(m, a, true)
+	for _, links := range [][][]int{{{1}, {2}, {3}}, {{1, 2, 3}}} {
+		b := a
+		b.Links = links
+		b.Segments = append([]Segment(nil), a.Segments...)
+		if plan, _ := repairPlan(m, b, true); plan["failure"] != groupCopied {
+			t.Fatal("three copies", links)
+		}
+		b.Segments[1].Text = "К пожару может привести сигарета."
+		plan, _ := repairPlan(m, b, true)
+		if plan["failure"] != groupCopied || len(plan["segments"].([]Segment)) != 2 {
+			t.Fatal("nonadjacent copies", links)
+		}
+		c, ok := repairResult(m, b, []byte(`{"texts":["В жилье случаются возгорания.","Об опасности напомнили спасатели."]}`), true)
+		if !ok || c.Segments[1] != b.Segments[1] || c.Segments[2].Text == b.Segments[2].Text {
+			t.Fatal("wrong positions")
+		}
+		if _, err := projectCurrent(m, c, true); err != nil {
+			t.Fatal(err)
+		}
+		if p, _ := repairPlan(m, c, true); p != nil {
+			t.Fatal("unnecessary repair")
+		}
+		old, index := versionedRepairPlan(m, b, true, false)
+		if index != 0 || old["failure"] != "NEWS_RU_SENTENCE_COPIED" {
+			t.Fatal("legacy repair not reproduced")
+		}
+		for _, change := range []string{"Сигарета стала причиной пожара.", "Сигарета не может стать причиной пожара.", "В Москве произошёл пожар."} {
+			wrong := c
+			wrong.Segments = append([]Segment(nil), c.Segments...)
+			wrong.Segments[1].Text = change
+			if draft, err := projectCurrent(m, wrong, true); err == nil && policyRoute(m, draft, true, true).Mode != "required" {
+				t.Fatalf("unreviewed: %s", change)
+			}
+		}
+	}
 	if i < 0 || input["failure"] != "NEWS_RU_GROUP_COPIED" {
 		t.Fatal("missing bounded repair")
 	}

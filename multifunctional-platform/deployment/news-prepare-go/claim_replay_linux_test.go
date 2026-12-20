@@ -37,7 +37,7 @@ func (j recordedJournal) Receipt(ctx context.Context, id, op string, raw []byte,
 const forecast = "Синоптики прогнозируют дожди в Санкт-Петербурге."
 
 func TestRestartReplay(t *testing.T) {
-	for _, mode := range []string{"all", "required", "skipped", "v3-title", "v3-repaired"} {
+	for _, mode := range []string{"all", "required", "skipped", "v3-title", "v3-repaired", "v3-group", "v3-denied"} {
 		t.Run(mode, func(t *testing.T) {
 			root := t.TempDir()
 			const id = "11111111-2222-4333-8444-555555555555"
@@ -76,12 +76,30 @@ func TestRestartReplay(t *testing.T) {
 				m, _ = routeCase(r)
 				raw = Raw{Title: r.Title, Decision: "accept", Confidence: 0.99, Reasons: []string{}, Payload: map[string]int{}, Segments: []Segment{{r.First, 1}, {r.Second, 2}}}
 			}
-			srv := mockV3Service(raw)
+			group := mode == "v3-group" || mode == "v3-denied"
+			if group {
+				m.Title = "Пожарная безопасность дома"
+				m.Text = "В жилых домах бывают пожары. Сигарета может стать причиной пожара. Спасатели напоминают об опасности."
+				raw.Title = m.Title
+				raw.Links = [][]int{{1}, {2}, {3}}
+				raw.Segments = []Segment{{"В жилых домах бывают пожары.", 1}, {"К пожару может привести сигарета.", 2}, {"Спасатели напоминают об опасности.", 3}}
+			}
+			srv := mockV3Review(raw, mode == "v3-denied")
 			c.base = srv.URL
 			job := Task{obj{"quality": obj{"min_relevance": 0.8}}, "profile", "obs", "sig", "r", m}
 			worker := Worker{j, j, c, func() time.Time { return m.Published }}
 			err := worker.Prepare(context.Background(), job)
 			srv.Close()
+			if mode == "v3-denied" {
+				if err != nil || j.state != "review_required" {
+					t.Fatal(err, j.state)
+				}
+				return
+			}
+			if group {
+				raw.Segments[0].Text = "В жилье случаются возгорания."
+				raw.Segments[2].Text = "Об опасности напомнили спасатели."
+			}
 			if err != nil || j.state != "completed" {
 				t.Fatal(err, j.state)
 			}
@@ -94,9 +112,12 @@ func TestRestartReplay(t *testing.T) {
 			}
 			d := DraftCommit{Material: m, Draft: draft, Answer: raw, Review: Review{true, []string{}}}
 			if j.selective {
-				d.Route = policyRoute(m, draft, mode == "v3-repaired", v3)
+				d.Route = policyRoute(m, draft, mode == "v3-repaired" || group, v3)
+				if group && d.Route.Mode != "required" {
+					t.Fatal(d.Route)
+				}
 			}
-			if mode == "skipped" || v3 {
+			if mode == "skipped" || v3 && !group {
 				if d.Route.Mode != "skipped" {
 					t.Fatal(d.Route)
 				}
@@ -121,14 +142,14 @@ func TestRestartReplay(t *testing.T) {
 				t.Fatal("changed headline accepted")
 			}
 			d.Draft = draft
-			if mode == "skipped" || v3 {
+			if mode == "skipped" || v3 && !group {
 				d.Review = Review{true, []string{}}
 				if check() == nil {
 					t.Fatal("fabricated verification")
 				}
 				d.Review = Review{}
 			}
-			if mode == "skipped" || v3 {
+			if mode == "skipped" || v3 && !group {
 				if err = record(dir, "verify.intent.json", obj{"unexpected": true}); err != nil {
 					t.Fatal(err)
 				}
@@ -145,6 +166,10 @@ func TestRestartReplay(t *testing.T) {
 }
 
 func mockV3Service(raw Raw) *httptest.Server {
+	return mockV3Review(raw, false)
+}
+
+func mockV3Review(raw Raw, deny bool) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/info":
@@ -156,6 +181,8 @@ func mockV3Service(raw Raw) *httptest.Server {
 			json.NewDecoder(r.Body).Decode(&p)
 			v := `{"language":"ru","confidence":1,"reason_code":"RU_CONFIRMED"}`
 			switch {
+			case strings.HasPrefix(p["prompt"], strings.TrimSpace(groupedRepairPrompt)):
+				v = string(canon(obj{"texts": []string{"В жилье случаются возгорания.", "Об опасности напомнили спасатели."}}))
 			case strings.Contains(p["prompt"], "Исправь только заголовок"):
 				v = string(canon(obj{"text": forecast}))
 			case strings.Contains(p["prompt"], "Task type: classify"):
@@ -164,6 +191,9 @@ func mockV3Service(raw Raw) *httptest.Server {
 				v = string(canon(raw))
 			case strings.Contains(p["prompt"], "Task type: verify"):
 				v = `{"verified":true,"issues":[]}`
+				if deny {
+					v = `{"verified":false,"issues":["FACT"]}`
+				}
 			}
 			json.NewEncoder(w).Encode(obj{"data": obj{"text": v}})
 		default:

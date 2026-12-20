@@ -77,6 +77,7 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 	steps := operations
 	repair := present["repair.intent.json"] || present["repair.receipt.json"]
 	var original Raw
+	batch := true
 	if repair {
 		if (route.Mode == "skipped" && !client.v3) || !client.numericEvidence {
 			return Reconcile
@@ -144,6 +145,18 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 			}
 			if repair {
 				v, i := repairPlan(m, a, client.v3)
+				if client.v3 && v["failure"] == groupCopied {
+					intent, err := readJournal(dir, "repair.intent.json")
+					encoded, encodeErr := json.Marshal(v)
+					if err != nil || encodeErr != nil {
+						return Reconcile
+					}
+					if parseDoc(intent)["input_sha256"] != sha(encoded) {
+						// Legacy claims still require the exact intent, receipt and prompt below.
+						batch = false
+						v, i = versionedRepairPlan(m, a, true, false)
+					}
+				}
 				if i < 0 {
 					return Reconcile
 				}
@@ -153,7 +166,7 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 				return Reconcile
 			}
 		case "repair":
-			a, ok := repairResult(m, original, raw, client.v3)
+			a, ok := versionedRepairResult(m, original, raw, client.v3, batch)
 			if !ok || !reflect.DeepEqual(a, d.Answer) {
 				return Reconcile
 			}

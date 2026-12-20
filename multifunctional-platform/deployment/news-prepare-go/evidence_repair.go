@@ -42,6 +42,10 @@ func repairInput(m Material, a Raw) (obj, int) {
 }
 
 func repairPlan(m Material, a Raw, v3 bool) (obj, int) {
+	return versionedRepairPlan(m, a, v3, true)
+}
+
+func versionedRepairPlan(m Material, a Raw, v3, batch bool) (obj, int) {
 	if a.Links != nil {
 		_, failure := projectCurrent(m, a, v3)
 		if failure == nil || (failure != quoteErr && failure.Error() != "NEWS_RU_SENTENCE_COPIED" && failure.Error() != "NEWS_RU_QUALIFIER_CHANGED") {
@@ -53,19 +57,31 @@ func repairPlan(m Material, a Raw, v3 bool) (obj, int) {
 		}
 		previous := sha(canon(a))
 		a, grouped := positionalLinks(a, v3)
-		if grouped && failure.Error() == "NEWS_RU_SENTENCE_COPIED" {
+		if (grouped || v3 && batch) && failure.Error() == "NEWS_RU_SENTENCE_COPIED" {
 			var refs []Support
+			var copies []Segment
+			var positions []int
 			for i, s := range a.Segments {
 				q, err := linkedEvidence(m, a, parts, i)
 				if err != nil {
-					return nil, -1
+					if grouped {
+						return nil, -1
+					}
+					refs = nil
+					break
 				}
 				if normal(s.Text) == normal(q) {
 					refs = append(refs, Support{s.EvidenceID, q})
+					copies = append(copies, s)
+					positions = append(positions, i)
 				}
 			}
-			if len(refs) == len(a.Segments) {
-				return obj{"failure": groupCopied, "support": refs, "segments": a.Segments, "previous_sha256": previous}, len(a.Segments) + 1
+			if len(refs) >= 2 && (batch || len(refs) == len(a.Segments)) {
+				input := obj{"failure": groupCopied, "support": refs, "segments": copies, "previous_sha256": previous}
+				if len(refs) != len(a.Segments) {
+					input["positions"] = positions
+				}
+				return input, len(a.Segments) + 1
 			}
 		}
 		var body []string
@@ -113,12 +129,22 @@ func applyRepair(m Material, a Raw, raw []byte) (Raw, bool) {
 }
 
 func repairResult(m Material, a Raw, raw []byte, v3 bool) (Raw, bool) {
-	_, idx := repairPlan(m, a, v3)
+	return versionedRepairResult(m, a, raw, v3, true)
+}
+
+func versionedRepairResult(m Material, a Raw, raw []byte, v3, batch bool) (Raw, bool) {
+	input, idx := versionedRepairPlan(m, a, v3, batch)
 	if v3 && idx == len(a.Segments)+1 {
 		var response struct {
 			Texts []string `json:"texts"`
 		}
-		if !strictObject(raw, &response) || len(response.Texts) != len(a.Segments) {
+		positions, ok := input["positions"].([]int)
+		if !ok {
+			for i := range a.Segments {
+				positions = append(positions, i)
+			}
+		}
+		if !strictObject(raw, &response) || len(response.Texts) != len(positions) {
 			return Raw{}, false
 		}
 		a.Segments = append([]Segment(nil), a.Segments...)
@@ -126,7 +152,7 @@ func repairResult(m Material, a Raw, raw []byte, v3 bool) (Raw, bool) {
 			if strings.TrimSpace(s) == "" || strings.ContainsAny(s, "\r\n") {
 				return Raw{}, false
 			}
-			a.Segments[i].Text = s
+			a.Segments[positions[i]].Text = s
 		}
 		return a, true
 	}
