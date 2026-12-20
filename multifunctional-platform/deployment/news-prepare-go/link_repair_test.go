@@ -29,3 +29,28 @@ func TestSelectiveLinkRepair(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMissingEvidenceRow(t *testing.T) {
+	m := Material{ID: "test", URL: "https://example.org/", Published: time.Now(), Text: "В городе начался ремонт. Утром заменили трубу. Вечером возобновили движение. Заменили покрытие. Восстановили освещение. Открыли переход."}
+	a := Raw{Title: "Ремонт в городе", Decision: "accept", Reasons: []string{}, Payload: map[string]int{}, Confidence: .95, Links: [][]int{{1, 2, 3}, {4, 5, 6}}, Segments: []Segment{{"В городе приступили к ремонту.", 1}, {"Трубу заменили утром.", 2}, {"Вечером возобновили движение.", 3}}}
+	before := sha(canon(a))
+	plan, i := repairPlan(m, a, true)
+	if plan["failure"] != linkConflict || i != 2 {
+		t.Fatal("missing row not routed", i)
+	}
+	if _, i := repairPlan(m, a, false); i >= 0 {
+		t.Fatal("legacy")
+	}
+	for _, bad := range []string{`{"evidence_ids":[[1],[2],[3]]}`, `{"evidence_ids":[[1,2,3],[2],[]]}`, `{"evidence_ids":[[1,2,3],[2],[99]]}`, `{"evidence_ids":[[1,2,3],[2],[4]]}`} {
+		if _, ok := repairResult(m, a, []byte(bad), true); ok {
+			t.Fatal(bad)
+		}
+	}
+	b, ok := repairResult(m, a, []byte(`{"evidence_ids":[[1,2,3],[2],[3]]}`), true)
+	if !ok || sha(canon(a)) != before {
+		t.Fatal("lost original")
+	}
+	if _, err := projectCurrent(m, b, true); err == nil {
+		t.Fatal("copied sentence accepted")
+	}
+}

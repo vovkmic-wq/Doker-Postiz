@@ -311,7 +311,13 @@ func (j *PGJournal) Finish(ctx context.Context, id, state string, d *Draft) erro
 	var route ReviewRoute
 	expected := len(operations)
 	if j.SelectiveReview {
-		route = policyRoute(j.task.Source, *d, j.repairAttempted, j.v3)
+		route = activeRoute(policyRoute(j.task.Source, *d, j.repairAttempted, j.v3))
+		if route.Mode == "manual" {
+			expected--
+			if state != "review_required" || j.review.Verified || j.review.Issues != nil {
+				return Unknown
+			}
+		}
 		if route.Mode == "skipped" {
 			expected--
 			if state != "completed" || j.review.Verified || j.review.Issues != nil {

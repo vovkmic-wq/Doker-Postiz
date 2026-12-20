@@ -52,6 +52,8 @@ func TestArchiveV3Routes(t *testing.T) {
 	// the old parser first would hide both newly accepted and newly rejected rows.
 	type projection struct{ Answers, Invalid, Required, Skipped, Repairable int }
 	var byVersion [2]projection
+	refusals := [2]map[string]int{{}, {}}
+	reviews := [2]map[string]int{{}, {}}
 	for i, row := range rows {
 		m := row.Source
 		if m.ID == "" || m.URL == "" || m.Published.IsZero() || seenURL[m.URL] || seenID[m.ID] {
@@ -69,20 +71,28 @@ func TestArchiveV3Routes(t *testing.T) {
 				var answer Raw
 				if !strictObject(row.Answer, &answer) {
 					stats.Invalid++
+					refusals[version]["schema"]++
 					continue
 				}
 				v3 := version == 1
 				draft, err := projectCurrent(m, answer, v3)
 				if err != nil {
 					stats.Invalid++
+					reason := err.Error()
+					if !strings.HasPrefix(reason, "NEWS_RU_") || strings.ContainsAny(reason, " \n\t:") {
+						reason = "other"
+					}
+					refusals[version][reason]++
 					if _, idx := repairPlan(m, answer, v3); idx >= 0 {
 						stats.Repairable++
 					}
 					continue
 				}
-				switch policyRoute(m, draft, false, v3).Mode {
+				route := policyRoute(m, draft, false, v3)
+				switch route.Mode {
 				case "required":
 					stats.Required++
+					reviews[version][route.Reason]++
 				case "skipped":
 					stats.Skipped++
 				default:
@@ -110,13 +120,14 @@ func TestArchiveV3Routes(t *testing.T) {
 		d.Claims[0].Text = d.Body
 		score(&distorted, m, d)
 	}
-	t.Logf("sources=%d projection_refused=%d Qwen=%+v identity=%+v contradiction=%+v", len(rows), invalid, native, identity, distorted)
-	t.Logf("required V3 Qwen=%v identity=%v", reasons[&native], reasons[&identity])
+	t.Logf("sources=%d without_answer=%d legacy_projection_refused=%d legacy_projected=%+v identity=%+v contradiction=%+v", len(rows), len(rows)-byVersion[1].Answers, invalid, native, identity, distorted)
+	t.Logf("required V3 on legacy projection=%v identity=%v", reasons[&native], reasons[&identity])
 	for i, stats := range byVersion {
 		if stats.Answers != native.Total+invalid || stats.Answers != stats.Invalid+stats.Required+stats.Skipped || stats.Repairable > stats.Invalid {
 			t.Fatal("projection accounting")
 		}
 		t.Logf("native projection V%d %+v", i+2, stats)
+		t.Logf("V%d refusals=%v review_reasons=%v", i+2, refusals[i], reviews[i])
 	}
 	if native.Total == 0 || identity.Total < 50 || distorted.V3Required != distorted.Total {
 		t.Fatal("coverage or unsafe route")

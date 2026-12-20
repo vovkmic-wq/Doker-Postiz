@@ -154,10 +154,10 @@ func (f *factSet) render(op, prompt string, meta obj) (string, error) {
 			data["source_publication_time_utc"] = meta["source_publication_time_utc"]
 			data["news_ru_draft_budget"] = meta["news_ru_draft_budget"]
 			if hint, present := meta["evidence_format"]; present {
-				if hint != selectiveEvidenceFormat {
+				if hint != selectiveEvidenceFormat && hint != legacySelectiveEvidenceFormat {
 					return "", ErrAdmission
 				}
-				data["evidence_format"] = selectiveEvidenceFormat
+				data["evidence_format"] = hint
 			}
 		}
 	case "repair":

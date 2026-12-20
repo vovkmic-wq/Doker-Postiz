@@ -148,7 +148,11 @@ func hubClaims(m Material, d Draft) ([]Claim, error) {
 func storeRevision(ctx context.Context, db *sql.DB, leader Fence, d DraftCommit, replay Replay, check func() error) (RevisionReceipt, error) {
 	var empty RevisionReceipt
 	b, m := d.Binding, d.Material
-	skip := d.Route.Mode == "skipped"
+	manual := d.Route.Mode == "manual"
+	if manual && (len(d.Checks) != 1 || d.Checks[0] != "EDITOR_REVIEW_REQUIRED") {
+		return empty, Reconcile
+	}
+	skip := d.Route.Mode == "skipped" || manual
 	if d.Route != (ReviewRoute{}) && !matchesPolicyRoute(m, d.Draft, d.Route) {
 		return empty, Reconcile
 	}

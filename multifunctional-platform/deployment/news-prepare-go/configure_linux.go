@@ -18,6 +18,9 @@ func (c *PreparationCycle) Configure(ctx context.Context) error {
 		return ErrScope
 	}
 	mode := os.Getenv("NEWS_GO_REVIEW_MODE")
+	if reserved() && mode == "all" {
+		return ErrScope
+	}
 	c.V3 = mode == selectiveV3
 	switch mode {
 	case selectiveMode, selectiveV3:

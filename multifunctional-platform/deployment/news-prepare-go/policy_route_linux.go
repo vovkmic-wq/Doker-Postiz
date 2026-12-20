@@ -16,9 +16,20 @@ func policyRoute(m Material, d Draft, repaired, v3 bool) ReviewRoute {
 	return r
 }
 
+// Only new decisions use the runtime switch. Historical routes remain replayable.
+func activeRoute(r ReviewRoute) ReviewRoute {
+	if reserved() && r.Mode == "required" {
+		r.Mode = "manual"
+	}
+	return r
+}
+
 // NativeReplay independently verifies the policy and repair against the actual claim.
 func matchesPolicyRoute(m Material, d Draft, r ReviewRoute) bool {
 	v3 := strings.HasPrefix(r.Reason, selectiveV3+":")
 	repaired := r.Reason == "targeted_repair" || strings.HasPrefix(r.Reason, selectiveV3+":repair:")
+	if r.Mode == "manual" {
+		r.Mode = "required"
+	}
 	return r == policyRoute(m, d, repaired, v3)
 }

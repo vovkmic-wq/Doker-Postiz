@@ -30,3 +30,14 @@ func TestSimilarityAgainstPython(t *testing.T) {
 		t.Fatal("threshold")
 	}
 }
+
+func TestReorderedIncident(t *testing.T) {
+	a := "В 23:30 начали ремонт трубопровода диаметром 400 мм. Жителей Васильевского острова предупредили об ограничении отопления до 20:30."
+	b := "Теплоснабжение домов Васильевского острова восстановят к 20:30. С 23:30 специалисты меняют участок трубопровода диаметром 400 мм."
+	if !needsCluster(a, b) || !needsCluster(b, a) {
+		t.Fatal("missed reordered incident")
+	}
+	if needsCluster(a, "Концерт в 20:30, окончание в 23:30. В зале 400 зрителей.") {
+		t.Fatal("schedule alone")
+	}
+}

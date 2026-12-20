@@ -138,3 +138,24 @@ func TestStreaming(t *testing.T) {
 		}
 	}
 }
+
+func TestReserveGateway(t *testing.T) {
+	t.Setenv("NEWS_MINISTRAL", "reserve")
+	g := settings(t)
+	g.remote = &http.Client{Transport: fake(func(*http.Request) (*http.Response, error) { t.Fatal("reserve contacted"); return nil, nil })}
+	g.local = &http.Client{Transport: fake(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"data":[{"id":"qwen35-9b"}]}`))}, nil
+	})}
+	for _, path := range []string{"/health/ready", "/v1/models"} {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Set("Authorization", "Bearer "+g.token)
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, r)
+		if w.Code != 200 || strings.Contains(w.Body.String(), reviewer) {
+			t.Fatal(path, w.Code, w.Body.String())
+		}
+	}
+	if w := post(g, g.token, `{"model":"qwen25-coder-7b","messages":[{"role":"user","content":"test"}]}`); w.Code != 403 {
+		t.Fatal(w.Code)
+	}
+}

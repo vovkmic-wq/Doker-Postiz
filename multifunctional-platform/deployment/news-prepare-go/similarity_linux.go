@@ -8,7 +8,39 @@ import (
 
 var clusterNumber = regexp.MustCompile(`\p{Nd}+(?:[.,]\p{Nd}+)*`)
 
+var incidentClock = regexp.MustCompile(`\b(?:[01]?[0-9]|2[0-3]):[0-5][0-9]\b`)
+var incidentNumber = regexp.MustCompile(`\b[0-9]{3,}\b`)
+var incidentWord = regexp.MustCompile(`\p{L}{7,}`)
+
+// Candidate selection only. Distinct shared details trigger the existing
+// rights-checked comparison, never an automatic duplicate decision.
+func sharedDetails(pattern *regexp.Regexp, a, b string, limit int) bool {
+	seen := make(map[string]bool)
+	for _, v := range pattern.FindAllString(a, -1) {
+		seen[v] = true
+	}
+	if len(seen) < limit {
+		return false
+	}
+	for _, v := range pattern.FindAllString(b, -1) {
+		if seen[v] {
+			delete(seen, v)
+			limit--
+			if limit == 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func needsCluster(text, other string) bool {
+	if strings.Contains(text, ":") && strings.Contains(other, ":") &&
+		sharedDetails(incidentClock, text, other, 2) &&
+		sharedDetails(incidentNumber, text, other, 1) &&
+		sharedDetails(incidentWord, strings.ToLower(text), strings.ToLower(other), 4) {
+		return true
+	}
 	if parserSignal(text) != parserSignal(other) {
 		numbers := map[string]bool{}
 		for _, n := range clusterNumber.FindAllString(text, -1) {

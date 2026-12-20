@@ -63,6 +63,12 @@ func versionedRepairPlan(m Material, a Raw, v3, batch bool) (obj, int) {
 		}
 		previous := sha(canon(a))
 		a, grouped := positionalLinks(a, v3)
+		// A missing row invalidates the shape before per-sentence checks.
+		// Request links only, within the same single repair budget.
+		if v3 && batch && failure == quoteErr && len(a.Segments) <= 3 &&
+			len(a.Links) > 0 && len(a.Links)+1 == len(a.Segments) {
+			return obj{"failure": linkConflict, "fragments": parts, "segments": a.Segments, "evidence_ids": a.Links, "previous_sha256": previous}, len(a.Links)
+		}
 		if (grouped || v3 && batch) && failure.Error() == "NEWS_RU_SENTENCE_COPIED" {
 			var refs []Support
 			var copies []Segment
@@ -158,7 +164,14 @@ func versionedRepairResult(m Material, a Raw, raw []byte, v3, batch bool) (Raw, 
 		a.Segments = append([]Segment(nil), a.Segments...)
 		a.Links = reply.Links
 		for i, row := range a.Links {
-			if len(row) == 0 || len(old[i]) == 0 || (old[i][0] == a.Segments[i].EvidenceID && !slices.Equal(row, old[i])) {
+			if len(row) == 0 {
+				return Raw{}, false
+			}
+			if i >= len(old) {
+				if row[0] != a.Segments[i].EvidenceID {
+					return Raw{}, false
+				}
+			} else if len(old[i]) == 0 || (old[i][0] == a.Segments[i].EvidenceID && !slices.Equal(row, old[i])) {
 				return Raw{}, false
 			}
 			a.Segments[i].EvidenceID = row[0]

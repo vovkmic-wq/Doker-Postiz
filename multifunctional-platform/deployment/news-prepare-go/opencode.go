@@ -170,6 +170,11 @@ var sid = regexp.MustCompile("^ses[a-zA-Z0-9_-]+$")
 var languagePrompt string
 
 func (c *OpenCode) renderRequest(model, op string, input []byte) (string, error) {
+	if op == "draft" && c.v3 {
+		if hint, present := parseDoc(input)["evidence_format"]; present && hint != legacySelectiveEvidenceFormat && (hint != selectiveEvidenceFormat || sha([]byte(selectiveEvidenceFormat)) != "282ce16048df471005328b955afa275488b15013b1f17028e988733dc5a5fee1") {
+			return "", ErrAdmission
+		}
+	}
 	prompt, err := c.fullRequest(model, op, input)
 	if err != nil || c.facts == nil || model != Writer {
 		return prompt, err
@@ -350,7 +355,12 @@ func (c *OpenCode) CheckVersion(ctx context.Context) error {
 	return nil
 }
 
+func reserved() bool { return os.Getenv("NEWS_MINISTRAL") == "reserve" }
+
 func (c *OpenCode) Generate(ctx context.Context, model, op string, input []byte, receipt *Completion) ([]byte, error) {
+	if reserved() && model == Reviewer {
+		return nil, ErrScope
+	}
 	if receipt == nil {
 		return nil, ErrAdmission
 	}

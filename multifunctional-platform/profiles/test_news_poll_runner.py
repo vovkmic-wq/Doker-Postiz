@@ -538,3 +538,47 @@ def test_classifies_403_without_retrying_restricted_pages(monkeypatch, tmp_path,
         assert calls == [str(paths[0])]
     finally:
         client.close()
+
+
+@pytest.mark.parametrize("locked, rows, expected", [
+    (False, [("old",)], "worker_active"),
+    (True, [], "no_unique_lease"),
+    (True, [("old",), ("other",)], "no_unique_lease"),
+    (True, [("old",)], "reconciled"),
+])
+def test_busy_only_reconciles_one_durable_poll(monkeypatch, locked, rows, expected):
+    calls = []
+
+    class Control:
+        def execute(self, query, args):
+            assert "state='active'" in query and args == ("news-channel", "one")
+            return self
+
+        def fetchall(self):
+            return rows
+
+    def lock(db, **kw):
+        calls.append("lock" if kw["acquire"] else "unlock")
+        return locked
+
+    def reconcile(control, news, **kw):
+        assert kw["poll_id"] == "old" and kw["source_id"] == "one"
+        calls.append("reconcile")
+        return {"status": "reconciled", "reason": "lease_finish_confirmed"}
+
+    def poll(**kwargs):
+        calls.append("poll")
+        return {"status": "storage_blocked", "source_id": "one", "error_code": "source_busy"}
+
+    monkeypatch.setattr("news_poll_worker._poll_lock", lock)
+    monkeypatch.setattr("news_poll_reconciliation.reconcile_poll_lease", reconcile)
+    result, = run_cycle(
+        instance_id="news-channel", launch_max_concurrency=1, control_connect=lambda: nullcontext(Control()),
+        news_connect=lambda: nullcontext(object()), http_factory=lambda: type("HTTP", (), {"close": lambda self: None})(),
+        raw_store=object(), source_root=Path("."), poll=poll,
+        authorization_loader=lambda *_: ({"config": {}, "revision": "pinned"},
+                                         {"state": "polling", "source_ids": ["one"]}),
+    )
+    assert result["reconciliation"]["status"] == expected
+    assert result["status"] == "storage_blocked"
+    assert calls == ["poll", "lock"] + (["reconcile"] if expected == "reconciled" else []) + (["unlock"] if locked else [])

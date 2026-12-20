@@ -172,6 +172,9 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	diagnosis := map[string]any{"expected_language": "ru", "parser_signal": t.Source.Language, "title": t.Source.Title, "text": t.Source.Text}
 	policy, ok := w.Journal.(interface{ Selective() bool })
 	selective := ok && policy.Selective()
+	if reserved() && !selective {
+		return ErrScope
+	}
 	for _, step := range [][2]string{{Writer, "language"}, {Reviewer, "language_review"}} {
 		if selective && step[0] == Reviewer {
 			continue
@@ -247,6 +250,9 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 					candidate = changed
 				}
 				if _, failure := projectCurrent(t.Source, candidate, v3); failure != nil {
+					if reserved() {
+						return reject(failure.Error())
+					}
 					// Diagnostic review cannot override a failed fact check.
 					candidate, _ = positionalLinks(candidate, v3)
 					if _, err := call(Reviewer, "verify", disputeContext(t.Source, candidate, failure.Error())); err != nil {
@@ -279,6 +285,9 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	}
 	if selective && policyRoute(t.Source, draft, repaired, v3).Mode == "skipped" {
 		return finish("completed", &draft)
+	}
+	if reserved() {
+		return finish("review_required", &draft)
 	}
 	r, e := call(Reviewer, "verify", reviewContext(t.Source, draft))
 	if e != nil {

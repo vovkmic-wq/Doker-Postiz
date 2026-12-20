@@ -277,6 +277,34 @@ func checkQueue(t *testing.T, ctx context.Context, db *sql.DB, task Task, makeJo
 			t.Fatal("route readback", n, err)
 		}
 	})
+	t.Run("reserve_manual", func(t *testing.T) {
+		t.Setenv("NEWS_MINISTRAL", "reserve")
+		c := reviewCase{SourceTitle: "Железнодорожное сообщение в Петербурге", Title: "В город прибыл поезд", First: "В город прибыл пассажирский поезд.", Second: "Состав останется на станции до утра.", Anchor1: "Пассажирский поезд прибыл в город.", Anchor2: "Состав останется на станции до вечера."}
+		c.Source = c.Anchor1 + " " + c.Anchor2
+		obs := sha([]byte("reserve-manual"))
+		exec(`INSERT INTO editorial_news.observations VALUES('test','r','reserve',$1,'https://example.invalid/news/49',$2,$3,null,to_timestamp(5),'new_event','summary',true,'[]','reserve-ext',$4)`, obs, c.SourceTitle, m.Published.Unix(), c.Source)
+		job := newJournal()
+		job.SelectiveReview = true
+		job.Binding = HubBinding{}
+		job.Store.Replay = func(_ context.Context, _ *sql.Tx, v DraftCommit) error {
+			if v.Route.Mode != "manual" || v.Review.Verified || v.Review.Issues != nil {
+				return Reconcile
+			}
+			return nil
+		}
+		current, err := job.SelectNext(ctx, task.Instance, NativeSettings{Channel: task.Channel, Sources: map[string]obj{"r": job.Store.Native}, ConfigID: "cfg", WindowDays: 7}, "", obs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		model := &syntheticModel{answer: Raw{Title: c.Title, Decision: "accept", Confidence: 0.99, Reasons: []string{}, Payload: map[string]int{}, Segments: []Segment{{c.First, 1}, {c.Second, 2}}}}
+		if err = job.Execute(ctx, model, current); err != nil || model.count != 3 {
+			t.Fatal(err, model.count)
+		}
+		err = db.QueryRowContext(ctx, `SELECT count(*) FROM editorial_news.prepare_claims c JOIN public.draft_revisions r ON r.draft_id=c.draft_id AND r.revision=c.draft_revision WHERE c.claim_id=$1 AND c.state='review_required' AND c.result->'publishable'='false'::jsonb AND c.result->'review_route'=r.payload::jsonb->'review_route' AND c.result->'review_route'->>'mode'='manual' AND c.result->'checks'->>0='EDITOR_REVIEW_REQUIRED'`, job.id).Scan(&n)
+		if err != nil || n != 1 {
+			t.Fatal("manual", n, err)
+		}
+	})
 	t.Run("v3_repair_without_reviewer", func(t *testing.T) {
 		obs := sha([]byte("v3-forecast"))
 		exec(`INSERT INTO editorial_news.observations VALUES('test','r','weather',$1,'https://example.invalid/news/47',$2,$3,null,to_timestamp(5),'new_event','summary',true,'[]','weather-ext',$4)`, obs, "Разгар зимы — в Петербурге потеплеет до +5 градусов", m.Published.Unix(), "Синоптики обещают дожди.")

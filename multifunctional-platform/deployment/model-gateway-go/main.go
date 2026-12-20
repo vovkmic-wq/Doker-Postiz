@@ -81,6 +81,7 @@ func models(ctx context.Context, c *http.Client, required ...string) bool {
 }
 func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	reserve := os.Getenv("NEWS_MINISTRAL") == "reserve"
 	fail := func(n int, code string) { reply(w, n, obj{"code": "MODEL_GATEWAY_" + code}) }
 	switch r.Method + " " + r.URL.Path {
 	case "GET /health/live":
@@ -88,7 +89,13 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case "GET /health/ready":
 		var ok bool
-		if g.local == nil {
+		if reserve {
+			c := g.local
+			if c == nil {
+				c = g.remote
+			}
+			ok = models(ctx, c, writer)
+		} else if g.local == nil {
 			ok = models(ctx, g.remote, writer, reviewer)
 		} else {
 			ok = models(ctx, g.remote, reviewer) && models(ctx, g.local, writer)
@@ -111,6 +118,9 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
 		rows := []obj{}
 		for _, id := range []string{reviewer, writer} {
+			if reserve && id == reviewer {
+				continue
+			}
 			rows = append(rows, obj{"id": id, "object": "model", "created": 0, "owned_by": "editorial-model-gateway"})
 		}
 		reply(w, 200, obj{"object": "list", "data": rows})
@@ -130,6 +140,10 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, ok := decode(body)
+	if reserve && m["model"] == reviewer {
+		fail(403, "REVIEWER_RESERVED")
+		return
+	}
 	if !ok || !valid(m, g.p) {
 		fail(422, "REQUEST_REJECTED")
 		return
@@ -259,7 +273,10 @@ func main() {
 	if !ok || !utf8.ValidString(token) || utf8.RuneCountInString(token) < 32 || strings.IndexFunc(token, unicode.IsSpace) >= 0 {
 		os.Exit(78)
 	}
-	g := &gateway{p: p, token: token, slots: make(chan struct{}, p.parallel), remote: client(os.Getenv("MODEL_GATEWAY_UPSTREAM_SOCKET"), "/run/model-upstream/llama-router.sock")}
+	g := &gateway{p: p, token: token, slots: make(chan struct{}, p.parallel)}
+	if os.Getenv("NEWS_MINISTRAL") != "reserve" || os.Getenv("MODEL_GATEWAY_LOCAL_QWEN_SOCKET") == "" {
+		g.remote = client(os.Getenv("MODEL_GATEWAY_UPSTREAM_SOCKET"), "/run/model-upstream/llama-router.sock")
+	}
 	if path := os.Getenv("MODEL_GATEWAY_LOCAL_QWEN_SOCKET"); path != "" {
 		g.local = client(path, "/run/local-qwen/qwen.sock")
 	}

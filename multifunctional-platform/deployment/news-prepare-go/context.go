@@ -1,12 +1,19 @@
 package prepare
 
 import (
+	_ "embed"
 	"reflect"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
 
-const selectiveEvidenceFormat = "Один ключ evidence_id на предложение. Для двух опор одного предложения укажи evidence_id: 1 и evidence_ids: [[1,2]]. Для двух предложений с разными опорами используй [[1],[2]]. Если состав проекта или участники указаны в соседних фрагментах, включи обе опоры для каждого такого факта, например [[1,2],[6,7]]. Сохраняй уточнения о категории транспорта и стадии проекта. Подставь реальные номера фрагментов."
+//go:embed prompts/focused_evidence.md
+var focusedEvidence string
+
+var selectiveEvidenceFormat = strings.TrimSpace(focusedEvidence)
+
+const legacySelectiveEvidenceFormat = "Один ключ evidence_id на предложение. Для двух опор одного предложения укажи evidence_id: 1 и evidence_ids: [[1,2]]. Для двух предложений с разными опорами используй [[1],[2]]. Если состав проекта или участники указаны в соседних фрагментах, включи обе опоры для каждого такого факта, например [[1,2],[6,7]]. Сохраняй уточнения о категории транспорта и стадии проекта. Подставь реальные номера фрагментов."
 
 func selectiveDraftContext(m Material, parts map[string]string, channel map[string]any) map[string]any {
 	input := draftContext(m, parts, channel)

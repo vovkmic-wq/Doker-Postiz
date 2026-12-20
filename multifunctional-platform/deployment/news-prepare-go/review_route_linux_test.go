@@ -63,3 +63,17 @@ func TestSelectiveRoute(t *testing.T) {
 		}
 	}
 }
+
+func TestReserveWorker(t *testing.T) {
+	t.Setenv("NEWS_MINISTRAL", "reserve")
+	for _, c := range ordinaryCases() {
+		m, d := routeCase(c)
+		raw := Raw{Title: d.Title, Decision: "accept", Confidence: 0.99, Reasons: []string{}, Payload: map[string]int{}, Segments: []Segment{{c.First, 1}, {c.Second, 2}}}
+		j := selectiveJournal{&journal{mode: "reject", raw: canon(raw)}}
+		worker := Worker{j, j, j, time.Now}
+		task := Task{obj{"quality": obj{"min_relevance": 0.8}}, "test", "obs", "ok", "revision", m}
+		if err := worker.Prepare(context.Background(), task); err != nil || j.calls != 3 || c.Expected && j.state != "completed" || !c.Expected && j.state != "review_required" {
+			t.Fatal(c.ID, err, j.calls, j.state)
+		}
+	}
+}

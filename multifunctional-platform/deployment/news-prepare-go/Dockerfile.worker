@@ -1,4 +1,5 @@
 FROM scratch
+ENV NEWS_MINISTRAL=reserve
 LABEL org.opencontainers.image.version="0.15.28"
 COPY --chmod=0555 worker /usr/local/bin/news-prepare-go
 USER 10001:10001

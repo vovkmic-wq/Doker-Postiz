@@ -74,7 +74,13 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 	if selective {
 		route = policyRoute(m, d.Draft, present["repair.intent.json"] || present["repair.receipt.json"], client.v3)
 	}
-	if d.Route != route || route.Mode == "skipped" && (d.Review.Verified || d.Review.Issues != nil) {
+	if d.Route.Mode == "manual" && route.Mode == "required" {
+		if len(d.Checks) != 1 || d.Checks[0] != "EDITOR_REVIEW_REQUIRED" {
+			return Reconcile
+		}
+		route.Mode = "manual"
+	}
+	if d.Route != route || (route.Mode == "skipped" || route.Mode == "manual") && (d.Review.Verified || d.Review.Issues != nil) {
 		return Reconcile
 	}
 	parts, e := Numbered(m.Text)
@@ -85,7 +91,7 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 	if !selective {
 		inputs["language_review"] = inputs["language"]
 	}
-	if route.Mode != "skipped" {
+	if route.Mode != "skipped" && route.Mode != "manual" {
 		inputs["verify"] = reviewContext(m, d.Draft)
 	}
 	steps := operations
@@ -117,9 +123,14 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 		// Old V3 claims used the original two-segment budget. Only select the
 		// new representation on an exact match to the recorded input digest.
 		if e == nil && op == "draft" && selective && client.v3 {
-			current, err := json.Marshal(selectiveDraftContext(m, parts, t.Channel))
-			if err == nil && parseDoc(intent)["input_sha256"] == sha(current) {
-				data = current
+			candidate := selectiveDraftContext(m, parts, t.Channel)
+			for _, hint := range []string{selectiveEvidenceFormat, legacySelectiveEvidenceFormat} {
+				candidate["evidence_format"] = hint
+				current, err := json.Marshal(candidate)
+				if err == nil && parseDoc(intent)["input_sha256"] == sha(current) {
+					data = current
+					break
+				}
 			}
 		}
 		if e != nil || !reflect.DeepEqual(parseDoc(intent), obj{"claim_id": id, "operation": op, "input_sha256": sha(data)}) {
