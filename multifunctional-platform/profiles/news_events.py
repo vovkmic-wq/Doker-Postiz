@@ -11,6 +11,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 CLUSTER_WINDOW_SECONDS = 48 * 60 * 60
 SIMILARITY_THRESHOLD = 0.86
+MESSENGER_MIRROR_WINDOW_SECONDS = 30 * 60
 MAX_HISTORY = 500
 MAX_TITLE_CHARS = 2_000
 MAX_TEXT_CHARS = 20_000
@@ -74,6 +75,17 @@ def _similarity(left: dict[str, str], right: dict[str, str]) -> float:
     title = jaccard(left["title"], right["title"])
     body = jaccard(left["text"], right["text"])
     return 0.7 * title + 0.3 * body
+
+
+def _messenger_lead(title: str, text: str) -> str:
+    """Вернуть содержательный абзац после строки заголовка, сохраняя знаки и числа."""
+    header, _, body = text.partition("\n")
+    if header.strip() != title.strip() or len(set(_normalize(title).split())) < 5:
+        return ""
+    lead = body.strip().partition("\n")[0].strip()
+    if len(lead) < 80 or len(set(_normalize(lead).split())) < 10:
+        return ""
+    return lead
 
 
 def plan_news_observation(
@@ -149,6 +161,15 @@ def plan_news_observation(
     }
 
     matches: list[tuple[dict[str, Any], str, float]] = []
+    # У зеркал Telegram и MAX длинное продолжение может снизить сходство
+    # полного текста. Совпадение начала связывает события, но не издателей.
+    other_kind = {"telegram": "max", "max": "telegram"}.get(source.get("kind"))
+    mirror_sources = set()
+    lead = ""
+    if profile["profile"] == "news" and other_kind and similarity_threshold <= SIMILARITY_THRESHOLD:
+        lead = _messenger_lead(title, text)
+        mirror_sources = {row["source_id"] for row in profile["sources"]
+                          if row.get("kind") == other_kind}
     history_text_limit = MAX_NEWS_RU_RSS_ORIGINAL_CHARS if profile["profile"] == "news" else MAX_TEXT_CHARS
     for prior in history:
         if not isinstance(prior, dict) or "event_id" not in prior:
@@ -176,6 +197,11 @@ def plan_news_observation(
             matches.append((prior, "exact_identity", similarity))
         elif same_content or (same_published_window and similarity >= similarity_threshold):
             matches.append((prior, "content_similarity", similarity))
+        elif (lead and same_published_window and prior.get("source_id") in mirror_sources
+              and abs(published_at - prior["published_at"]) <= MESSENGER_MIRROR_WINDOW_SECONDS
+              and title.strip() == prior_title.strip()
+              and lead == _messenger_lead(prior_title, prior_text)):
+            matches.append((prior, "messenger_mirror", similarity))
 
     event_ids = {row[0]["event_id"] for row in matches if row[0]["event_id"] is not None}
     if len(event_ids) > 1 or any(row[0]["event_id"] is None for row in matches):

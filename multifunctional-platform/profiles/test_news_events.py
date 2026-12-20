@@ -41,6 +41,69 @@ def stored(plan):
     return {**plan["observation"], "event_id": plan["event_id"]}
 
 
+def messenger_pair():
+    profile = profile_with_sources()
+    profile["sources"] = [
+        {"source_id": "wire-a", "kind": "telegram"},
+        {"source_id": "wire-a-copy", "kind": "max"},
+    ]
+    title = "В Петербурге открыли новый пешеходный мост"
+    lead = "Жители Приморского района теперь могут пешком добраться до станции метро через парк."
+    extra = (" На торжественной церемонии выступили музыканты городского оркестра. "
+             "Проект благоустройства включал установку освещения, скамеек, урн, ограждения, "
+             "укладку плитки, озеленение набережной, ремонт тротуара и обустройство велодорожки.")
+    first = candidate(title=title, text=title + "\n\n" + lead, url="https://t.me/wire/70")
+    second = candidate(source_id="wire-a-copy", external_id="mirror", title=title,
+                       text=title + "\n" + lead + "\n" + extra,
+                       url="https://max.ru/wire/post", published_at=1600)
+    return profile, first, second
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_messenger_mirrors_share_event_but_keep_distinct_observations(reverse):
+    profile, first, second = messenger_pair()
+    if reverse:
+        first, second = second, first
+    initial = plan_news_observation(profile, [], first)
+    result = plan_news_observation(profile, [stored(initial)], second)
+    assert result["decision"] == "related_event_observation"
+    assert result["event_id"] == initial["event_id"]
+    assert result["observation"]["observation_id"] != initial["observation"]["observation_id"]
+    assert result["observation"]["url"] == second["url"]
+    assert result["independent_publisher_groups"] == []
+    assert result["related_observation_ids"] == [initial["observation"]["observation_id"]]
+
+
+@pytest.mark.parametrize("change", ["different_lead", "generic", "late", "rss", "strict"])
+def test_messenger_mirror_needs_specific_lead_and_close_publication_times(change):
+    profile, first, second = messenger_pair()
+    options = {}
+    if change == "different_lead":
+        second["text"] = second["text"].replace("могут", "не могут")
+    elif change == "generic":
+        lead = first["text"].splitlines()[-1]
+        for item in (first, second):
+            item["text"] = item["text"].replace(lead, "Подробности ниже.")
+    elif change == "late":
+        second["published_at"] += 7200
+    elif change == "rss":
+        profile["sources"][1]["kind"] = "rss"
+    else:
+        options["similarity_threshold"] = 1
+    initial = plan_news_observation(profile, [], first)
+    result = plan_news_observation(profile, [stored(initial)], second, **options)
+    assert result["decision"] == "new_event"
+
+
+def test_messenger_mirror_keeps_numeric_conflict_for_review():
+    profile, first, second = messenger_pair()
+    second["text"] += " Установили 30 фонарей."
+    initial = plan_news_observation(profile, [], first)
+    result = plan_news_observation(profile, [stored(initial)], second)
+    assert result["decision"] == "conflict_review"
+    assert result["fact_conflict"] is True
+
+
 def test_new_event_plan_is_stable_and_normalizes_tracking_parameters():
     profile = profile_with_sources()
     first = plan_news_observation(profile, [], candidate())
