@@ -33,6 +33,26 @@ type Support struct {
 	Quote string `json:"quote"`
 }
 
+// Only split a redundant flat list when each position independently
+// identifies exactly the same primary fragment. Keep the receipt immutable.
+func positionalLinks(a Raw, v3 bool) (Raw, bool) {
+	n := len(a.Segments)
+	if !v3 || n < 2 || n > 3 || len(a.Links) != 1 || len(a.Links[0]) != n {
+		return a, false
+	}
+	rows := make([][]int, n)
+	seen := map[int]bool{}
+	for i, id := range a.Links[0] {
+		if id <= 0 || seen[id] || id != a.Segments[i].EvidenceID {
+			return a, false
+		}
+		rows[i] = []int{id}
+		seen[id] = true
+	}
+	a.Links = rows
+	return a, true
+}
+
 func disputeContext(m Material, a Raw, reason string) obj {
 	d := Draft{Title: a.Title}
 	parts, _ := numberedSource(m.Text, false)

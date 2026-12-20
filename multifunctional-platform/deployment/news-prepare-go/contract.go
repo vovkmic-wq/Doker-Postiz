@@ -210,6 +210,7 @@ func Project(m Material, raw Raw) (Draft, error) {
 }
 
 func projectPolicy(m Material, raw Raw, v3 bool) (Draft, error) {
+	raw, _ = positionalLinks(raw, v3)
 	invalid := errors.New("NEWS_RU_DRAFT_RAW_INVALID")
 	u, err := url.Parse(m.URL)
 	linked := raw.Links != nil

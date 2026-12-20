@@ -241,6 +241,7 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 				}
 				if _, failure := projectCurrent(t.Source, candidate, v3); failure != nil {
 					// Diagnostic review cannot override a failed fact check.
+					candidate, _ = positionalLinks(candidate, v3)
 					if _, err := call(Reviewer, "verify", disputeContext(t.Source, candidate, failure.Error())); err != nil {
 						return err
 					}

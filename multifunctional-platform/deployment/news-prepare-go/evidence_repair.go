@@ -11,6 +11,11 @@ var repairPrompt string
 //go:embed prompts/title_repair.md
 var titleRepairPrompt string
 
+//go:embed prompts/grouped_repair.md
+var groupedRepairPrompt string
+
+const groupCopied = "NEWS_RU_GROUP_COPIED"
+
 const titleNumberMissing = "NEWS_RU_TITLE_NUMBER_MISSING_IN_BODY"
 
 func repairInstruction() string { return strings.TrimSpace(repairPrompt) }
@@ -46,6 +51,23 @@ func repairPlan(m Material, a Raw, v3 bool) (obj, int) {
 		if err != nil {
 			return nil, -1
 		}
+		previous := sha(canon(a))
+		a, grouped := positionalLinks(a, v3)
+		if grouped && failure.Error() == "NEWS_RU_SENTENCE_COPIED" {
+			var refs []Support
+			for i, s := range a.Segments {
+				q, err := linkedEvidence(m, a, parts, i)
+				if err != nil {
+					return nil, -1
+				}
+				if normal(s.Text) == normal(q) {
+					refs = append(refs, Support{s.EvidenceID, q})
+				}
+			}
+			if len(refs) == len(a.Segments) {
+				return obj{"failure": groupCopied, "support": refs, "segments": a.Segments, "previous_sha256": previous}, len(a.Segments) + 1
+			}
+		}
 		var body []string
 		for i, s := range a.Segments {
 			body = append(body, s.Text)
@@ -55,13 +77,13 @@ func repairPlan(m Material, a Raw, v3 bool) (obj, int) {
 			}
 			q, err := linkedEvidence(m, a, parts, i)
 			if err != nil || (v3 && !signedValuesMatch(s.Text, q)) || modeEvidence(s.Text, q) != nil || strings.Contains(normal(m.Text), normal(s.Text)) || (partial.MatchString(strings.ToLower(q)) && !partial.MatchString(strings.ToLower(s.Text))) {
-				return obj{"failure": failure.Error(), "support": refs, "sentence": s, "original": m.Text, "previous_sha256": sha(canon(a))}, i
+				return obj{"failure": failure.Error(), "support": refs, "sentence": s, "original": m.Text, "previous_sha256": previous}, i
 			}
 		}
 		// Последний индекс за пределами предложений обозначает только заголовок.
 		text := strings.Join(body, "\n\n")
 		if failure == quoteErr && (!factNumbers(a.Title, text) || (v3 && !signedValuesMatch(a.Title, text))) {
-			return obj{"failure": titleNumberMissing, "title": a.Title, "segments": a.Segments, "previous_sha256": sha(canon(a))}, len(a.Segments)
+			return obj{"failure": titleNumberMissing, "title": a.Title, "segments": a.Segments, "previous_sha256": previous}, len(a.Segments)
 		}
 		return nil, -1
 	}
@@ -92,6 +114,22 @@ func applyRepair(m Material, a Raw, raw []byte) (Raw, bool) {
 
 func repairResult(m Material, a Raw, raw []byte, v3 bool) (Raw, bool) {
 	_, idx := repairPlan(m, a, v3)
+	if v3 && idx == len(a.Segments)+1 {
+		var response struct {
+			Texts []string `json:"texts"`
+		}
+		if !strictObject(raw, &response) || len(response.Texts) != len(a.Segments) {
+			return Raw{}, false
+		}
+		a.Segments = append([]Segment(nil), a.Segments...)
+		for i, s := range response.Texts {
+			if strings.TrimSpace(s) == "" || strings.ContainsAny(s, "\r\n") {
+				return Raw{}, false
+			}
+			a.Segments[i].Text = s
+		}
+		return a, true
+	}
 	var replacement struct {
 		Text string `json:"text"`
 	}

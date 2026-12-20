@@ -97,8 +97,11 @@ func TestDisposablePG(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if _, e = db.ExecContext(ctx, "SELECT pg_terminate_backend($1)", a.pid); e != nil {
-		t.Fatal(e)
+	// A dispatched termination signal does not prove that the old session
+	// has exited and released its advisory lock. Require both before takeover.
+	var exited bool
+	if e = db.QueryRowContext(ctx, "SELECT pg_terminate_backend($1, 5000)", a.pid).Scan(&exited); e != nil || !exited {
+		t.Fatal("previous backend did not exit", e)
 	}
 	for a.Check(ctx) == nil {
 		if ctx.Err() != nil {
