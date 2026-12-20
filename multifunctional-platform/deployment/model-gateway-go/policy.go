@@ -242,6 +242,21 @@ func project(m obj, p policy) {
 		return
 	}
 	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(prefix)))
+	if hash == "aa963b6708b1decbb9a22d798141aaea64583d74a6acf0838be9001c9071f6a8" && m["model"] == writer && data["news_ru_draft_contract_version"] == "news-ru-draft-segments-v18" {
+		format := linkedFormat()
+		contract := format["json_schema"].(obj)
+		contract["name"] = "news_selective_v3"
+		limit := p.models[writer]
+		if v, ok := m["max_tokens"]; ok {
+			limit = integer(v, 1, limit)
+		}
+		m["max_tokens"] = min(limit, 512)
+		props := contract["schema"].(obj)["properties"].(obj)
+		props["segments"].(obj)["maxItems"] = 3
+		props["evidence_ids"].(obj)["maxItems"] = 3
+		m["response_format"] = format
+		return
+	}
 	if hash == "175b1832e4dc405a0b2c1359929d57ac4b70222ad1a22088ea2e22d2e685632a" && m["model"] == writer && data["news_ru_draft_contract_version"] == "news-ru-draft-segments-v18" {
 		m["response_format"] = linkedFormat()
 		return
