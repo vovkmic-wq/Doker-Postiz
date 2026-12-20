@@ -172,6 +172,9 @@ func run() error {
 	if len(os.Args) == 2 && (os.Args[1] == "verify-current" || os.Args[1] == "verify-next") {
 		return verifyCLI(os.Args[1] == "verify-current")
 	}
+	if len(os.Args) == 2 && os.Args[1] == "restore-check" {
+		return restoreCheck()
+	}
 	if len(os.Args) == 2 && (os.Args[1] == "inputs-next" || os.Args[1] == "inputs-check") {
 		return inputs(os.Args[1] == "inputs-check")
 	}
