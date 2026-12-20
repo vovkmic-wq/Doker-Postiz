@@ -5,8 +5,8 @@ import (
 	"compress/zlib"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
-	"strconv"
 	"time"
 )
 
@@ -24,13 +24,6 @@ exec(compile(raw,str(path),'exec'),n)
 op,arg=sys.argv[2:]
 if op=='control':
  os.execv('/usr/bin/docker',['docker',*n['args'][1:],n['img'],'-B','-c',n['agent'],arg])
-elif op=='prepare':
- # Dry run must use guard(), not the unpaused no_holds() preview.
- with open(os.devnull,'r+b',buffering=0) as null:
-  n['barrier_process']=types.SimpleNamespace(stdin=null,stdout=null)
-  n['prepare'](n['Local'],revision=int(arg),policy_sha=n['POLICY'],code_commit=n['COMMIT'])
-elif op=='probe':
- n['prepare'](n['Local'],revision=65,policy_sha=n['POLICY'],code_commit=n['COMMIT'])
 else:
  raise SystemExit(2)
 `
@@ -52,13 +45,43 @@ func controlTool(identity string) *exec.Cmd {
 	return exec.Command("/usr/bin/python3", "-I", "-B", "-c", checkpointAdapter, inspectScript, "control", identity)
 }
 func prepareTool(revision int64, probe bool) ([]byte, error) {
-	op := "prepare"
-	if probe {
-		op = "probe"
+	cp := "news-vm113-" + switchToken()[:12]
+	pkg, report, e := livePackage(cp, revision, nil, probe)
+	if e != nil || probe {
+		return report, e
+	}
+	parent, e := switchDir(jobs, true)
+	if e != nil {
+		return nil, e
+	}
+	defer parent.Close()
+	if e = os.Mkdir(jobs+"/"+cp, 0700); e != nil {
+		return nil, e
+	}
+	dir, e := switchDir(jobs+"/"+cp, true)
+	if e != nil {
+		return nil, e
+	}
+	defer dir.Close()
+	if e = restoreFile(dir, "package.json", pkg); e != nil {
+		return nil, e
+	}
+	return report, parent.Sync()
+}
+func dryEngine(request []byte) ([]byte, error) {
+	var input bytes.Buffer
+	writer := zlib.NewWriter(&input)
+	if _, e := writer.Write(request); e != nil {
+		return nil, e
+	}
+	if e := writer.Close(); e != nil {
+		return nil, e
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 135*time.Second)
 	defer cancel()
-	raw, e := exec.CommandContext(ctx, "/usr/bin/python3", "-I", "-B", "-c", checkpointAdapter, inspectScript, op, strconv.FormatInt(revision, 10)).Output()
+	cmd := exec.CommandContext(ctx, "/usr/bin/python3", "-I", "-B", "-c", engineAdapter, inspectScript, "CAPTURE_ENTRY")
+	cmd.Stdin = &input
+	raw, e := cmd.Output()
 	if e != nil || len(raw) > 65536 {
 		return nil, errors.New("CHECKPOINT_PREPARE_FAILED")
 	}

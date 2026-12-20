@@ -77,7 +77,7 @@ func captureValue(dec *json.Decoder, depth int) (any, error) {
 	}
 }
 
-func CaptureResult(raw []byte) ([]byte, error) {
+func captureDocument(raw []byte) (document, error) {
 	if !utf8.Valid(raw) {
 		return nil, invalidInputs
 	}
@@ -91,6 +91,25 @@ func CaptureResult(raw []byte) ([]byte, error) {
 		return nil, invalidInputs
 	}
 	d := object(value)
+	if d == nil {
+		return nil, invalidInputs
+	}
+	return d, nil
+}
+
+func DryReport(raw []byte) ([]byte, error) {
+	d, e := captureDocument(raw)
+	if e != nil || d["mode"] != "dry" || d["capture_performed"] != false || number(d["writers"]) != 7 || number(d["components"]) != 14 {
+		return nil, invalidInputs
+	}
+	return canonical(d), nil
+}
+
+func CaptureResult(raw []byte) ([]byte, error) {
+	d, e := captureDocument(raw)
+	if e != nil {
+		return nil, e
+	}
 	if d["mode"] != "capture" || d["outcome"] != "captured" || d["capture_state"] != "captured_unsigned" ||
 		number(d["writers"]) != 7 || number(d["components"]) != 14 || number(d["quiescence_checks"]) != 28 {
 		return nil, invalidInputs

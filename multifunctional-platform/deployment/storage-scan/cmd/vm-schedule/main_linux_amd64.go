@@ -169,6 +169,9 @@ func schedule(read func(string) ([]byte, error), now time.Time, verified bool) (
 	return d, nil
 }
 func run() error {
+	if len(os.Args) == 2 && os.Args[1] == "binding-check" {
+		return bindingCheck()
+	}
 	if len(os.Args) == 2 && (os.Args[1] == "verify-current" || os.Args[1] == "verify-next") {
 		return verifyCLI(os.Args[1] == "verify-current")
 	}
