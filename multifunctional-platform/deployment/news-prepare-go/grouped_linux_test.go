@@ -82,3 +82,28 @@ func TestV3GroupedReferences(t *testing.T) {
 		}
 	}
 }
+
+func TestExactCopySupport(t *testing.T) {
+	m := Material{ID: "test", Title: "В городе провели рейд", URL: "https://example.org/", Published: time.Now(), Text: "В городе провели проверку. Сведения опубликовало ведомство. Полиция выясняет обстоятельства. Пятерых подростков доставили в больницу."}
+	a := Raw{Title: m.Title, Decision: "accept", Confidence: .95, Reasons: []string{}, Payload: map[string]int{}, Segments: []Segment{{"В городе прошла проверка.", 1}, {"Пятерых подростков доставили в больницу.", 2}, {"Полиция выясняет обстоятельства.", 3}}, Links: [][]int{{1, 2, 3}}}
+	hash := sha(canon(a))
+	plan, i := repairPlan(m, a, true)
+	if plan["failure"] != groupCopied || i != 4 || plan["previous_sha256"] != hash {
+		t.Fatal("wrong correction plan", i)
+	}
+	refs := plan["support"].([]Support)
+	if len(refs) != 2 || refs[0].ID != 4 || refs[1].ID != 3 {
+		t.Fatal("wrong evidence")
+	}
+	b, ok := repairResult(m, a, []byte(`{"texts":["В больницу привезли пятерых подростков.","Обстоятельства проверяют сотрудники полиции."]}`), true)
+	if !ok || b.Segments[1].EvidenceID != 4 || b.Links[1][0] != 4 || sha(canon(a)) != hash {
+		t.Fatal("provenance")
+	}
+	if _, err := projectCurrent(m, b, true); err != nil {
+		t.Fatal(err)
+	}
+	m.Text += " Пятерых подростков доставили в больницу."
+	if p, _ := repairPlan(m, a, true); p["failure"] == groupCopied {
+		t.Fatal("ambiguous quote")
+	}
+}

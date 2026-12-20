@@ -2,7 +2,9 @@ package prepare
 
 import (
 	_ "embed"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -29,8 +31,80 @@ func validRepairPrompt() bool {
 	return sha([]byte(repairInstruction())) == "dc5382b9e0e8ab3e6a38d295f69f6fb6fdf491179cf0f14ca371c4c5a5582cd7"
 }
 
-// A plan alone does not establish a dependency between two events.
+var insideSettlement = regexp.MustCompile(` в (?:границах|пределах) насел[её]нн(?:ых пунктов|ого пункта) `)
+var outsideSettlement = regexp.MustCompile(` (?:за (?:границами|пределами)|вне границ) насел[её]нн(?:ых пунктов|ого пункта) `)
+
+var boundaryBreak = regexp.MustCompile(`[,;\n]+|\s+(?:а|но|и)\s+`)
+
+// Require an unambiguous clause for each action when both scopes occur.
+// The order of the supporting fragments need not match the paraphrase.
+func actionScope(text, action string) int {
+	scope := 0
+	for _, clause := range boundaryBreak.Split(strings.ToLower(text), -1) {
+		q := normal(clause)
+		if !strings.Contains(q, action) {
+			continue
+		}
+		in, out := insideSettlement.MatchString(q), outsideSettlement.MatchString(q)
+		if in == out {
+			return 0
+		}
+		current := 1
+		if out {
+			current = -1
+		}
+		if scope != 0 && scope != current {
+			return 0
+		}
+		scope = current
+	}
+	return scope
+}
+
+// A scope in one fragment cannot support an action from the opposite scope.
+func boundaryConflict(m Material, d Draft) bool {
+	source := normal(m.Text)
+	if !insideSettlement.MatchString(source) && !outsideSettlement.MatchString(source) {
+		return false
+	}
+	for _, claim := range d.Claims {
+		line, evidence := normal(claim.Text), normal(claim.Quote)
+		in, out := insideSettlement.MatchString(line), outsideSettlement.MatchString(line)
+		if in && !insideSettlement.MatchString(evidence) || out && !outsideSettlement.MatchString(evidence) {
+			return true
+		}
+		if in && out {
+			for _, action := range []string{" исключ", " распростран"} {
+				if strings.Contains(line, action) {
+					scope := actionScope(claim.Text, action)
+					if scope == 0 || scope != actionScope(claim.Quote, action) {
+						return true
+					}
+				}
+			}
+			continue
+		}
+		if !in && !out {
+			continue
+		}
+		for _, ref := range strings.Split(claim.Quote, "\n") {
+			q := normal(ref)
+			if out && insideSettlement.MatchString(q) || in && outsideSettlement.MatchString(q) {
+				for _, action := range []string{" исключ", " распростран"} {
+					if strings.Contains(line, action) && strings.Contains(q, action) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
 func unsupportedSequence(m Material, d Draft) bool {
+	if boundaryConflict(m, d) {
+		return true
+	}
 	source := normal(m.Title + " " + m.Text)
 	if !strings.Contains(source, " планируют ") || strings.Contains(source, " после ") || strings.Contains(source, " по завершении ") || strings.Contains(source, " вслед за ") {
 		return false
@@ -48,7 +122,50 @@ func repairInput(m Material, a Raw) (obj, int) {
 }
 
 func repairPlan(m Material, a Raw, v3 bool) (obj, int) {
-	return versionedRepairPlan(m, a, v3, true)
+	plan, idx, _ := currentRepair(m, a, v3)
+	return plan, idx
+}
+
+// Only an exact, unique whole fragment can replace a misplaced single
+// reference. Keep the original answer digest in the durable repair intent.
+func currentRepair(m Material, a Raw, v3 bool) (obj, int, Raw) {
+	plan, idx := versionedRepairPlan(m, a, v3, true)
+	if !v3 || a.Links == nil || len(a.Segments) > 3 {
+		return plan, idx, a
+	}
+	if _, err := projectCurrent(m, a, true); err == nil || err.Error() != "NEWS_RU_SENTENCE_COPIED" {
+		return plan, idx, a
+	}
+	b, _ := positionalLinks(a, true)
+	parts, err := numberedSource(m.Text, false)
+	if err != nil || len(b.Links) != len(b.Segments) {
+		return plan, idx, a
+	}
+	b.Segments = slices.Clone(b.Segments)
+	b.Links = slices.Clone(b.Links)
+	changed := false
+	for i, seg := range b.Segments {
+		if len(b.Links[i]) != 1 || b.Links[i][0] != seg.EvidenceID ||
+			parts[strconv.Itoa(seg.EvidenceID)] == "" || strings.Count(m.Text, seg.Text) != 1 {
+			continue
+		}
+		for id := 1; id <= len(parts); id++ {
+			if id != seg.EvidenceID && strings.TrimSpace(parts[strconv.Itoa(id)]) == seg.Text {
+				b.Links[i] = []int{id}
+				b.Segments[i].EvidenceID = id
+				changed = true
+				break
+			}
+		}
+	}
+	if changed {
+		next, pos := versionedRepairPlan(m, b, true, true)
+		if next["failure"] == groupCopied || next["failure"] == "NEWS_RU_SENTENCE_COPIED" {
+			next["previous_sha256"] = sha(canon(a))
+			return next, pos, b
+		}
+	}
+	return plan, idx, a
 }
 
 func versionedRepairPlan(m Material, a Raw, v3, batch bool) (obj, int) {
@@ -144,7 +261,8 @@ func applyRepair(m Material, a Raw, raw []byte) (Raw, bool) {
 }
 
 func repairResult(m Material, a Raw, raw []byte, v3 bool) (Raw, bool) {
-	return versionedRepairResult(m, a, raw, v3, true)
+	_, _, aligned := currentRepair(m, a, v3)
+	return versionedRepairResult(m, aligned, raw, v3, true)
 }
 
 func versionedRepairResult(m Material, a Raw, raw []byte, v3, batch bool) (Raw, bool) {

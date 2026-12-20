@@ -177,24 +177,34 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 				return Reconcile
 			}
 			if repair {
-				v, i := repairPlan(m, a, client.v3)
-				if client.v3 && v["failure"] == groupCopied {
+				v, i, aligned := currentRepair(m, a, client.v3)
+				if client.v3 {
 					intent, err := readJournal(dir, "repair.intent.json")
-					encoded, encodeErr := json.Marshal(v)
-					if err != nil || encodeErr != nil {
+					if err != nil {
 						return Reconcile
 					}
-					if parseDoc(intent)["input_sha256"] != sha(encoded) {
-						// Legacy claims still require the exact intent, receipt and prompt below.
+					want := parseDoc(intent)["input_sha256"]
+					matches := func() bool {
+						encoded, err := json.Marshal(v)
+						return err == nil && want == sha(encoded)
+					}
+					if !matches() {
+						aligned = a
+						v, i = versionedRepairPlan(m, a, true, true)
+					}
+					if !matches() && v["failure"] == groupCopied {
 						batch = false
 						v, i = versionedRepairPlan(m, a, true, false)
+					}
+					if !matches() {
+						return Reconcile
 					}
 				}
 				if i < 0 {
 					return Reconcile
 				}
 				inputs["repair"] = v
-				original = a
+				original = aligned
 			} else if !reflect.DeepEqual(a, d.Answer) {
 				return Reconcile
 			}
