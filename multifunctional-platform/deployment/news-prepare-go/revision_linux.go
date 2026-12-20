@@ -148,7 +148,7 @@ func storeRevision(ctx context.Context, db *sql.DB, leader Fence, d DraftCommit,
 	var empty RevisionReceipt
 	b, m := d.Binding, d.Material
 	skip := d.Route.Mode == "skipped"
-	if d.Route != (ReviewRoute{}) && d.Route != checkedRoute(m, d.Draft, d.Route.Reason == "targeted_repair") {
+	if d.Route != (ReviewRoute{}) && !matchesPolicyRoute(m, d.Draft, d.Route) {
 		return empty, Reconcile
 	}
 	if skip && (d.Review.Verified || d.Review.Issues != nil) {
@@ -157,7 +157,7 @@ func storeRevision(ctx context.Context, db *sql.DB, leader Fence, d DraftCommit,
 	if replay == nil || leader == nil || d.Checks == nil || b.Material == "" || b.Config == "" || b.Story == "" || b.Job == "" || m.ID != b.Material || d.Draft.Sources == nil || len(d.Draft.Sources) != 1 || d.Draft.Sources[0] != m.ID || (!skip && d.Review.Issues == nil) {
 		return empty, Reconcile
 	}
-	projected, e := Project(m, d.Answer)
+	projected, e := replayProjection(m, d.Answer, strings.HasPrefix(d.Route.Reason, selectiveV3+":"))
 	if e != nil || !reflect.DeepEqual(projected, d.Draft) {
 		return empty, Reconcile
 	}

@@ -17,8 +17,10 @@ func (c *PreparationCycle) Configure(ctx context.Context) error {
 	if c.Root != "/srv/editorial" || c.Base != "http://news-prepare-opencode:4108" || os.Getenv("EDITORIAL_OPENCODE_TRANSPORT") != "service_dns" {
 		return ErrScope
 	}
-	switch os.Getenv("NEWS_GO_REVIEW_MODE") {
-	case selectiveMode:
+	mode := os.Getenv("NEWS_GO_REVIEW_MODE")
+	c.V3 = mode == selectiveV3
+	switch mode {
+	case selectiveMode, selectiveV3:
 		c.Selective = true
 	case "all":
 		c.Selective = false

@@ -221,24 +221,25 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 		return reject("NEWS_RU_DRAFT_FOCUS_MISMATCH")
 	}
 	c, native := w.Models.(*OpenCode)
+	v3 := native && c.v3 && selective
 	if native && c.linked != (answer.Links != nil) {
 		return reject("NEWS_RU_DRAFT_RAW_INVALID")
 	}
-	draft, e := projectNew(t.Source, answer)
+	draft, e := projectCurrent(t.Source, answer, v3)
 	repaired := false
 	if native && c.numericEvidence && e != nil && (c.linked || e.Error() == "NEWS_RU_SENTENCE_COPIED") {
-		if input, idx := repairInput(t.Source, answer); idx >= 0 {
+		if input, idx := repairPlan(t.Source, answer, v3); idx >= 0 {
 			replacement, err := call(Writer, "repair", input)
 			if err != nil {
 				return err
 			}
-			changed, valid := applyRepair(t.Source, answer, replacement)
+			changed, valid := repairResult(t.Source, answer, replacement, v3)
 			if c.linked {
 				candidate := answer
 				if valid {
 					candidate = changed
 				}
-				if _, failure := projectNew(t.Source, candidate); failure != nil {
+				if _, failure := projectCurrent(t.Source, candidate, v3); failure != nil {
 					// Diagnostic review cannot override a failed fact check.
 					if _, err := call(Reviewer, "verify", disputeContext(t.Source, candidate, failure.Error())); err != nil {
 						return err
@@ -249,9 +250,9 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 			if !valid {
 				return reject("NEWS_RU_DRAFT_RAW_INVALID")
 			}
-			draft, e = projectNew(t.Source, changed)
+			draft, e = projectCurrent(t.Source, changed, v3)
 			repaired = true
-			if e == nil && selective && checkedRoute(t.Source, draft, repaired).Mode == "skipped" {
+			if e == nil && selective && !v3 && checkedRoute(t.Source, draft, repaired).Mode == "skipped" {
 				return reject("NEWS_RU_SENTENCE_COPIED")
 			}
 		}
@@ -265,7 +266,7 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	if durationConflict(draft) {
 		return reject("NEWS_RU_DURATION_CONFLICT")
 	}
-	if selective && checkedRoute(t.Source, draft, repaired).Mode == "skipped" {
+	if selective && policyRoute(t.Source, draft, repaired, v3).Mode == "skipped" {
 		return finish("completed", &draft)
 	}
 	r, e := call(Reviewer, "verify", reviewContext(t.Source, draft))

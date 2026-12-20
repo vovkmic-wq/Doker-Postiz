@@ -16,7 +16,7 @@ type PreparationCycle struct {
 	Instance, Root, Runtime, Base, User, Password, Exclusions string
 	Settings                                                  NativeSettings
 	Authority                                                 Authority
-	Selective                                                 bool
+	Selective, V3                                             bool
 }
 
 func (c PreparationCycle) Step(ctx context.Context, l *Leader) error {
@@ -29,6 +29,10 @@ func (c PreparationCycle) Step(ctx context.Context, l *Leader) error {
 	client, err := NewOpenCode(c.Root, c.Runtime, c.Base, c.User, c.Password, l)
 	if err != nil {
 		return err
+	}
+	client.v3 = c.V3
+	if c.V3 && (!c.Selective || !client.linked) {
+		return ErrScope
 	}
 	check, cancel := context.WithTimeout(ctx, 10*time.Second)
 	err = client.CheckVersion(check)

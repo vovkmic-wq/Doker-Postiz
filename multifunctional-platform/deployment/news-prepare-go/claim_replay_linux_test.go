@@ -33,8 +33,11 @@ func (j recordedJournal) Receipt(ctx context.Context, id, op string, raw []byte,
 	v["native_completion"] = c
 	return record(j.dir, op+".receipt.json", v)
 }
+
+const forecast = "Синоптики прогнозируют дожди в Санкт-Петербурге."
+
 func TestRestartReplay(t *testing.T) {
-	for _, mode := range []string{"all", "required", "skipped"} {
+	for _, mode := range []string{"all", "required", "skipped", "v3-title", "v3-repaired"} {
 		t.Run(mode, func(t *testing.T) {
 			root := t.TempDir()
 			const id = "11111111-2222-4333-8444-555555555555"
@@ -59,34 +62,21 @@ func TestRestartReplay(t *testing.T) {
 				t.Fatal(e)
 			}
 			m, raw := fixture(t)
+			v3 := strings.HasPrefix(mode, "v3-")
+			if v3 {
+				c.v3, c.numericEvidence, c.linked = true, true, true
+				m.Title, m.Text = "Разгар зимы — в Петербурге потеплеет до +5 градусов", "Синоптики обещают дожди."
+				raw = Raw{Title: m.Title, Decision: "accept", Confidence: .95, Reasons: []string{}, Payload: map[string]int{}, Segments: []Segment{{forecast, 1}}, Links: [][]int{{1}}}
+				if mode == "v3-repaired" {
+					raw.Title = "В Петербурге ожидается до +6 градусов"
+				}
+			}
 			if mode == "skipped" {
 				r := ordinaryCases()[0]
 				m, _ = routeCase(r)
 				raw = Raw{Title: r.Title, Decision: "accept", Confidence: 0.99, Reasons: []string{}, Payload: map[string]int{}, Segments: []Segment{{r.First, 1}, {r.Second, 2}}}
 			}
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				switch r.URL.Path {
-				case "/api/info":
-					io.WriteString(w, `{"version":"2.6.4"}`)
-				case "/api/session":
-					io.WriteString(w, `{"data":{"id":"ses_123"}}`)
-				case "/api/session/ses_123/generate":
-					var p map[string]string
-					json.NewDecoder(r.Body).Decode(&p)
-					v := `{"language":"ru","confidence":1,"reason_code":"RU_CONFIRMED"}`
-					switch {
-					case strings.Contains(p["prompt"], "Task type: classify"):
-						v = `{"decision":"accept","relevance":0.95,"reason":"Петербург"}`
-					case strings.Contains(p["prompt"], "Task type: draft"):
-						v = string(canon(raw))
-					case strings.Contains(p["prompt"], "Task type: verify"):
-						v = `{"verified":true,"issues":[]}`
-					}
-					json.NewEncoder(w).Encode(obj{"data": obj{"text": v}})
-				default:
-					w.WriteHeader(404)
-				}
-			}))
+			srv := mockV3Service(raw)
 			c.base = srv.URL
 			job := Task{obj{"quality": obj{"min_relevance": 0.8}}, "profile", "obs", "sig", "r", m}
 			worker := Worker{j, j, c, func() time.Time { return m.Published }}
@@ -95,20 +85,29 @@ func TestRestartReplay(t *testing.T) {
 			if err != nil || j.state != "completed" {
 				t.Fatal(err, j.state)
 			}
-			draft, err := Project(m, raw)
+			if mode == "v3-repaired" {
+				raw.Title = forecast
+			}
+			draft, err := replayProjection(m, raw, v3)
 			if err != nil {
 				t.Fatal(err)
 			}
 			d := DraftCommit{Material: m, Draft: draft, Answer: raw, Review: Review{true, []string{}}}
 			if j.selective {
-				d.Route = routeReview(m, draft)
+				d.Route = policyRoute(m, draft, mode == "v3-repaired", v3)
 			}
-			if mode == "skipped" {
+			if mode == "skipped" || v3 {
+				if d.Route.Mode != "skipped" {
+					t.Fatal(d.Route)
+				}
 				d.Review = Review{}
 			}
 			offline, e := NewOpenCode(root, "/synthetic", "http://127.0.0.1:4108", "fixture", "fixture", &journal{})
 			if e != nil {
 				t.Fatal(e)
+			}
+			if v3 {
+				offline.v3, offline.numericEvidence, offline.linked = true, true, true
 			}
 			material, _ := j.BoundMaterial(context.Background(), id, job)
 			check := func() error {
@@ -122,14 +121,14 @@ func TestRestartReplay(t *testing.T) {
 				t.Fatal("changed headline accepted")
 			}
 			d.Draft = draft
-			if mode == "skipped" {
+			if mode == "skipped" || v3 {
 				d.Review = Review{true, []string{}}
 				if check() == nil {
 					t.Fatal("fabricated verification")
 				}
 				d.Review = Review{}
 			}
-			if mode == "skipped" {
+			if mode == "skipped" || v3 {
 				if err = record(dir, "verify.intent.json", obj{"unexpected": true}); err != nil {
 					t.Fatal(err)
 				}
@@ -143,4 +142,32 @@ func TestRestartReplay(t *testing.T) {
 			}
 		})
 	}
+}
+
+func mockV3Service(raw Raw) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/info":
+			io.WriteString(w, `{"version":"2.6.4"}`)
+		case "/api/session":
+			io.WriteString(w, `{"data":{"id":"ses_123"}}`)
+		case "/api/session/ses_123/generate":
+			var p map[string]string
+			json.NewDecoder(r.Body).Decode(&p)
+			v := `{"language":"ru","confidence":1,"reason_code":"RU_CONFIRMED"}`
+			switch {
+			case strings.Contains(p["prompt"], "Исправь только заголовок"):
+				v = string(canon(obj{"text": forecast}))
+			case strings.Contains(p["prompt"], "Task type: classify"):
+				v = `{"decision":"accept","relevance":0.95,"reason":"Петербург"}`
+			case strings.Contains(p["prompt"], "Task type: draft"):
+				v = string(canon(raw))
+			case strings.Contains(p["prompt"], "Task type: verify"):
+				v = `{"verified":true,"issues":[]}`
+			}
+			json.NewEncoder(w).Encode(obj{"data": obj{"text": v}})
+		default:
+			w.WriteHeader(404)
+		}
+	}))
 }

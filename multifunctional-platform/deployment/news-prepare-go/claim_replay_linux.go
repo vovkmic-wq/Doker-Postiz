@@ -52,13 +52,13 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 		present[name] = true
 	}
 	m := t.Source
-	projected, err := Project(m, d.Answer)
+	projected, err := replayProjection(m, d.Answer, client.v3)
 	if err != nil || !reflect.DeepEqual(projected, d.Draft) {
 		return Reconcile
 	}
 	route := ReviewRoute{}
 	if selective {
-		route = checkedRoute(m, d.Draft, present["repair.intent.json"] || present["repair.receipt.json"])
+		route = policyRoute(m, d.Draft, present["repair.intent.json"] || present["repair.receipt.json"], client.v3)
 	}
 	if d.Route != route || route.Mode == "skipped" && (d.Review.Verified || d.Review.Issues != nil) {
 		return Reconcile
@@ -78,7 +78,7 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 	repair := present["repair.intent.json"] || present["repair.receipt.json"]
 	var original Raw
 	if repair {
-		if route.Mode == "skipped" || !client.numericEvidence {
+		if (route.Mode == "skipped" && !client.v3) || !client.numericEvidence {
 			return Reconcile
 		}
 		steps = []string{"language", "language_review", "classify", "draft", "repair", "verify"}
@@ -143,7 +143,7 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 				return Reconcile
 			}
 			if repair {
-				v, i := repairInput(m, a)
+				v, i := repairPlan(m, a, client.v3)
 				if i < 0 {
 					return Reconcile
 				}
@@ -153,7 +153,7 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 				return Reconcile
 			}
 		case "repair":
-			a, ok := applyRepair(m, original, raw)
+			a, ok := repairResult(m, original, raw, client.v3)
 			if !ok || !reflect.DeepEqual(a, d.Answer) {
 				return Reconcile
 			}

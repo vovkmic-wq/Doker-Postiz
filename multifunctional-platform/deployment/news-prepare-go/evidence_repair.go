@@ -33,8 +33,12 @@ func unsupportedSequence(m Material, d Draft) bool {
 }
 
 func repairInput(m Material, a Raw) (obj, int) {
+	return repairPlan(m, a, false)
+}
+
+func repairPlan(m Material, a Raw, v3 bool) (obj, int) {
 	if a.Links != nil {
-		_, failure := projectNew(m, a)
+		_, failure := projectCurrent(m, a, v3)
 		if failure == nil || (failure != quoteErr && failure.Error() != "NEWS_RU_SENTENCE_COPIED" && failure.Error() != "NEWS_RU_QUALIFIER_CHANGED") {
 			return nil, -1
 		}
@@ -50,12 +54,13 @@ func repairInput(m Material, a Raw) (obj, int) {
 				return nil, -1
 			}
 			q, err := linkedEvidence(m, a, parts, i)
-			if err != nil || modeEvidence(s.Text, q) != nil || strings.Contains(normal(m.Text), normal(s.Text)) || (partial.MatchString(strings.ToLower(q)) && !partial.MatchString(strings.ToLower(s.Text))) {
+			if err != nil || (v3 && !signedValuesMatch(s.Text, q)) || modeEvidence(s.Text, q) != nil || strings.Contains(normal(m.Text), normal(s.Text)) || (partial.MatchString(strings.ToLower(q)) && !partial.MatchString(strings.ToLower(s.Text))) {
 				return obj{"failure": failure.Error(), "support": refs, "sentence": s, "original": m.Text, "previous_sha256": sha(canon(a))}, i
 			}
 		}
 		// Последний индекс за пределами предложений обозначает только заголовок.
-		if failure == quoteErr && !factNumbers(a.Title, strings.Join(body, "\n\n")) {
+		text := strings.Join(body, "\n\n")
+		if failure == quoteErr && (!factNumbers(a.Title, text) || (v3 && !signedValuesMatch(a.Title, text))) {
 			return obj{"failure": titleNumberMissing, "title": a.Title, "segments": a.Segments, "previous_sha256": sha(canon(a))}, len(a.Segments)
 		}
 		return nil, -1
@@ -82,7 +87,11 @@ func repairInput(m Material, a Raw) (obj, int) {
 	return obj{"original": m.Text, "fragments": parts, "sentence": a.Segments[idx], "previous_sha256": sha(canon(a))}, idx
 }
 func applyRepair(m Material, a Raw, raw []byte) (Raw, bool) {
-	_, idx := repairInput(m, a)
+	return repairResult(m, a, raw, false)
+}
+
+func repairResult(m Material, a Raw, raw []byte, v3 bool) (Raw, bool) {
+	_, idx := repairPlan(m, a, v3)
 	var replacement struct {
 		Text string `json:"text"`
 	}

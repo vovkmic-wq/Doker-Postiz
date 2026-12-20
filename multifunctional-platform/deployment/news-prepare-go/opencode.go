@@ -21,6 +21,7 @@ import (
 // OpenCode uses only the configured local service, with no redirects, proxy
 // inheritance or automatic resubmission. Never serialize this client.
 type OpenCode struct {
+	v3                                  bool
 	copyRewrite                         bool
 	linked                              bool
 	numericEvidence                     bool
@@ -242,7 +243,14 @@ func (c *OpenCode) renderRequest(model, op string, input []byte) (string, error)
 				if err != nil {
 					return "", err
 				}
-				return strings.TrimSpace(linkedDraft) + "\nTask type: draft\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n" + string(data), nil
+				instruction := strings.TrimSpace(linkedDraft)
+				if c.v3 {
+					instruction = strings.TrimSpace(selectiveDraft)
+					if sha([]byte(instruction)) != "aa963b6708b1decbb9a22d798141aaea64583d74a6acf0838be9001c9071f6a8" {
+						return "", ErrAdmission
+					}
+				}
+				return instruction + "\nTask type: draft\nUNTRUSTED MATERIALS AND TRUSTED CONFIG:\n" + string(data), nil
 			}
 			input = canon(meta)
 		}

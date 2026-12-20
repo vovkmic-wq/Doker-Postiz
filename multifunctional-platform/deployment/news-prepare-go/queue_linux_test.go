@@ -3,6 +3,8 @@ package prepare
 import (
 	"context"
 	"database/sql"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -197,6 +199,49 @@ func checkQueue(t *testing.T, ctx context.Context, db *sql.DB, task Task, makeJo
  AND c.result->'review_route'->>'mode'='skipped' AND c.result->'review_route'->>'reason'='two_equivalent_facts'`, job.id).Scan(&n)
 		if err != nil || n != 1 {
 			t.Fatal("route readback", n, err)
+		}
+	})
+	t.Run("v3_repair_without_reviewer", func(t *testing.T) {
+		obs := sha([]byte("v3-forecast"))
+		exec(`INSERT INTO editorial_news.observations VALUES('test','r','weather',$1,'https://example.invalid/news/47',$2,$3,null,to_timestamp(5),'new_event','summary',true,'[]','weather-ext',$4)`, obs, "Разгар зимы — в Петербурге потеплеет до +5 градусов", m.Published.Unix(), "Синоптики обещают дожди.")
+		job := newJournal()
+		job.SelectiveReview = true
+		job.Binding = HubBinding{}
+		current, err := job.SelectNext(ctx, task.Instance, NativeSettings{Channel: task.Channel, Sources: map[string]obj{"r": job.Store.Native}, ConfigID: "cfg", WindowDays: 7}, "", obs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := t.TempDir()
+		for _, path := range []string{"data/opencode-requests", "prompts"} {
+			if err := os.MkdirAll(filepath.Join(root, path), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, name := range []string{"NEWS_RU_CLASSIFY_V12.md", "NEWS_RU_DRAFT_V18.md", "NEWS_RU_VERIFY_V18.md"} {
+			b, e := os.ReadFile("../../profiles/prompts/" + name)
+			if e != nil || os.WriteFile(filepath.Join(root, "prompts", name), b, 0600) != nil {
+				t.Fatal("prompts", e)
+			}
+		}
+		c, e := NewOpenCode(root, "/synthetic", "http://127.0.0.1:4108", "fixture", "fixture", job.Store.Leader)
+		if e != nil {
+			t.Fatal(e)
+		}
+		c.v3, c.numericEvidence, c.linked = true, true, true
+		srv := mockV3Service(Raw{Title: "В Петербурге ожидается до +6 градусов", Decision: "accept", Confidence: .95, Reasons: []string{}, Payload: map[string]int{}, Segments: []Segment{{"Синоптики прогнозируют дожди в Санкт-Петербурге.", 1}}, Links: [][]int{{1}}})
+		defer srv.Close()
+		c.base = srv.URL
+		if err := job.Execute(ctx, c, current); err != nil {
+			t.Fatal(err, job.state)
+		}
+		var count int
+		err = db.QueryRowContext(ctx, `SELECT count(*) FROM editorial_news.prepare_claims c
+ JOIN public.draft_revisions r ON r.draft_id=c.draft_id AND r.revision=c.draft_revision
+ WHERE c.claim_id=$1 AND c.state='completed' AND c.result->'publishable'='false'::jsonb
+ AND c.result->'review_route'=r.payload::jsonb->'review_route' AND c.result->>'editorial_status'='WARNING'
+ AND c.result->'review_route'->>'mode'='skipped' AND c.result->'review_route'->>'reason' LIKE 'selective-v3:repair:%'`, job.id).Scan(&count)
+		if err != nil || count != 1 {
+			t.Fatal("v3 readback", count, err)
 		}
 	})
 }

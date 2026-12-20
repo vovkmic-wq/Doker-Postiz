@@ -32,9 +32,26 @@ func modeEvidence(line, quote string) error {
 
 // Исторические квитанции по-прежнему проверяет исходная Project.
 func projectNew(m Material, a Raw) (Draft, error) {
-	d, err := Project(m, a)
+	return projectCurrent(m, a, false)
+}
+
+func replayProjection(m Material, a Raw, v3 bool) (Draft, error) {
+	if v3 {
+		return projectCurrent(m, a, true)
+	}
+	return Project(m, a)
+}
+
+func projectCurrent(m Material, a Raw, v3 bool) (Draft, error) {
+	d, err := projectPolicy(m, a, v3)
 	if err == nil && a.Links != nil {
+		if v3 && d.Title != m.Title && !signedValuesMatch(d.Title, d.Body) {
+			return Draft{}, quoteErr
+		}
 		for _, c := range d.Claims {
+			if v3 && !signedValuesMatch(c.Text, c.Quote) {
+				return Draft{}, quoteErr
+			}
 			if e := modeEvidence(c.Text, c.Quote); e != nil {
 				return Draft{}, e
 			}

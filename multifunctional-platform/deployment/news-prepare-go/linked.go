@@ -10,6 +10,9 @@ import (
 //go:embed prompts/linked_draft.md
 var linkedDraft string
 
+//go:embed prompts/selective_v3_draft.md
+var selectiveDraft string
+
 //go:embed prompts/linked_repair.md
 var linkedRepair string
 

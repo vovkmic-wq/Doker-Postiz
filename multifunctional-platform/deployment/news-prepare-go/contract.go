@@ -206,10 +206,16 @@ func normal(line string) string {
 }
 
 func Project(m Material, raw Raw) (Draft, error) {
+	return projectPolicy(m, raw, false)
+}
+
+func projectPolicy(m Material, raw Raw, v3 bool) (Draft, error) {
 	invalid := errors.New("NEWS_RU_DRAFT_RAW_INVALID")
 	u, err := url.Parse(m.URL)
 	linked := raw.Links != nil
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Port() != "" || m.ID == "" || m.Published.IsZero() || !russian(raw.Title) || raw.Decision != "accept" || (len(raw.Segments) != 2 && !(linked && len(raw.Segments) == 1)) || len(raw.Reasons) != 0 || raw.Reasons == nil || !(raw.Confidence >= 0 && raw.Confidence <= 1) || raw.Payload == nil {
+	n := len(raw.Segments)
+	validCount := n == 2 || linked && (n == 1 || v3 && n == 3)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Port() != "" || m.ID == "" || m.Published.IsZero() || !russian(raw.Title) || raw.Decision != "accept" || !validCount || len(raw.Reasons) != 0 || raw.Reasons == nil || !(raw.Confidence >= 0 && raw.Confidence <= 1) || raw.Payload == nil {
 		return Draft{}, invalid
 	}
 	for k, v := range raw.Payload {
@@ -246,7 +252,8 @@ func Project(m Material, raw Raw) (Draft, error) {
 		d.Claims = append(d.Claims, Claim{s.Text, q, m.ID})
 		d.Body += s.Text + "\n\n"
 	}
-	if (!linked && !hasNumbers(d.Title, d.Body)) || (linked && !factNumbers(d.Title, d.Body)) {
+	exactHeadline := v3 && linked && d.Title == m.Title
+	if (!linked && !hasNumbers(d.Title, d.Body)) || (linked && !exactHeadline && !factNumbers(d.Title, d.Body)) {
 		return Draft{}, quoteErr
 	}
 	d.Body += footer(m.URL)

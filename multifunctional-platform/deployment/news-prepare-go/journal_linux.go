@@ -15,6 +15,7 @@ import (
 // be reconstructed from process memory or replayed after a lost commit reply.
 type PGJournal struct {
 	SelectiveReview bool
+	v3              bool
 	cluster         clusterClient
 	distinct        map[string]string
 	Events          *sql.DB
@@ -110,7 +111,7 @@ func (j *PGJournal) guard(ctx context.Context, fn func() error) error {
 func (j *PGJournal) Attempt(ctx context.Context, id, op string, input [32]byte) error {
 	repair := op == "repair" && !j.repairAttempted && j.index == 4
 	if repair {
-		v, i := repairInput(j.task.Source, j.answer)
+		v, i := repairPlan(j.task.Source, j.answer, j.v3)
 		encoded, err := json.Marshal(v)
 		if i < 0 || err != nil || sha(encoded) != fmt.Sprintf("%x", input) {
 			return Unknown
@@ -209,7 +210,7 @@ func (j *PGJournal) Receipt(ctx context.Context, id, op string, raw []byte, c Co
 	case "draft":
 		_ = json.Unmarshal(raw, &j.answer)
 	case "repair":
-		j.answer, _ = applyRepair(j.task.Source, j.answer, raw)
+		j.answer, _ = repairResult(j.task.Source, j.answer, raw, j.v3)
 		j.inFlight = ""
 		return nil
 	case "verify":
@@ -284,9 +285,15 @@ func (j *PGJournal) RejectDraft(ctx context.Context, id, code string) error {
 	case "NEWS_RU_LANGUAGE_PROTOCOL_INVALID", "NEWS_RU_CLASSIFICATION_NOT_ACCEPTED", "NEWS_RU_DRAFT_FOCUS_MISMATCH",
 		"NEWS_RU_DRAFT_RAW_INVALID", "NEWS_RU_DRAFT_QUOTE_INVALID", "NEWS_RU_QUALIFIER_CHANGED",
 		"NEWS_RU_SENTENCE_COPIED", "NEWS_RU_DRAFT_BUDGET_EXCEEDED", "NEWS_RU_DURATION_CONFLICT":
-		return j.event(ctx, "review_required", obj{"error_code": code}, obj{
+		details := obj{"error_code": code}
+		result := obj{
 			"error_code": code, "publishable": false, "draft_created": false,
-		})
+		}
+		if j.v3 {
+			details["editorial_status"] = "REJECT"
+			result["editorial_status"] = "REJECT"
+		}
+		return j.event(ctx, "review_required", details, result)
 	default:
 		return Reconcile
 	}
@@ -302,7 +309,7 @@ func (j *PGJournal) Finish(ctx context.Context, id, state string, d *Draft) erro
 	var route ReviewRoute
 	expected := len(operations)
 	if j.SelectiveReview {
-		route = checkedRoute(j.task.Source, *d, j.repairAttempted)
+		route = policyRoute(j.task.Source, *d, j.repairAttempted, j.v3)
 		if route.Mode == "skipped" {
 			expected--
 			if state != "completed" || j.review.Verified || j.review.Issues != nil {
@@ -332,6 +339,16 @@ func (j *PGJournal) Finish(ctx context.Context, id, state string, d *Draft) erro
 	if j.SelectiveReview {
 		details["review_route"] = route
 		result["review_route"] = route
+		if j.v3 {
+			status := "PASS"
+			if state == "review_required" {
+				status = "REVIEW_REQUIRED"
+			} else if j.repairAttempted {
+				status = "WARNING"
+			}
+			result["editorial_status"] = status
+			details["editorial_status"] = status
+		}
 	}
 	return j.event(ctx, state, details, result)
 }
@@ -345,6 +362,7 @@ func (j *PGJournal) Execute(ctx context.Context, models Models, t Task) error {
 	}
 	j.cluster, _ = models.(clusterClient)
 	if client, ok := models.(*OpenCode); ok {
+		j.v3 = client.v3
 		j.Store.Replay = func(ctx context.Context, tx *sql.Tx, d DraftCommit) error {
 			return NativeReplay(j.Root, j.id, client, t, j.SelectiveReview)(ctx, tx, d)
 		}

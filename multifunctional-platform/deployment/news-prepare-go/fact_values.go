@@ -12,6 +12,40 @@ import (
 var calendarDate = regexp.MustCompile(`\b([0-3]?[0-9])(?:[.]([01]?[0-9])[.]| (января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря) )([12][0-9]{3})\b`)
 var months = strings.Fields("января февраля марта апреля мая июня июля августа сентября октября ноября декабря")
 var quantity = regexp.MustCompile(`(?:[0-9]{1,3}(?: [0-9]{3})+|[0-9]+)(?:[.,][0-9]+)?`)
+
+var signedValue = regexp.MustCompile(`(?:^|[^\pL\pN])([+−-]|минус|плюс)\s*([0-9]+(?:[.,][0-9]+)?)`)
+
+func signedValuesMatch(line, source string) bool {
+	signs := func(s string) map[string]string {
+		out := map[string]string{}
+		for _, match := range signedValue.FindAllStringSubmatch(strings.ToLower(s), -1) {
+			sign := "+"
+			if match[1] != "+" && match[1] != "плюс" {
+				sign = "-"
+			}
+			key := strings.ReplaceAll(match[2], ",", ".")
+			if old := out[key]; old != "" && old != sign {
+				sign = "ambiguous"
+			}
+			out[key] = sign
+		}
+		return out
+	}
+	a, b := signs(line), signs(source)
+	for k, v := range a {
+		if v == "ambiguous" || b[k] != v {
+			return false
+		}
+	}
+	for _, k := range quantity.FindAllString(line, -1) {
+		key := strings.ReplaceAll(k, ",", ".")
+		if b[key] == "-" && a[key] != "-" {
+			return false
+		}
+	}
+	return true
+}
+
 var scaleWord = regexp.MustCompile(`^ (тыс|тысяч[аи]?|млн|миллион(?:а|ов)?|млрд|миллиард(?:а|ов)?)(?:\.|\b|$|[^\pL])`)
 var measureWord = regexp.MustCompile(`^ *(км/ч|км²|м²|км|километр(?:а|ов)?|м|метр(?:а|ов)?|руб|рубл(?:ь|я|ей)|₽|%|процент(?:а|ов)?)(?:$|[^\pL\pN/])`)
 var limitPrefix = regexp.MustCompile(`(?:^|[^\pL])(более чем|более|менее чем|менее|около|почти|свыше|не менее|не более|до|от|выше|ниже) $`)
