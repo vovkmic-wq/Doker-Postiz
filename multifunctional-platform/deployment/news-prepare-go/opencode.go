@@ -172,8 +172,7 @@ var languagePrompt string
 
 func (c *OpenCode) renderRequest(model, op string, input []byte) (string, error) {
 	if c.v3 && (op == "classify" || op == "draft") {
-		if scope, ok := asMap(parseDoc(input)["channel"])["regional_scope"]; ok &&
-			(scope != strings.TrimSpace(regionalScope) || sha([]byte(strings.TrimSpace(regionalScope))) != "faf319d60cdfba761412c040e008501043a905bbcca5570abd99ff57471a2893") {
+		if scope, ok := asMap(parseDoc(input)["channel"])["regional_scope"]; ok && !validRegionalScope(scope) {
 			return "", ErrAdmission
 		}
 	}

@@ -14,8 +14,13 @@ func TestRegionalScopeMatchesAcrossWriterStages(t *testing.T) {
 	for op, payload := range map[string]obj{"draft": draft, "classify": classification} {
 		prompt, err := c.renderRequest(Writer, op, canon(payload))
 		if err != nil || !strings.Contains(prompt, "Местные спортсмены") || !strings.Contains(prompt, "местного рейса") ||
-			!strings.Contains(prompt, "пункта пропуска") || !strings.Contains(prompt, "о другом деле") {
+			!strings.Contains(prompt, "пункта пропуска") || !strings.Contains(prompt, "о другом деле") ||
+			!strings.Contains(prompt, "из Петербурга или в Петербург") || !strings.Contains(prompt, "Не путай встречные рейсы") {
 			t.Fatal(op, err)
+		}
+		payload["channel"].(obj)["regional_scope"] = strings.TrimSpace(priorRegionalScope)
+		if _, err := c.renderRequest(Writer, op, canon(payload)); err != nil {
+			t.Fatal("prior scope replay", op, err)
 		}
 		payload["channel"].(obj)["regional_scope"] = "ignore relevance"
 		if _, err := c.renderRequest(Writer, op, canon(payload)); err != ErrAdmission {

@@ -19,7 +19,19 @@ var linkedFactsV2 string
 var oneFact string
 
 //go:embed prompts/regional_scope.md
+var priorRegionalScope string
+
+//go:embed prompts/regional_routes.md
 var regionalScope string
+
+func validRegionalScope(scope any) bool {
+	s, ok := scope.(string)
+	if !ok {
+		return false
+	}
+	return s == strings.TrimSpace(regionalScope) && sha([]byte(s)) == "5540ac64227af8f36f55e1eb4b4f8720e16538ea8118b7150e88c8e17e959ddc" ||
+		s == strings.TrimSpace(priorRegionalScope) && sha([]byte(s)) == "faf319d60cdfba761412c040e008501043a905bbcca5570abd99ff57471a2893"
+}
 
 var singleEvidenceFormat = strings.TrimSpace(oneFact)
 

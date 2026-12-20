@@ -133,6 +133,14 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 					candidates = append(candidates, prior)
 				}
 			}
+			if t.Channel["geography"] != nil {
+				previous := obj{"channel": regionalChannel(t.Channel), "materials": []obj{material}}
+				if op == "draft" {
+					previous = selectiveDraftContext(m, parts, t.Channel)
+				}
+				previous["channel"].(obj)["regional_scope"] = strings.TrimSpace(priorRegionalScope)
+				candidates = append(candidates, previous)
+			}
 			for _, candidate := range candidates {
 				current, err := json.Marshal(candidate)
 				if err == nil && parseDoc(intent)["input_sha256"] == sha(current) {
