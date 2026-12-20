@@ -1,0 +1,109 @@
+--- a/src/news_ingest/collectors/max_pymax.py
++++ b/src/news_ingest/collectors/max_pymax.py
+@@ -108,0 +109,22 @@
++def _previous_overlap(dsn, source, previous, index):
++    """Two older posts from the same committed poll, independently linked by MAX."""
++    from ..db import Database
++
++    with Database(dsn)._connect() as conn:
++        conn.execute("SET TRANSACTION READ ONLY")
++        rows = conn.execute("""
++            SELECT m.external_id, m.url, round(extract(epoch from m.published_at)*1000)::bigint AS ms
++            FROM news_ingest.messages a
++            JOIN news_ingest.messages m USING (source_id, channel_id, last_seen_at)
++            JOIN news_ingest.source_state st ON st.source_id=a.source_id
++            WHERE a.source_id=%s AND a.channel_id=%s AND a.external_id=%s
++              AND a.platform='max' AND m.platform='max'
++              AND st.cursor->>'last_seen_max_id'=a.external_id
++              AND m.published_at<a.published_at
++            ORDER BY m.published_at DESC, m.external_id DESC LIMIT 2
++        """, (source.id, source.external_key, str(previous))).fetchall()
++    if len(rows) != 2 or any(index.entries.get(int(r["external_id"])) != (r["url"], r["ms"]) for r in rows):
++        raise RuntimeError("MAX cursor missing without verified overlap")
++    return {r["external_id"] for r in rows}
++
++
+@@ -152,0 +175,2 @@
++            index = None
++            anchors = None
+@@ -169,0 +194,10 @@
++                if verified:
++                    if index is None:
++                        index = await asyncio.to_thread(load_index, source.url)
++                        if int(previous) not in index.entries:
++                            anchors = await asyncio.to_thread(
++                                _previous_overlap, self.settings.database_url, source, previous, index
++                            )
++                    if anchors and anchors.issubset(seen):
++                        log.warning("MAX cursor absent, two previous posts confirmed for %s", source.id)
++                        break
+@@ -183 +217,2 @@
+-        index = await asyncio.to_thread(load_index, source.url) if verified else None
++        if verified and index is None:
++            index = await asyncio.to_thread(load_index, source.url)
+--- /dev/null
++++ b/tests/test_missing_anchor.py
+@@ -0,0 +1,63 @@
++from pathlib import Path
++from types import SimpleNamespace
++
++import pytest
++
++from news_ingest.collectors import max_pymax as collector
++from news_ingest.models import Source
++
++
++async def test_missing_anchor(db, make_settings, monkeypatch):
++    cfg = make_settings(database_url=db.dsn)
++    folder = Path(cfg.pymax_session_dir)
++    folder.mkdir(parents=True)
++    (folder / cfg.pymax_session_name).write_bytes(b"fixture")
++    source = Source(id="max", platform="max", connector="max_user_pymax", external_key="-123",
++                    settings={"verified_history": True, "backfill_limit": 3}, url="https://max.ru/example")
++    db.sync_sources([source])
++    history = []
++    calls = []
++
++    class Client:
++        def __init__(self, **kwargs):
++            pass
++
++        async def connect(self):
++            pass
++
++        async def close(self):
++            pass
++
++        async def fetch_history(self, chat_id, backward, from_time=None):
++            calls.append(from_time)
++            return [x for x in history if from_time is None or x.time <= from_time][:backward]
++
++    def index(channel):
++        entries = {x.id: (f"{channel}/{x.id}", x.time) for x in history}
++        return SimpleNamespace(entries=entries, chat_id=-123, channel=channel)
++
++    monkeypatch.setattr(collector, "load_index", index)
++    monkeypatch.setattr(collector.PymaxUserCollector, "_load_client_class", lambda self: Client)
++
++    async def poll(ids):
++        history[:] = [SimpleNamespace(id=n, text=str(n), time=1798000000000+n) for n in ids]
++        current = db.get_source(source.id)
++        db.apply_result(current, await collector.PymaxUserCollector(cfg).collect(current))
++
++    await poll([103, 102, 101])
++    with pytest.raises(RuntimeError):
++        await poll([104, 102, 100])
++    assert db.get_source(source.id).cursor["last_seen_max_id"] == "103"
++    # A missing marker must not cause 100 requests through unrelated older history.
++    calls.clear()
++    with pytest.raises(RuntimeError, match="without verified overlap"):
++        await poll([104, 102, *range(100, -201, -1)])
++    assert len(calls) == 1
++    assert db.get_source(source.id).cursor["last_seen_max_id"] == "103"
++    calls.clear()
++    await poll([106, 105, 104, 102, 101])
++    assert len(calls) == 2
++    await poll([106, 105, 104, 102, 101])
++    assert db.get_source(source.id).cursor["last_seen_max_id"] == "106"
++    with db._connect() as con:
++        assert con.execute("select count(*) n from news_ingest.messages").fetchone()["n"] == 6
