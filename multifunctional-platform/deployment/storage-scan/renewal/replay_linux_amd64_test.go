@@ -38,6 +38,9 @@ func TestReplayArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Log("verified local staging envelope", stage.Sequence, len(stage.payload))
+	if _, err := decodeStage(stage.payload); err != nil {
+		t.Fatal(err)
+	}
 	files := document{}
 	for _, name := range required {
 		files[name] = base64.StdEncoding.EncodeToString(read("documents/" + name + ".json"))

@@ -49,7 +49,14 @@ func (p LedgerPair) Verify(key ed25519.PublicKey) ([2]*string, error) {
 		return slots, bad
 	}
 	for _, k := range []string{"owner_lock_sha256", "fence_id", "checkpoint_id", "deployment_sha256", "instance_id", "profile"} {
-		if r["expected_"+k] == nil || r["expected_"+k] != a[k] || r["expected_"+k] != z[k] {
+		expected, ok := r["expected_"+k].(string)
+		if !ok || expected == "" || expected != a[k] || expected != z[k] {
+			return slots, bad
+		}
+	}
+	for role, payload := range map[string]document{"source": a, "restored": z} {
+		expected, ok := r["expected_"+role+"_runtime_sha256"].(string)
+		if !ok || !validPin.MatchString(expected) || payload["runtime_sha256"] != expected {
 			return slots, bad
 		}
 	}
@@ -66,7 +73,8 @@ func (p LedgerPair) Verify(key ed25519.PublicKey) ([2]*string, error) {
 		return slots, bad
 	}
 	for _, k := range []string{"owner_lock_sha256", "fence_id", "checkpoint_id", "deployment_sha256", "instance_id", "profile", "source_runtime_sha256", "restored_runtime_sha256"} {
-		if pair[k] != r["expected_"+k] {
+		expected, ok := r["expected_"+k].(string)
+		if !ok || pair[k] != expected {
 			return slots, bad
 		}
 	}
@@ -79,8 +87,9 @@ func (p LedgerPair) Verify(key ed25519.PublicKey) ([2]*string, error) {
 			template["source_receipt_sha256"] = *slots[0]
 		}
 		h := digest(raw)
-		if !signed(receipt, key, p.Authority) || receipt["role"] != role || receipt["runtime_sha256"] != pair[role+"_runtime_sha256"] ||
-			receipt["sequence"] != pair[role+"_sequence"] || pair[role+"_receipt_sha256"] != h {
+		sequence := [2]int64{p.Source, p.Restored}[i]
+		if !signed(receipt, key, p.Authority) || receipt["role"] != role ||
+			number(receipt["sequence"]) != sequence || number(pair[role+"_sequence"]) != sequence || pair[role+"_receipt_sha256"] != h {
 			return slots, bad
 		}
 		delete(receipt, "signature")

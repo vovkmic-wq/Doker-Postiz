@@ -67,9 +67,13 @@ func stageBound(f map[string][]byte, cp string, seq int64, prev string) bool {
 	p, r, b, c := decode(f["cycle-pins"]), decode(f["renewal"]), decode(f["boundary"]), decode(f["context"])
 	pins := object(p["pins"])
 	fixed := object(c["fixed_pins"])
+	parent, _ := p["previous_manifest_sha256"].(string)
+	if !shaPattern.MatchString(parent) || c["previous_manifest_sha256"] != parent {
+		return false
+	}
 	if !checkpointName.MatchString(cp) || seq < 12 || seq > 999999999 || !shaPattern.MatchString(prev) || p["instance_id"] != instance || p["profile"] != "news" || p["schema"] != "storage-cycle-pins-v3" || r["schema"] != "news-storage-renewal-v1" || c["schema"] != "news-storage-delegation-context-v1" ||
 		number(p["sequence"]) != seq+1 || number(c["previous_pins_sequence"]) != seq || number(r["sequence"]) != number(c["previous_renewal_sequence"])+1 || number(p["renewal_sequence"]) != number(r["sequence"]) ||
-		c["previous_renewal_sha256"] != prev || r["previous_sha256"] != prev || c["previous_manifest_sha256"] != p["previous_manifest_sha256"] || p["renewal_sha256"] != digest(f["renewal"]) || b["checkpoint_id"] != cp {
+		c["previous_renewal_sha256"] != prev || r["previous_sha256"] != prev || p["renewal_sha256"] != digest(f["renewal"]) || b["checkpoint_id"] != cp {
 		return false
 	}
 	for _, name := range []string{"boundary", "plan", "backup", "restore"} {

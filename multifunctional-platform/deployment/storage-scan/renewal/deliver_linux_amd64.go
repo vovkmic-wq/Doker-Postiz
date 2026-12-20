@@ -3,7 +3,6 @@ package renewal
 import (
 	"bytes"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -83,8 +82,8 @@ func StageNext(root, policyHash string, fetch Fetch, send func([]byte) ([]byte, 
 	if e != nil {
 		return "", e
 	}
-	var files map[string][]byte
-	if json.Unmarshal(stage.payload, &files) != nil {
+	files, err := decodeStage(stage.payload)
+	if err != nil {
 		return "", badStage
 	}
 	manifest := decode(files["cycle-pins"])
