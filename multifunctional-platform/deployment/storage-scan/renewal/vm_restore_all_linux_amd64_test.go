@@ -29,7 +29,7 @@ func TestVMRestoreReplica(t *testing.T) {
 	if at.IsZero() {
 		t.Fatal("receipt timestamp")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	round := 0
 	out, e := restoreAll(ctx, req, filepath.Join(root, cp), expected, root, func() error { round++; t.Log("checkpoint", round); return nil }, func() time.Time { return at })
@@ -42,6 +42,23 @@ func TestVMRestoreReplica(t *testing.T) {
 		if b == "" || digest([]byte(b)) != os.Getenv(env) {
 			t.Fatal(key, "receipt differs")
 		}
+	}
+}
+func TestRestoreStageDeadlines(t *testing.T) {
+	for _, delay := range []int{350, 240, 361} {
+		ticks := 0
+		e := awaitRestoreStage(func() error {
+			if ticks < delay {
+				return ErrRestorePressure
+			}
+			return nil
+		}, func(d time.Duration) (time.Duration, error) { ticks++; return d, nil })
+		if ticks != min(delay, 360) || (delay <= 360 && e != nil) || (delay > 360 && e != ErrRestorePressure) {
+			t.Fatal(delay, ticks, e)
+		}
+	}
+	if e := awaitRestoreStage(func() error { return ErrRestorePressure }, func(time.Duration) (time.Duration, error) { return 0, context.DeadlineExceeded }); e != context.DeadlineExceeded {
+		t.Fatal(e)
 	}
 }
 func TestSharedPressureAllowance(t *testing.T) {

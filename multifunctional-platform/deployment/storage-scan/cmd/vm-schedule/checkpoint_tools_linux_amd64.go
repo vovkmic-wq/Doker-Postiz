@@ -19,7 +19,7 @@ if not __debug__ or hashlib.sha256(raw).hexdigest()!='3152e966463242e8361a6a207d
  raise SystemExit(2)
 key=sys.argv[2]
 src,=[ast.literal_eval(x.value) for x in ast.parse(raw).body if isinstance(x,ast.Assign) and getattr(x.targets[0],'id',None)==key]
-if hashlib.sha256(src.encode()).hexdigest()!={'CAPTURE_ENTRY':'755ddbbebd9b5888f1ed520e6140e309bf0410941a6ac3cac5479f806057d23e','RESTORE_ENTRY':'b2040b1e6dcc5f57a553730514184a42bab468bbe06a8b3e28694f101cbec5a4'}[key]:
+if key!='CAPTURE_ENTRY' or hashlib.sha256(src.encode()).hexdigest()!='755ddbbebd9b5888f1ed520e6140e309bf0410941a6ac3cac5479f806057d23e':
  raise SystemExit(2)
 sys.argv=['-c',*sys.argv[3:]]
 exec(compile(src,'<engine>','exec'),{'__name__':'__main__'})
@@ -77,22 +77,15 @@ func runEngine(request []byte, stopped func() error) ([]byte, error) {
 	if e := writer.Close(); e != nil {
 		return nil, e
 	}
-	args := []string{"-I", "-B", "-c", engineAdapter, inspectScript}
 	if stopped == nil {
-		args = append(args, "RESTORE_ENTRY")
-	} else {
-		args = append(args, "CAPTURE_ENTRY", "3", "4")
+		return nil, badRead
 	}
+	args := []string{"-I", "-B", "-c", engineAdapter, inspectScript, "CAPTURE_ENTRY", "3", "4"}
 	// The systemd unit bounds the overall duration. Do not interrupt writer recovery.
 	cmd := exec.Command("/usr/bin/python3", args...)
 	cmd.Stdin = &input
 	cmd.Stdout = &output
-	var e error
-	if stopped != nil {
-		e = runFencedCapture(cmd, stopped)
-	} else {
-		e = cmd.Run()
-	}
+	e := runFencedCapture(cmd, stopped)
 	if e != nil || output.Len() > 5<<20 {
 		return nil, errors.New("CHECKPOINT_ENGINE_FAILED")
 	}

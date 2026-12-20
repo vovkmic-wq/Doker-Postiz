@@ -124,7 +124,6 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 	}
 	var cp, folder string
 	v := renewal.VMInput{Policy: r.Previous.Policy}
-	var request []byte
 	cmd, e := controlTool(context.Background(), identity+":"+strconv.FormatInt(expectedRevision, 10))
 	if e != nil {
 		return e
@@ -182,7 +181,7 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 		if e != nil {
 			return e
 		}
-		request, e = v.RestoreRequest(uuid)
+		_, e = v.RestoreRequest(uuid)
 		return e
 	})
 	if e != nil {
@@ -206,7 +205,9 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 		}
 		return nil
 	}
-	return restoreOnce(job, folder, cp, v.Pending, v.Policy, r.Previous.Backup, recheck, func() ([]byte, error) { return runEngine(request, nil) })
+	return restoreOnce(job, folder, cp, v.Pending, v.Policy, r.Previous.Backup, recheck, func() ([]byte, error) {
+		return v.RestoreIsolated(context.Background(), uuid, "/var/tmp", recheck)
+	})
 }
 func pendingPlan(raw []byte, rev int64) (string, []byte, error) {
 	obj := switchObject(raw)

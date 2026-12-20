@@ -47,8 +47,13 @@ func (v VMInput) RestoreIsolated(ctx context.Context, uuid, scratch string, rech
 	return restoreAll(ctx, req, archive, pin, work, recheck, time.Now)
 }
 
-// Consume the shared pressure allowance only while waiting, never while
-// restoring data. The parent deadline still bounds the entire operation.
+// RESTORE_ENTRY creates a new wait_ready deadline for each resource probe.
+// A retry inside that probe consumes its remaining allowance.
+func awaitRestoreStage(sample func() error, sleep func(time.Duration) (time.Duration, error)) error {
+	left := 360 * time.Second
+	return awaitRestoreCapacity(&left, sample, sleep)
+}
+
 func awaitRestoreCapacity(left *time.Duration, sample func() error, sleep func(time.Duration) (time.Duration, error)) error {
 	for {
 		e := sample()
@@ -69,9 +74,8 @@ func awaitRestoreCapacity(left *time.Duration, sample func() error, sleep func(t
 func restoreAll(ctx context.Context, req document, archive, pin, work string, recheck func() error, now func() time.Time) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 1200*time.Second)
 	defer cancel()
-	left := 360 * time.Second
 	ready := func() error {
-		e := awaitRestoreCapacity(&left, func() error { return ReadyForRestore(ctx, os.ReadFile) }, func(wait time.Duration) (time.Duration, error) {
+		e := awaitRestoreStage(func() error { return ReadyForRestore(ctx, os.ReadFile) }, func(wait time.Duration) (time.Duration, error) {
 			start := time.Now()
 			select {
 			case <-ctx.Done():

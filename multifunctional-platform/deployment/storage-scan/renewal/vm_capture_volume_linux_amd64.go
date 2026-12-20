@@ -162,7 +162,7 @@ func writeVolumeTree(ctx context.Context, root int, rows []captureVolumeEntry, o
 		if i > 0 {
 			inventory.Write([]byte(","))
 		}
-		inventory.Write(canonical(document{"path": v.path, "kind": kind, "size": header.Size, "mode": header.Mode, "uid": v.uid, "gid": v.gid, "sha256": hash}))
+		inventory.Write(volumeJSON(document{"path": v.path, "kind": kind, "size": header.Size, "mode": header.Mode, "uid": v.uid, "gid": v.gid, "sha256": hash}))
 	}
 	if e := tw.Close(); e != nil {
 		return "", e

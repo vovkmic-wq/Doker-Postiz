@@ -25,7 +25,7 @@ func TestCaptureVolumeRoundtrip(t *testing.T) {
 					t.Fatal(e)
 				}
 			}
-			for _, part := range []string{"a", "z/b", "б/д/файл", "empty/" + strings.Repeat("x", 130)} {
+			for _, part := range []string{"a", "z/b", "б/д/файл", "sep\u2028\u2029", "empty/" + strings.Repeat("x", 130)} {
 				if e := os.WriteFile(filepath.Join(source, part), []byte(part), 0640); e != nil {
 					t.Fatal(e)
 				}
