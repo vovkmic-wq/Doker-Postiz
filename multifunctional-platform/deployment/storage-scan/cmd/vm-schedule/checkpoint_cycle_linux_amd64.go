@@ -37,6 +37,19 @@ func archiveIdentity() (string, error) {
 	return checkpointRun("/usr/bin/findmnt", "-n", "-o", "UUID", "--mountpoint", archive, "-t", "ext4")
 }
 
+// Docker can outlive a disconnected importer and its shared lock. After
+// acquiring the exclusive lock, reject even a created or restarting writer.
+func inboxIdle(run checkpointExec) error {
+	out, e := run("/usr/bin/docker", "--host=unix:///var/run/docker.sock", "ps", "-aq", "--no-trunc", "--filter", "name=^/news113-inbox-once$")
+	if e != nil {
+		return errors.New("CHECKPOINT_INBOX_STATE_UNKNOWN")
+	}
+	if out != "" {
+		return busy
+	}
+	return nil
+}
+
 func cycleGo(d decision, job string, probe bool) (err error) {
 	release, e := lockCycle(jobs)
 	if e != nil {
@@ -47,6 +60,9 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 			err = closeErr
 		}
 	}()
+	if e = inboxIdle(checkpointRun); e != nil {
+		return e
+	}
 	root, e := os.OpenRoot(rootPath)
 	if e != nil {
 		return badRead

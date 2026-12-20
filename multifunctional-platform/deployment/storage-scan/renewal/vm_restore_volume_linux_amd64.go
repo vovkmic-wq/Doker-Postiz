@@ -116,6 +116,9 @@ func unpackVolume(ctx context.Context, src io.Reader, target string, count int, 
 		return badVolume
 	}
 	for i := len(rows) - 1; i >= 0; i-- {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		v := rows[i]
 		f, e := root.Open(v.name)
 		if e != nil {
@@ -170,7 +173,7 @@ func volumeInventory(ctx context.Context, target string) (string, int, error) {
 		if count > 0 {
 			sum.Write([]byte(","))
 		}
-		sum.Write(canonical(row))
+		sum.Write(volumeJSON(row))
 		count++
 		return nil
 	}
@@ -210,6 +213,29 @@ func volumeInventory(ctx context.Context, target string) (string, int, error) {
 	}
 	sum.Write([]byte("]"))
 	return hex.EncodeToString(sum.Sum(nil)), count, nil
+}
+
+// Python ensure_ascii=False preserves Unicode separators. Skip escaped
+// backslashes so a literal six-character filename stays distinct.
+func volumeJSON(row document) []byte {
+	b := canonical(row)
+	if !bytes.Contains(b, []byte(`\u202`)) {
+		return b
+	}
+	var result bytes.Buffer
+	for i := 0; i < len(b); i++ {
+		if b[i] == '\\' && i+1 < len(b) {
+			if i+6 <= len(b) && b[i+1] == 'u' && (string(b[i:i+6]) == `\u2028` || string(b[i:i+6]) == `\u2029`) {
+				result.WriteRune(rune(0x2028 + int(b[i+5]-'8')))
+				i += 5
+				continue
+			}
+			result.WriteByte(b[i])
+			i++
+		}
+		result.WriteByte(b[i])
+	}
+	return result.Bytes()
 }
 
 func restoreVolume(ctx context.Context, archive, scratch, expected string, count int, limit int64, check func(string) error) (err error) {

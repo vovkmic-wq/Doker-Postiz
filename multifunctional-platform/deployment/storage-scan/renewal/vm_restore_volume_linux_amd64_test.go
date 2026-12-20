@@ -15,6 +15,12 @@ import (
 	"testing"
 )
 
+func TestVolumeSeparators(t *testing.T) {
+	name := "x\u2028\u2029" + `\u2028`
+	if string(volumeJSON(document{"path": name})) != `{"path":"x`+"\u2028\u2029"+`\\u2028"}` {
+		t.Fatal("separator encoding")
+	}
+}
 func TestVolumeReject(t *testing.T) {
 	for _, bad := range []string{"../bad", "/tmp/bad", ".", "symlink", "hardlink", "missing/x", "duplicate", "oversize", "badmode", "badcrc", ""} {
 		t.Run(bad, func(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 )
 
 func TestRestoreSearchFake(t *testing.T) {
-	for _, mode := range []string{"ok", "bad_name", "link", "occupied", "uuid", "shard", "missing", "failed", "boolean", "negative", "malformed", "unknown"} {
+	for _, mode := range []string{"ok", "bad_name", "link", "occupied", "uuid", "shard", "missing", "failed", "boolean", "negative", "malformed", "unknown", "partial_count", "missing_count_status"} {
 		t.Run(mode, func(t *testing.T) {
 			repo := t.TempDir()
 			file := filepath.Join(repo, "index-0")
@@ -108,7 +108,13 @@ func TestRestoreSearchFake(t *testing.T) {
 					if mode == "negative" {
 						return []byte(`{"count":-1}`), nil
 					}
-					return []byte(`{"count":0}`), nil
+					if mode == "partial_count" {
+						return []byte(`{"count":0,"_shards":{"failed":1,"total":1,"successful":0}}`), nil
+					}
+					if mode == "missing_count_status" {
+						return []byte(`{"count":0}`), nil
+					}
+					return []byte(`{"count":0,"_shards":{"failed":0,"total":1,"successful":1}}`), nil
 				default:
 					t.Fatal(a)
 				}

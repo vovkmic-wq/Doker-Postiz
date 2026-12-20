@@ -154,7 +154,9 @@ func restoreSearch(ctx context.Context, run restoreDocker, image, repo string, d
 		if e != nil {
 			return e
 		}
-		if !matches(object(result["snapshot"])) || searchInt(count["count"]) < 0 {
+		shards := object(count["_shards"])
+		if !matches(object(result["snapshot"])) || searchInt(count["count"]) < 0 ||
+			searchInt(shards["total"]) != want || searchInt(shards["successful"]) != want || searchInt(shards["failed"]) != 0 {
 			return errors.New("STORAGE_RESTORE_SEARCH_READBACK_FAILED")
 		}
 		return nil
