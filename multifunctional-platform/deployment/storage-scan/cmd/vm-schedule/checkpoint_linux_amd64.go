@@ -138,21 +138,6 @@ func checkpoint(probe bool) error {
 	if e = maintenanceProbe(checkpointRun, os.Getpid()); e != nil {
 		return e
 	}
-	out, e := checkpointRun("/usr/bin/python3", "-I", "-B", inspectScript, "inspect")
-	if e != nil {
-		return e
-	}
-	if probe && d.Action == "wait" {
-		if !strings.HasPrefix(out, "WAITING ") {
-			return badRead
-		}
-		due, e := time.Parse(time.RFC3339Nano, strings.TrimPrefix(out, "WAITING "))
-		if e != nil || !due.Equal(d.Start) {
-			return badRead
-		}
-	} else if !dryClear(out) {
-		return busy
-	}
 	paused, e := checkpointSQL(checkpointRun, "select paused from editorial_control where id='main'")
 	if e != nil || paused != "t" {
 		return busy
@@ -164,12 +149,5 @@ func checkpoint(probe bool) error {
 	if pending, e = checkpointPending(job); e != nil || pending {
 		return busy
 	}
-	if probe {
-		fmt.Println("CHECKPOINT_PROBE_OK", d.Sequence, d.Action)
-		return nil
-	}
-	if e = os.Setenv("NEWS_PREDECESSOR_SHA", d.Hash); e != nil {
-		return e
-	}
-	return syscall.Exec("/usr/bin/python3", []string{"python3", "-I", "-B", inspectScript, "run"}, os.Environ())
+	return cycleGo(d, job, probe)
 }

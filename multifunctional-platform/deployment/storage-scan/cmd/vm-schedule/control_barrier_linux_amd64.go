@@ -153,7 +153,8 @@ func runControlBarrier(cmd *exec.Cmd, expectedRSS int, capture func(int64, func(
 		if _, err := io.WriteString(in, "WRITERS_STOPPED\n"); err != nil {
 			return lost
 		}
-		if _, err := barrierLine(out, reader, "RELEASED", 0, t.resume); err != nil {
+		// The capture guest closes its receive pipe after eight seconds.
+		if _, err := barrierLine(out, reader, "RELEASED", 0, min(t.resume,7*time.Second)); err != nil {
 			return err
 		}
 		if reader.Buffered() != 0 || !alive() || !stage.CompareAndSwap(1, 2) {
