@@ -131,6 +131,18 @@ func TestHistoricalManifest(t *testing.T) {
 			wire[k] = base64.StdEncoding.EncodeToString(get(k))
 		}
 		at := stamp(decode(original)["issued_at"])
+		currentSet, err := decodeStage(canonical(wire))
+		if err != nil {
+			t.Fatal(err)
+		}
+		currentRX := rx
+		currentRX.Previous = Bundle{original, b.Renewal, b.Policy, b.Backup, b.Restore}
+		currentRX.Trust.Sequence++
+		currentRX.Trust.ManifestHash = digest(original)
+		currentRX.PriorPlan = get("plan")
+		if err := currentRX.ValidateCurrent(currentSet, at); err != nil {
+			t.Fatal("installed", err)
+		}
 		if _, e := rx.Check(canonical(wire), at.Add(-time.Microsecond)); e == nil {
 			t.Fatal("accepted before issue")
 		}

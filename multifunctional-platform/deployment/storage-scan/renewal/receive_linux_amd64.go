@@ -1,6 +1,23 @@
 package renewal
 
-import "encoding/base64"
+import (
+	"bytes"
+	"encoding/base64"
+)
+
+// MatchesCurrent is only for an idempotent reply after local verification.
+func MatchesCurrent(raw []byte, current map[string][]byte) bool {
+	f, e := decodeStage(raw)
+	if e != nil || len(current) != len(f) {
+		return false
+	}
+	for k, b := range f {
+		if !bytes.Equal(b, current[k]) {
+			return false
+		}
+	}
+	return true
+}
 
 // decodeStage only validates the transport. Signature and archive checks
 // remain mandatory before the candidate can be written or activated.

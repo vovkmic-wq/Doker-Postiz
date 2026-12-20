@@ -25,6 +25,14 @@ func TestReceiveEnvelope(t *testing.T) {
 		d[name] = base64.StdEncoding.EncodeToString(canonical(document{"name": name}))
 	}
 	raw := canonical(d)
+	files, err := decodeStage(raw)
+	if err != nil || !MatchesCurrent(raw, files) {
+		t.Fatal("duplicate not recognized")
+	}
+	delete(files, "context")
+	if MatchesCurrent(raw, files) {
+		t.Fatal("incomplete set")
+	}
 	if f, e := decodeStage(raw); e != nil || len(f) != 9 {
 		t.Fatal(e)
 	}
