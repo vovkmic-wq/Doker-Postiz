@@ -5,6 +5,19 @@ import (
 	"testing"
 )
 
+func TestPrepareInboxImageBinding(t *testing.T) {
+	const old = "sha256:74023f41d47afdabb79d9cbae4d90a11cb46da20e3e786d8719dd39c6dc9f3c8"
+	const next = "sha256:9d59a4c009f11f296af623623273cee402646ea200f1a3e62d6c125563161728"
+	for _, captured := range []string{old, next, "sha256:" + digest(nil)} {
+		if got := approvedImage("news-prepare", captured); got != next {
+			t.Fatalf("news-prepare must use the verified inbox image, got %v", got)
+		}
+		if approvedImage("unrelated", captured) != captured {
+			t.Fatal("unrelated service binding changed")
+		}
+	}
+}
+
 func TestBindCapture(t *testing.T) {
 	const old = "news-vm113-123456abcdef"
 	const cp = "news-vm113-987654abcdef"

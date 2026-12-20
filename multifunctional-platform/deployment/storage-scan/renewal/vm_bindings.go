@@ -59,7 +59,7 @@ func approvedImage(service string, original any) any {
 	case "profile-api":
 		return "sha256:6c74dae9f1faed6b1c0a5cadbf44ef6970c82c79a11325e6854eea257b4e622a"
 	case "news-prepare":
-		return "sha256:74023f41d47afdabb79d9cbae4d90a11cb46da20e3e786d8719dd39c6dc9f3c8"
+		return "sha256:9d59a4c009f11f296af623623273cee402646ea200f1a3e62d6c125563161728"
 	case "news-poll-worker":
 		return "sha256:5e6f87e1694b1e7f1d2da985664ffddc1b640ecbc6b54db93fcdb756242b9881"
 	case "news-poll-admission-issuer":
