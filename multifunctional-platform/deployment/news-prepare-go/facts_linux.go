@@ -29,12 +29,23 @@ func factPermission(b RegistryBinding, n obj) bool {
 		b.Endpoint == "" || b.Endpoint != n["endpoint"] || b.SourceConfig["url"] != b.Endpoint ||
 		n["enabled"] != true || r["verified"] != true || r["allow_storage"] != true || r["allow_derivative"] != true ||
 		registry["status"] != "verified" || !slices.Contains(ids(registry["allowed_uses"]), "summary") ||
-		len(permit) != 5 || permit["contract"] != "facts-v1" || permit["automatic_read"] != true ||
-		permit["ai_processing"] != true || permit["original_report"] != true || permit["evidence_ref"] != r["evidence_ref"] {
+		permit["contract"] != "facts-v1" || permit["automatic_read"] != true ||
+		permit["ai_processing"] != true || permit["original_report"] != true {
 		return false
 	}
 	h, ok := strings.CutPrefix(str(r["evidence_ref"]), "sha256:")
-	return ok && hash.MatchString(h) && slices.Contains(ids(registry["evidence_hashes"]), h)
+	if !ok || !hash.MatchString(h) || !slices.Contains(ids(registry["evidence_hashes"]), h) {
+		return false
+	}
+	// Older configurations repeat the reference. Never ignore an explicit mismatch.
+	if ref, exists := permit["evidence_ref"]; exists {
+		return len(permit) == 5 && ref == "sha256:"+h
+	}
+	// A single reference is sufficient when the pinned reader binds that same grant.
+	reader := asMap(b.SourceConfig["inbox_reader"])
+	return len(permit) == 4 && inboxType(n["type"]) && n["type"] == b.SourceConfig["kind"] &&
+		reader["contract"] == "news-ingest-v1" && reader["automatic_read"] == true &&
+		reader["storage"] == true && reader["evidence_hash"] == h
 }
 
 type factSet struct {
@@ -59,6 +70,11 @@ func extractFacts(m Material) *factSet {
 	for i := 1; i <= len(parts); i++ {
 		key := strconv.Itoa(i)
 		line := strings.Join(strings.Fields(parts[key]), " ")
+		// Treat one emphatic statement like a declarative sentence. Keep the
+		// original material intact for rendering, review and replay.
+		if len(parts) == 1 && strings.HasSuffix(line, "!") {
+			line = strings.TrimSuffix(line, "!") + "."
+		}
 		if !strings.HasSuffix(line, ".") || strings.ContainsAny(line, "?!;«»\"") || strings.Contains(line, ", ") {
 			f.rows = nil
 			return f

@@ -92,6 +92,60 @@ func TestFactRequest(t *testing.T) {
 	}
 }
 
+func TestInboxFactSingleReference(t *testing.T) {
+	h := strings.Repeat("c", 64)
+	grant := obj{"contract": "facts-v1", "automatic_read": true, "ai_processing": true, "original_report": true}
+	rights := obj{"fact_use": grant, "verified": true, "allow_storage": true, "allow_derivative": true, "evidence_ref": "sha256:" + h}
+	for _, kind := range []string{"telegram", "max"} {
+		url := map[string]string{"telegram": "https://t.me/daily", "max": "https://max.ru/daily"}[kind]
+		n := obj{"type": kind, "id": "daily", "endpoint": url, "enabled": true, "rights": rights}
+		reader := obj{"contract": "news-ingest-v1", "automatic_read": true, "storage": true, "evidence_hash": h}
+		reg := obj{"kind": kind, "source_id": "daily", "url": url, "inbox_reader": reader, "rights": obj{"status": "verified", "allowed_uses": []any{"summary"}, "evidence_hashes": []any{h}}}
+		b := RegistryBinding{Source: "daily", Endpoint: url, SourceConfig: reg}
+		if !factPermission(b, n) {
+			t.Fatal(kind, "single verified reference")
+		}
+		for _, bad := range []any{nil, "sha256:" + strings.Repeat("b", 64), []string{h}} {
+			grant["evidence_ref"] = bad
+			if factPermission(b, n) {
+				t.Fatal(kind, "conflicting reference")
+			}
+		}
+		delete(grant, "evidence_ref")
+		grant["other"] = true
+		if factPermission(b, n) {
+			t.Fatal(kind, "unknown flag")
+		}
+		delete(grant, "other")
+		for k, bad := range (obj{"automatic_read": false, "storage": false, "contract": "other", "evidence_hash": strings.Repeat("b", 64)}) {
+			old := reader[k]
+			reader[k] = bad
+			if factPermission(b, n) {
+				t.Fatal(kind, k)
+			}
+			reader[k] = old
+		}
+		delete(reg, "inbox_reader")
+		if factPermission(b, n) {
+			t.Fatal(kind, "missing reader")
+		}
+	}
+}
+
+func TestFactStatementPunctuation(t *testing.T) {
+	m := Material{Text: "В Петербурге временно не откроют 3 маршрута!"}
+	f := extractFacts(m)
+	if !f.validFor(m) || f.rows["1"]["qualifier"] != "временно не" || f.rows["1"]["object_or_context"] != "3 маршрута" {
+		t.Fatal("lost fact or qualifier")
+	}
+	for _, end := range []string{"?", "?!", "!?", "!!", "! Возможно.", "! Если откроют мост."} {
+		m.Text = "В Петербурге открыли музей" + end
+		if extractFacts(m).validFor(m) {
+			t.Fatal(end)
+		}
+	}
+}
+
 func TestFactUnsupported(t *testing.T) {
 	for _, s := range []string{"В Петербурге открыли музей. Это не подтверждено.", "В Выборге откроют музей, если готов проект.", "В Петербурге закрыли мост и открыли музей.", "В Выборге открыли стройку"} {
 		m := Material{Text: s}
