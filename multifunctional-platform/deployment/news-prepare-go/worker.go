@@ -246,8 +246,11 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 			}
 		}
 		// The receipt retains the model's explanation. Keep free text out of error codes.
-		if len(answer.Reasons) == 1 && answer.Reasons[0] == "geography_mismatch" {
-			return reject("NEWS_RU_WRITER_GEOGRAPHY_MISMATCH")
+		if len(answer.Reasons) == 1 {
+			switch answer.Reasons[0] {
+			case "geography_mismatch", "недостаточная_связь_с_географией":
+				return reject("NEWS_RU_WRITER_GEOGRAPHY_MISMATCH")
+			}
 		}
 		return reject("NEWS_RU_WRITER_REJECTED")
 	}

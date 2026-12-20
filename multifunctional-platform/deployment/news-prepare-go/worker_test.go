@@ -161,6 +161,8 @@ func TestWriterRejectIsNotParseError(t *testing.T) {
 	}{
 		{"Недостаточная достоверность источника", "NEWS_RU_WRITER_REJECTED"},
 		{"geography_mismatch", "NEWS_RU_WRITER_GEOGRAPHY_MISMATCH"},
+		{"недостаточная_связь_с_географией", "NEWS_RU_WRITER_GEOGRAPHY_MISMATCH"},
+		{"неподтверждённая_география_и_дата", "NEWS_RU_WRITER_REJECTED"},
 		{"   ", "NEWS_RU_DRAFT_RAW_INVALID"},
 	} {
 		response := answer
