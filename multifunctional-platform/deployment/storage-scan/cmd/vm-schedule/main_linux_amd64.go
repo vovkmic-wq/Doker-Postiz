@@ -101,20 +101,21 @@ func trustState(raw []byte) (renewal.Trust, error) {
 }
 
 type decision struct {
-	Sequence   int64     `json:"sequence"`
-	Hash       string    `json:"manifest_sha256"`
-	Checkpoint string    `json:"checkpoint_id"`
-	Start      time.Time `json:"start"`
-	Deadline   time.Time `json:"deadline"`
-	Switch     time.Time `json:"switch_by"`
-	Budget     int64     `json:"budget_seconds"`
-	Retry      int64     `json:"retry_seconds"`
-	Projected  int64     `json:"projected_bytes"`
-	Rate       int64     `json:"rate_bytes_per_second"`
-	Slack      float64   `json:"slack_seconds"`
-	Warn       bool      `json:"warn"`
-	Action     string    `json:"action"`
-	Status     string    `json:"status"`
+	Sequence   int64                  `json:"sequence"`
+	Hash       string                 `json:"manifest_sha256"`
+	Checkpoint string                 `json:"checkpoint_id"`
+	Start      time.Time              `json:"start"`
+	Deadline   time.Time              `json:"deadline"`
+	Switch     time.Time              `json:"switch_by"`
+	Budget     int64                  `json:"budget_seconds"`
+	Retry      int64                  `json:"retry_seconds"`
+	Projected  int64                  `json:"projected_bytes"`
+	Rate       int64                  `json:"rate_bytes_per_second"`
+	Slack      float64                `json:"slack_seconds"`
+	Warn       bool                   `json:"warn"`
+	Action     string                 `json:"action"`
+	Status     string                 `json:"status"`
+	Diagnostic renewal.RenewalWarning `json:"diagnostic"`
 }
 
 func decide(w renewal.Window, now time.Time, verified bool) decision {
@@ -161,6 +162,7 @@ func schedule(read func(string) ([]byte, error), now time.Time, verified bool) (
 		}
 	}
 	d := decide(w, now, verified)
+	d.Diagnostic = w.Warning(now, renewal.RenewalProgress{Verified: verified})
 	d.Sequence = t.Sequence
 	d.Hash = t.ManifestHash
 	d.Checkpoint = backup.ID

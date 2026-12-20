@@ -70,6 +70,11 @@ func TestSchedule(t *testing.T) {
 	}{
 		{d.Start.Add(-time.Microsecond), false, "wait", "OK"}, {d.Start, false, "start", "OK"}, {d.Start.Add(20 * time.Minute), false, "start", "CAPTURE_LATE"}, {d.Switch.Add(-15 * time.Minute), true, "continue", "SIGNER_LATE"}, {d.Switch, true, "continue", "RETRY_RESERVE_USED"}, {d.Deadline, false, "start", "EXPIRED"}} {
 		got, e := schedule(read, tc.at, tc.verified)
+		if got.Diagnostic.Code == "" || !got.Diagnostic.Deadline.Equal(d.Deadline) ||
+			(tc.status == "EXPIRED" && (!got.Diagnostic.Urgent || got.Diagnostic.Code != "EXPIRED")) ||
+			(tc.verified && got.Diagnostic.Stage != "transfer") {
+			t.Fatal(tc, got.Diagnostic)
+		}
 		if e != nil || got.Action != tc.action || got.Status != tc.status || !got.Warn {
 			t.Fatal(tc, got, e)
 		}
