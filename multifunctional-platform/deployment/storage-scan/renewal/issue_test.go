@@ -322,6 +322,31 @@ func TestHistoricalManifest(t *testing.T) {
 				t.Fatal("invalid renewal reached ledger")
 			}
 			t.Log("mounted issue matched, bad renewal rejected before ledger")
+			prepared["renewal"] = b.Renewal
+			prep.Now = stamp(decode(original)["issued_at"])
+			finalCalls := 0
+			pinsReplay := func(body []byte) ([]byte, error) {
+				finalCalls++
+				d := decode(original)
+				sig := object(d["signature"])["value"].(string)
+				delete(d, "signature")
+				if !bytes.Equal(canonical(d), body) {
+					t.Fatal("pins payload mismatch")
+				}
+				return base64.StdEncoding.DecodeString(sig)
+			}
+			for _, saved := range [][]byte{nil, original} {
+				final, e := prep.FinalMounted(archive, prepared, transfer, previousFile("plan"), proof, saved, pinsReplay)
+				if e != nil || len(final) != 9 || finalCalls != 1 {
+					t.Fatal("final", e, finalCalls)
+				}
+				for name, v := range final {
+					if !bytes.Equal(v, read(filepath.Join(path, "final", name))) {
+						t.Fatal("final file differs", name)
+					}
+				}
+			}
+			t.Log("9 final documents matched, no second signing on restart")
 		}
 		if err := proof.Check(b, prev); err != nil {
 			t.Fatal(err)

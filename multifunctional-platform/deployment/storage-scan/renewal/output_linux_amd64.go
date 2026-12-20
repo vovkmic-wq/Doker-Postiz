@@ -5,9 +5,12 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
+	"io"
 	"os"
-	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
+	"unsafe"
 )
 
 // NextCheckpoint validates the VM bridge envelope before using any part of
@@ -65,29 +68,93 @@ func (p Preparation) Store(folder string, out map[string][]byte) error {
 // Commit the job marker last. A partial set may only be completed with
 // identical documents. A completed set may never be repaired in place.
 func commitInputs(folder string, names []string, files map[string][]byte) error {
-	entries, err := os.ReadDir(folder)
+	fd, err := syscall.Open(folder, syscall.O_DIRECTORY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_RDONLY, 0)
 	if err != nil {
 		return err
 	}
-	for _, entry := range entries {
-		name := entry.Name()
+	dir := os.NewFile(uintptr(fd), folder)
+	defer dir.Close()
+	entries, err := dir.Readdirnames(-1)
+	if err != nil {
+		return err
+	}
+	present := map[string]bool{}
+	for _, name := range entries {
 		expected, ok := files[name]
-		if !ok || name == "authority-job.json" && len(entries) != len(files) {
+		if !ok || name == names[len(names)-1] && len(entries) != len(files) {
 			return badTransfer
 		}
-		st, e := entry.Info()
-		if e != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 || st.Size() != int64(len(expected)) || st.Sys().(*syscall.Stat_t).Nlink != 1 || st.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
+		if !sameInput(fd, name, expected) {
 			return badTransfer
 		}
-		b, e := os.ReadFile(filepath.Join(folder, name))
-		if e != nil || !bytes.Equal(b, expected) {
-			return badTransfer
-		}
+		present[name] = true
 	}
 	for _, name := range names {
-		if err := storeOnce(folder, name, files[name]); err != nil {
+		if present[name] {
+			continue
+		}
+		if name == "" || strings.Contains(name, "/") || name == "." || name == ".." {
+			return badTransfer
+		}
+		if err := linkInput(fd, name, files[name]); err != nil {
 			return err
 		}
 	}
-	return nil
+	return dir.Sync()
+}
+
+func sameInput(dir int, name string, expected []byte) bool {
+	fd, e := syscall.Openat(dir, name, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if e != nil {
+		return false
+	}
+	f := os.NewFile(uintptr(fd), name)
+	defer f.Close()
+	var st syscall.Stat_t
+	if syscall.Fstat(fd, &st) != nil || st.Mode&syscall.S_IFMT != syscall.S_IFREG || st.Mode&0077 != 0 || st.Size != int64(len(expected)) || st.Nlink != 1 || st.Uid != uint32(os.Geteuid()) {
+		return false
+	}
+	b, e := io.ReadAll(io.LimitReader(f, st.Size+1))
+	return e == nil && bytes.Equal(b, expected)
+}
+
+// An anonymous inode cannot leave an ambiguous staging file after SIGKILL.
+func stageInput(dir int, data []byte) (*os.File, error) {
+	const tmpfile = 0x410000 // O_TMPFILE on Linux amd64, including O_DIRECTORY.
+	fd, e := syscall.Openat(dir, ".", tmpfile|syscall.O_WRONLY|syscall.O_CLOEXEC, 0600)
+	if e != nil {
+		return nil, e
+	}
+	f := os.NewFile(uintptr(fd), "anonymous-input")
+	if _, e = f.Write(data); e == nil {
+		e = f.Sync()
+	}
+	if e != nil {
+		f.Close()
+		return nil, e
+	}
+	return f, nil
+}
+
+func linkInput(dir int, name string, data []byte) error {
+	f, e := stageInput(dir, data)
+	if e != nil {
+		return e
+	}
+	defer f.Close()
+	// Follow only our own fd, avoiding AT_EMPTY_PATH and CAP_DAC_READ_SEARCH.
+	from, e := syscall.BytePtrFromString("/proc/self/fd/" + strconv.Itoa(int(f.Fd())))
+	if e != nil {
+		return e
+	}
+	to, e := syscall.BytePtrFromString(name)
+	if e != nil {
+		return e
+	}
+	const follow = 0x400 // AT_SYMLINK_FOLLOW; absolute source ignores olddirfd.
+	_, _, errno := syscall.Syscall6(syscall.SYS_LINKAT, uintptr(dir), uintptr(unsafe.Pointer(from)), uintptr(dir), uintptr(unsafe.Pointer(to)), follow, 0)
+	if errno != 0 {
+		return errno
+	}
+	return syscall.Fsync(dir)
 }

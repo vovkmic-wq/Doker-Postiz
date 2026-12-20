@@ -14,6 +14,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "complete" {
+		if err := complete(); err != nil {
+			fmt.Println("ISSUE_FAILED", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "next" {
 		data, e := io.ReadAll(io.LimitReader(os.Stdin, 800001))
 		cp, err := renewal.NextCheckpoint(data, os.Getenv("POLICY_SHA256"))
