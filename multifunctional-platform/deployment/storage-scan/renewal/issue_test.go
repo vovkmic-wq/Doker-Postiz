@@ -125,6 +125,34 @@ func TestHistoricalManifest(t *testing.T) {
 		job := decode(proof.Job)
 		previousFile := func(k string) []byte { return read(filepath.Join(filepath.Dir(prior), k+".json")) }
 		previous := Bundle{Manifest: old, Policy: b.Policy, Backup: previousFile("backup"), Restore: previousFile("restore"), Renewal: previousFile("renewal")}
+		rx := Receiver{previous, prev.Current, previousFile("plan"), proof.OwnerGeneration, proof.BoundaryKey, b.Backup, b.Restore}
+		wire := document{}
+		for _, k := range stageNames {
+			wire[k] = base64.StdEncoding.EncodeToString(get(k))
+		}
+		at := stamp(decode(original)["issued_at"])
+		if _, e := rx.Check(canonical(wire), at.Add(-time.Microsecond)); e == nil {
+			t.Fatal("accepted before issue")
+		}
+		expires := stamp(decode(original)["expires_at"])
+		if _, e := rx.Check(canonical(wire), expires.Add(-time.Microsecond)); e != nil {
+			t.Fatal("valid until expiry", e)
+		}
+		if _, e := rx.Check(canonical(wire), expires); e == nil {
+			t.Fatal("accepted at expiry")
+		}
+		if _, e := rx.Check(canonical(wire), at); e != nil {
+			t.Fatal("receiver", e)
+		}
+		for _, k := range stageNames {
+			saved := wire[k]
+			wire[k] = base64.StdEncoding.EncodeToString(previousFile(k))
+			if _, e := rx.Check(canonical(wire), at); e == nil {
+				t.Fatal("mixed generation accepted", k)
+			}
+			wire[k] = saved
+		}
+		t.Log("receiver accepted successor and rejected nine mixed generations")
 		prep := Preparation{Previous: previous, Trust: prev.Current, Head: job["ledger_head"].(string), Archive: job["archive_uuid"].(string), Floor: 31, Generation: proof.OwnerGeneration, Issued: stamp(job["issued_at"]), Now: stamp(job["issued_at"])}
 		root, openErr := os.Open(path)
 		if openErr != nil {

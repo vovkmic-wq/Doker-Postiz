@@ -48,7 +48,25 @@ func TestInspectSuccessor(t *testing.T) {
 			t.Fatal("accepted wrong predecessor or scope")
 		}
 	}
-	for _, when := range []time.Time{now.Add(-time.Second), now.Add(10 * time.Hour), now.Add(11 * time.Hour)} {
+	// The backup predates issuance by an hour, so its next scheduled
+	// replacement is due one hour before the signed manifest expires.
+	due, expiry := now.Add(10*time.Hour), now.Add(11*time.Hour)
+	for _, when := range []time.Time{due, due.Add(30 * time.Minute), expiry.Add(-time.Microsecond)} {
+		w, err := InspectSuccessor(b, prev, when)
+		if err != nil || !w.Deadline.Equal(expiry) {
+			t.Errorf("valid signed renewal at %v: deadline %v, error %v", when, w.Deadline, err)
+		}
+	}
+	for _, issued := range []time.Time{due, due.Add(time.Microsecond)} {
+		late := b
+		body := decode(b.Manifest)
+		body["issued_at"] = issued
+		late.Manifest = sign(body, vk, "news-storage-verifier")
+		if _, err := InspectSuccessor(late, prev, issued); err == nil || err.Error() != "STORAGE_CHECKPOINT_NOT_ADVANCED" {
+			t.Errorf("late issuance at %v: %v", issued, err)
+		}
+	}
+	for _, when := range []time.Time{now.Add(-time.Second), expiry, expiry.Add(time.Microsecond)} {
 		if _, err := InspectSuccessor(b, prev, when); err == nil {
 			t.Fatal("invalid clock", when)
 		}

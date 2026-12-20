@@ -72,7 +72,9 @@ func InspectSuccessor(b Bundle, expected Transition, now time.Time) (Window, err
 	}
 	issued, expires := stamp(p["issued_at"]), stamp(p["expires_at"])
 	backup := stamp(decode(b.Backup)["verified_at"])
-	if !backup.After(expected.LastBackup) || !now.Before(backup.Add(time.Duration(interval)*time.Second)) {
+	// The backup interval limits issuance. Reads remain bounded by the
+	// signed expiry and the evidence deadlines checked below.
+	if !backup.After(expected.LastBackup) || !issued.Before(backup.Add(time.Duration(interval)*time.Second)) {
 		return Window{}, errors.New("STORAGE_CHECKPOINT_NOT_ADVANCED")
 	}
 	if issued.After(now) || !now.Before(expires) || expires.After(w.Deadline) ||
