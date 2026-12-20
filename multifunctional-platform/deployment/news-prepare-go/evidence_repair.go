@@ -2,8 +2,14 @@ package prepare
 
 import (
 	_ "embed"
+	"slices"
 	"strings"
 )
+
+//go:embed prompts/link_repair.md
+var linkRepairPrompt string
+
+const linkConflict = "NEWS_RU_LINK_CONFLICT"
 
 //go:embed prompts/copy_repair.md
 var repairPrompt string
@@ -89,6 +95,9 @@ func versionedRepairPlan(m Material, a Raw, v3, batch bool) (obj, int) {
 			body = append(body, s.Text)
 			refs, err := linkedParts(a, parts, i)
 			if err != nil {
+				if v3 && failure == quoteErr && len(a.Links) == len(a.Segments) && len(a.Links[i]) > 0 && a.Links[i][0] != s.EvidenceID {
+					return obj{"failure": linkConflict, "fragments": parts, "segments": a.Segments, "evidence_ids": a.Links, "previous_sha256": previous}, i
+				}
 				return nil, -1
 			}
 			q, err := linkedEvidence(m, a, parts, i)
@@ -134,6 +143,31 @@ func repairResult(m Material, a Raw, raw []byte, v3 bool) (Raw, bool) {
 
 func versionedRepairResult(m Material, a Raw, raw []byte, v3, batch bool) (Raw, bool) {
 	input, idx := versionedRepairPlan(m, a, v3, batch)
+	if v3 && input["failure"] == linkConflict {
+		var reply struct {
+			Links [][]int `json:"evidence_ids"`
+		}
+		if !strictObject(raw, &reply) || len(reply.Links) != len(a.Segments) {
+			return Raw{}, false
+		}
+		parts, err := numberedSource(m.Text, false)
+		if err != nil {
+			return Raw{}, false
+		}
+		old := a.Links
+		a.Segments = append([]Segment(nil), a.Segments...)
+		a.Links = reply.Links
+		for i, row := range a.Links {
+			if len(row) == 0 || len(old[i]) == 0 || (old[i][0] == a.Segments[i].EvidenceID && !slices.Equal(row, old[i])) {
+				return Raw{}, false
+			}
+			a.Segments[i].EvidenceID = row[0]
+			if _, err := linkedParts(a, parts, i); err != nil {
+				return Raw{}, false
+			}
+		}
+		return a, true
+	}
 	if v3 && idx == len(a.Segments)+1 {
 		var response struct {
 			Texts []string `json:"texts"`

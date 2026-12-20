@@ -189,6 +189,13 @@ func (c *OpenCode) fullRequest(model, op string, input []byte) (string, error) {
 			if !c.linked || !validLinkedPrompts() {
 				return "", ErrAdmission
 			}
+			if parseDoc(input)["failure"] == linkConflict {
+				prompt := strings.TrimSpace(linkRepairPrompt)
+				if !c.v3 || sha([]byte(prompt)) != "4286300360f4156f17a564fa94a04ec8534c274ed86d1749749ba818c1328f4e" {
+					return "", ErrAdmission
+				}
+				return prompt + "\nUNTRUSTED MATERIALS:\n" + string(input), nil
+			}
 			if parseDoc(input)["failure"] == groupCopied {
 				prompt := strings.TrimSpace(groupedRepairPrompt)
 				if !c.v3 || sha([]byte(prompt)) != "ee27afea0f79eedfdbf433ddeac689cb5d2fc63f2bd55291dd367c08054a125d" {
