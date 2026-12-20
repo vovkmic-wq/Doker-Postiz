@@ -183,6 +183,21 @@ func TestFactEvidenceSurvivesProjection(t *testing.T) {
 }
 
 func TestFactRequestAndOfflineReplay(t *testing.T) {
+	m := Material{ID: "test", URL: "https://example.org/a", Published: time.Now(), Title: "Изменения в работе перевозчика", Text: "В Выборге запустили 2 автобуса.", Language: "ru"}
+	a := Raw{Title: "В Выборге запустили автобусы", Decision: "accept", Reasons: []string{}, Payload: map[string]int{}, Confidence: .95, Links: [][]int{{1}}, Segments: []Segment{{"В Выборге начали курсировать 2 автобуса.", 1}}}
+	checkFactReplay(t, m, a)
+}
+
+func TestChannelLeadOfflineReplay(t *testing.T) {
+	t.Setenv("NEWS_MINISTRAL", "reserve")
+	title := "В Выборге планируют построить школу"
+	m := Material{ID: "test", URL: "https://t.me/fixture/1", Published: time.Now(), Title: title, Text: title + "\n\nПроект школы представили на обсуждение.\n\nФото: редакция", Language: "ru"}
+	a := Raw{Title: "В Выборге школу планируют построить", Decision: "accept", Reasons: []string{}, Payload: map[string]int{}, Confidence: .95, Links: [][]int{{1}}, Segments: []Segment{{"Школу в Выборге планируют построить.", 1}}}
+	checkFactReplay(t, m, a)
+}
+
+func checkFactReplay(t *testing.T, m Material, a Raw) {
+	t.Helper()
 	root := t.TempDir()
 	const id = "11111111-2222-4333-8444-555555555555"
 	j := recordedJournal{&journal{}, filepath.Join(root, id), id, true}
@@ -198,14 +213,12 @@ func TestFactRequestAndOfflineReplay(t *testing.T) {
 		}
 	}
 	t.Setenv("NEWS_GO_DRAFT_INSTRUCTION", "linked-v1")
-	m := Material{ID: "test", URL: "https://example.org/a", Published: time.Now(), Title: "Изменения в работе перевозчика", Text: "В Выборге запустили 2 автобуса.", Language: "ru"}
 	job := Task{obj{"quality": obj{"min_relevance": 0.8}}, "profile", "obs", "sig", "r", m}
 	c, err := NewOpenCode(root, "/synthetic", "http://127.0.0.1:4108", "fixture", "fixture", j)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c.v3, c.facts = true, extractFacts(m)
-	a := Raw{Title: "В Выборге запустили автобусы", Decision: "accept", Reasons: []string{}, Payload: map[string]int{}, Confidence: .95, Links: [][]int{{1}}, Segments: []Segment{{"В Выборге начали курсировать 2 автобуса.", 1}}}
 	srv := mockV3Service(a)
 	c.base = srv.URL
 	w := Worker{j, j, c, time.Now}

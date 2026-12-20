@@ -10,6 +10,10 @@ import (
 
 func TestLeadContradictions(t *testing.T) {
 	for _, s := range []string{
+		"В Гатчине провели детский концерт\n\nВ Гатчине прошёл семейный концерт.",
+		"В Гатчине провели праздник с Дедом Морозом\n\nВ гости к детям в Выборге приехал Дед Мороз.",
+		"В Петербурге планируют построить мост\n\nПроект моста представили на обсуждение. Проект утратил силу.",
+		"В Петербурге планируют построить мост\n\nПроект моста представили на обсуждение. Проект снят с рассмотрения.",
 		"В Петербурге планируют построить мост\n\nПроект закрыт.",
 		"В Гатчине провели концерт\n\nВ Выборге прошла выставка.",
 		"В Гатчине провели концерт\n\nВ Выборге прошёл концерт.",
@@ -21,6 +25,30 @@ func TestLeadContradictions(t *testing.T) {
 		if extractFacts(m).validFor(m) {
 			t.Error("unconfirmed event", s)
 		}
+	}
+}
+
+func TestBoundLeadReview(t *testing.T) {
+	title := "В Выборге планируют построить школу"
+	m := Material{ID: "test", Title: title, URL: "https://t.me/fixture/1", Text: title + "\n\nПроект школы представили на обсуждение."}
+	text := "Школу в Выборге планируют построить."
+	makeDraft := func(h, s string) Draft {
+		return Draft{Decision: "accept", Confidence: .95, Title: h, Body: s + "\n\n" + footer(m.URL), Claims: []Claim{{s, title, m.ID}}, Support: [][]Support{{{1, title}}}}
+	}
+	h := "В Выборге школу планируют построить"
+	if routeV3(m, makeDraft(h, text), false).Mode != "skipped" {
+		t.Fatal("valid lead")
+	}
+	for _, bad := range []string{"Школу в Гатчине планируют построить.", "Школу в Выборге построили.", "Мост в Выборге планируют построить.", "Школу в Выборге не планируют построить.", "Школу в Выборге планируют построить в мае."} {
+		for _, d := range []Draft{makeDraft(bad, text), makeDraft(h, bad)} {
+			if routeV3(m, d, false).Mode != "required" {
+				t.Error("unreviewed distortion", bad)
+			}
+		}
+	}
+	m.Text += " Окончательный вариант предполагает другое место."
+	if routeV3(m, makeDraft(h, text), false).Mode != "required" {
+		t.Fatal("ignored extra detail")
 	}
 }
 

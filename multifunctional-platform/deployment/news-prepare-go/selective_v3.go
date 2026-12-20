@@ -38,6 +38,9 @@ func routeV3(m Material, d Draft, repaired bool) ReviewRoute {
 	if v3GlobalRisk.MatchString(strings.ToLower(m.Text)+" "+context) || v3Risk.MatchString(context) {
 		return require("sensitive_or_qualified")
 	}
+	if equivalentLead(m, d) {
+		return ReviewRoute{"skipped", "channel_lead_equivalent"}
+	}
 	parts, err := numberedSource(m.Text, false)
 	if err != nil || len(d.Support) > 0 && len(d.Support) != len(d.Claims) {
 		return require("evidence_unconfirmed")

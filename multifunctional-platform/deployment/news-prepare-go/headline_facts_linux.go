@@ -6,6 +6,45 @@ import (
 	"strings"
 )
 
+// A headline without a full stop is not a sentence fragment from the
+// article. Require an exact first-line binding, a corroborating sentence
+// and the same complete constituent groups in both generated strings.
+func equivalentLead(m Material, d Draft) bool {
+	if len(d.Claims) != 1 || len(d.Support) != 1 || len(d.Support[0]) != 1 || d.Support[0][0] != (Support{1, m.Title}) {
+		return false
+	}
+	c := d.Claims[0]
+	if c.MaterialID != m.ID || c.Quote != m.Title || d.Body != c.Text+"\n\n"+footer(m.URL) || !strings.HasSuffix(c.Text, ".") {
+		return false
+	}
+	r := channelLead(m)
+	if r == nil || !(&factSet{source: m, rows: map[string]obj{"1": r}}).supports(d) {
+		return false
+	}
+	// Extraction can retain a partial account for manual review. Automatic
+	// routing additionally requires a fully understood supporting paragraph.
+	parts, err := numberedSource(m.Text, false)
+	if err != nil || len(parts) > 3 || len(parts) == 3 && !leadPhotoCredit.MatchString(strings.TrimSpace(parts["3"])) {
+		return false
+	}
+	first := strings.TrimSpace(parts["2"])
+	if namedVisit.MatchString(first) || routePlan.MatchString(first) {
+		return false
+	}
+	place := strings.ToLower(str(r["place"]))
+	object := strings.ToLower(str(r["object_or_context"]))
+	action := strings.TrimSpace(str(r["qualifier"]) + " " + str(r["event"]))
+	phrase := func(s string) string { return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s), ".")) }
+	for _, s := range []string{d.Title, c.Text} {
+		switch phrase(s) {
+		case place + " " + object + " " + action, object + " " + place + " " + action, object + " " + action + " " + place, action + " " + object + " " + place:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // The evidence IDs are checked again on replay. The model cannot select an
 // unseen fragment just because it exists in the original message.
 func (f *factSet) supports(d Draft) bool {
@@ -58,6 +97,9 @@ var civicAction = regexp.MustCompile(`(?i)(?:^| )(?:прош[её]л|состо�
 var namedVisit = regexp.MustCompile(`^В гости к [А-Яа-яёЁ «»-]+ приехал ([А-ЯЁ][а-яё-]+ [А-ЯЁ][а-яё-]+)(?: из [А-Яа-яЁё -]+)?\.$`)
 
 var regularName = regexp.MustCompile(`^[А-ЯЁ][а-яё]*[бвгджзклмнпрстфхцчшщ]$`)
+var leadPhotoCredit = regexp.MustCompile(`^Фото: (?:редакция|пресс-служба|[А-ЯЁ][а-яё-]+ [А-ЯЁ][а-яё-]+)$`)
+var cancelledDetail = regexp.MustCompile(`(?i)(?:утратил[аио]? силу|снят[аоы]? с рассмотрения|сняли с рассмотрения|аннулирован|лиш[её]н силы)`)
+var visitCity = regexp.MustCompile(`(?i) в (?:Выборге|Гатчине|Петербурге|Санкт-Петербурге|Всеволожске|Колпино|Кронштадте|Москве)(?: |$)`)
 
 func corroborated(place, action, object, first string) bool {
 	lower := strings.ToLower(first)
@@ -71,6 +113,9 @@ func corroborated(place, action, object, first string) bool {
 		}
 	}
 	if guest := namedVisit.FindStringSubmatch(first); guest != nil {
+		if city := visitCity.FindString(first); city != "" && !strings.EqualFold(strings.TrimSpace(city), place) {
+			return false
+		}
 		// Only the regular consonant-final instrumental form is supported.
 		_, with, ok := strings.Cut(object, " с ")
 		if !ok {
@@ -89,7 +134,8 @@ func corroborated(place, action, object, first string) bool {
 	}
 	if event := civicAction.FindStringSubmatch(first); event != nil {
 		prefix := strings.TrimSpace(strings.TrimSuffix(first, event[0]))
-		return strings.HasSuffix(object, event[1]) && (prefix == "" || prefix == place)
+		_, description, _ := strings.Cut(strings.TrimSpace(event[0]), " ")
+		return strings.TrimSuffix(description, ".") == object && (prefix == "" || prefix == place)
 	}
 	return action != "" && lower == strings.ToLower(place)+" планируют "+action+" "+strings.ToLower(object)+"."
 }
@@ -111,7 +157,7 @@ func channelLead(m Material) obj {
 		return nil
 	}
 	first := strings.TrimSpace(parts["2"])
-	if abandoned.MatchString(rest) || conditionalAction.MatchString(rest) || !corroborated(h[1], h[3], h[5], first) {
+	if abandoned.MatchString(rest) || cancelledDetail.MatchString(rest) || conditionalAction.MatchString(rest) || !corroborated(h[1], h[3], h[5], first) {
 		return nil
 	}
 	row := obj{"place": h[1], "object_or_context": h[5]}
