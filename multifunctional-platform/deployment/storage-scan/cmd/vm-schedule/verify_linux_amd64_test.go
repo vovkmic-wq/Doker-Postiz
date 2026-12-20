@@ -93,7 +93,7 @@ func TestVerifyWrite(t *testing.T) {
 		})
 	}
 }
-func TestVerifyRecord(t *testing.T) {
+func syntheticRecovery() (string, renewal.VMInput, document, document) {
 	cp := "news-vm113-111122223333"
 	const instance = "news-ru-production-vm113"
 	ids := []string{}
@@ -107,6 +107,10 @@ func TestVerifyRecord(t *testing.T) {
 	a := document{"schema": "storage-backup-receipt-v1", "instance_id": instance, "profile": "news", "checkpoint_id": cp, "verified_at": "2020-01-01T00:00:00Z", "state": "verified", "components": rows}
 	z := document{"schema": "storage-restore-receipt-v1", "instance_id": instance, "profile": "news", "checkpoint_id": cp, "verified_at": "2020-01-01T00:00:01Z", "state": "passed", "isolated": true, "paused": true, "components": results, "backup_receipt_sha256": digest(canonical(a))}
 	v := renewal.VMInput{Previous: digest(nil), Sequence: 20, Backup: canonical(a), Restore: canonical(z), Capture: []byte("capture"), Policy: canonical(document{"schema": "storage-policy-v4", "instance_id": instance, "profile": "news", "mandate": document{"components": ids}})}
+	return cp, v, a, z
+}
+func TestVerifyRecord(t *testing.T) {
+	cp, v, a, z := syntheticRecovery()
 	b, e := verifyRecord(v, cp)
 	if e != nil || switchObject(b)["capture"] != digest(v.Capture) {
 		t.Fatal(e)
