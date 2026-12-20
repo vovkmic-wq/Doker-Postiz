@@ -28,6 +28,9 @@ func vmPayload(prev string, seq int64, policy []byte) (map[string][]byte, string
 		return nil, "", e
 	}
 	v.Package, v.Result, v.Backup, v.Restore, v.Capture = files[0], files[1], files[2], files[3], files[4]
+	if e = v.CheckRecordedCapture(); e != nil {
+		return nil, "", e
+	}
 	out, e := v.Documents()
 	return out, cp, e
 }

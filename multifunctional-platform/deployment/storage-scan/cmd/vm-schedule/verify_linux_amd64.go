@@ -60,6 +60,9 @@ func verifyInputs(r renewal.Receiver, job string, current bool) (renewal.VMInput
 			return v, plan, badRead
 		}
 		v.Package, v.Result, v.Backup, v.Restore = files[0], files[1], files[2], files[3]
+		if err := v.CheckRecordedCapture(); err != nil {
+			return v, plan, err
+		}
 	}
 	var e error
 	v.Capture, e = readSwitchPath(archive + "/" + cp + "/capture.json")
