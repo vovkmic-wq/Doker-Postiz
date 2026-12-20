@@ -36,24 +36,9 @@ func ReadyForRestore(ctx context.Context, readFile func(string) ([]byte, error))
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	values := map[string]float64{}
-	for _, line := range strings.Split(string(pressure), "\n") {
-		f := strings.Fields(line)
-		if len(f) == 0 || (f[0] != "some" && f[0] != "full") {
-			continue
-		}
-		if _, exists := values[f[0]]; exists || len(f) < 2 {
-			return ErrRestoreMetrics
-		}
-		raw, ok := strings.CutPrefix(f[1], "avg10=")
-		v, e := strconv.ParseFloat(raw, 64)
-		if !ok || e != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 100 {
-			return ErrRestoreMetrics
-		}
-		values[f[0]] = v
-	}
-	if len(values) != 2 {
-		return ErrRestoreMetrics
+	ioErr := checkIOPressure(pressure)
+	if ioErr != nil && ioErr != ErrRestorePressure {
+		return ioErr
 	}
 	var available uint64
 	found := false
@@ -74,7 +59,33 @@ func ReadyForRestore(ctx context.Context, readFile func(string) ([]byte, error))
 	if !found {
 		return ErrRestoreMetrics
 	}
-	if values["some"] >= 30 || values["full"] >= 20 || available <= 2*1024*1024 {
+	if ioErr != nil || available <= 2*1024*1024 {
+		return ErrRestorePressure
+	}
+	return nil
+}
+
+func checkIOPressure(pressure []byte) error {
+	values := map[string]float64{}
+	for _, line := range strings.Split(string(pressure), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 || (f[0] != "some" && f[0] != "full") {
+			continue
+		}
+		if _, exists := values[f[0]]; exists || len(f) < 2 {
+			return ErrRestoreMetrics
+		}
+		raw, ok := strings.CutPrefix(f[1], "avg10=")
+		v, e := strconv.ParseFloat(raw, 64)
+		if !ok || e != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 100 {
+			return ErrRestoreMetrics
+		}
+		values[f[0]] = v
+	}
+	if len(values) != 2 {
+		return ErrRestoreMetrics
+	}
+	if values["some"] >= 30 || values["full"] >= 20 {
 		return ErrRestorePressure
 	}
 	return nil

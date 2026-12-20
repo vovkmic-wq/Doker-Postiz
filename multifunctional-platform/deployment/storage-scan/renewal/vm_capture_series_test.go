@@ -81,6 +81,11 @@ func TestSeriesHistorical(t *testing.T) {
 		return b
 	}
 	p := decode(load("package"))
+	// Validate the real plan, but never execute any of its live drivers.
+	drivers, err := captureSteps(object(object(p["capture"])["plan"]))
+	if err != nil || len(drivers) != len(restoreComponents) {
+		t.Fatal("historical driver plan", err)
+	}
 	r := decode(load("capture-result"))
 	raw := load("capture")
 	if digest(raw) != r["capture_sha256"] {
