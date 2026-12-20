@@ -23,12 +23,15 @@ func transition(db registry, r int64, cmd, state string, ids []string) error {
 	return db.apply(ctx, r, cmd, state, ids)
 }
 func barrier(db registry, pipe channel, identity string, delay func()) (err error) {
+	return barrierAt(db, pipe, identity, delay, 0)
+}
+func barrierAt(db registry, pipe channel, identity string, delay func(), expected int64) (err error) {
 	ctx := context.Background()
 	start, e := db.snapshot(ctx)
 	if e != nil {
 		return e
 	}
-	if !start.usable() {
+	if !start.usable() || expected != 0 && start.Revision != expected {
 		return conflict
 	}
 	pause := commandID(identity, start.Revision, "pause")

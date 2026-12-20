@@ -33,7 +33,10 @@ func TestCommittedWithoutAcknowledgement(t *testing.T) {
 				db.a.Actor = "operator"
 			}
 		}}
-		err := barrier(db, pipe, id, func() { t.Fatal("unexpected wait") })
+		if barrierAt(db, pipe, id, func() { t.Fatal("unexpected wait") }, 164) == nil || db.calls != 0 {
+			t.Fatal("stale revision paused")
+		}
+		err := barrierAt(db, pipe, id, func() { t.Fatal("unexpected wait") }, 165)
 		if manual {
 			if err == nil || db.calls != 1 || db.a.Actor != "operator" {
 				t.Fatal("manual pause changed")

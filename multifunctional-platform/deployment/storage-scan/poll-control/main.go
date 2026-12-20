@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -109,10 +110,12 @@ func run() error {
 		fmt.Println("POLLING", a.Revision, len(a.IDs), a.Active)
 		return nil
 	}
-	if !regexp.MustCompile("^[0-9a-f]{64}$").MatchString(os.Args[1]) {
+	id, revision, ok := strings.Cut(os.Args[1], ":")
+	expected, e := strconv.ParseInt(revision, 10, 64)
+	if !ok || e != nil || expected <= 0 || strconv.FormatInt(expected, 10) != revision || !regexp.MustCompile("^[0-9a-f]{64}$").MatchString(id) {
 		return conflict
 	}
-	return barrier(db, protocol{bufio.NewReaderSize(os.Stdin, 64)}, os.Args[1], func() { time.Sleep(time.Second) })
+	return barrierAt(db, protocol{bufio.NewReaderSize(os.Stdin, 64)}, id, func() { time.Sleep(time.Second) }, expected)
 }
 func main() {
 	if e := run(); e != nil {

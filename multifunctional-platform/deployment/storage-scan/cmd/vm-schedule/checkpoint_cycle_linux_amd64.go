@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -90,6 +91,10 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 	if e = stable(); e != nil {
 		return e
 	}
+	expectedRevision, e := probeControl(raw, count)
+	if e != nil {
+		return e
+	}
 	if probe {
 		if e = restoreCheck(); e != nil {
 			return e
@@ -104,7 +109,14 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 	var cp, folder string
 	v := renewal.VMInput{Policy: r.Previous.Policy}
 	var request []byte
-	e = withControlBarrier(controlTool(identity), count, func(rev int64, alive func() bool, stopped func() error) error {
+	cmd, e := controlTool(context.Background(), identity+":"+strconv.FormatInt(expectedRevision, 10))
+	if e != nil {
+		return e
+	}
+	e = withControlBarrier(cmd, count, func(rev int64, alive func() bool, stopped func() error) error {
+		if rev != expectedRevision+1 {
+			return badRead
+		}
 		if !alive() {
 			return busy
 		}

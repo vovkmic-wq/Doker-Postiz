@@ -12,22 +12,6 @@ import (
 
 // Transition adapter for the pinned 0.15.28 storage engines. Never call
 // run_due here: scheduling, locking and one-shot receipts belong to Go.
-const checkpointAdapter = `
-import os,sys,pathlib,hashlib,types
-path=pathlib.Path(sys.argv[1])
-raw=path.read_bytes()
-if not __debug__ or hashlib.sha256(raw).hexdigest()!='3152e966463242e8361a6a207da0811370fdd18215392ce08dc978dfbf066868':
- raise SystemExit(2)
-os.umask(0o077)
-n={'__file__':str(path),'__name__':'checkpoint_tools'}
-exec(compile(raw,str(path),'exec'),n)
-op,arg=sys.argv[2:]
-if op=='control':
- os.execv('/usr/bin/docker',['docker',*n['args'][1:],n['img'],'-B','-c',n['agent'],arg])
-else:
- raise SystemExit(2)
-`
-
 const engineAdapter = `
 import ast,sys,pathlib,hashlib
 raw=pathlib.Path(sys.argv[1]).read_bytes()
@@ -41,9 +25,6 @@ sys.argv=['-c',*sys.argv[3:]]
 exec(compile(src,'<engine>','exec'),{'__name__':'__main__'})
 `
 
-func controlTool(identity string) *exec.Cmd {
-	return exec.Command("/usr/bin/python3", "-I", "-B", "-c", checkpointAdapter, inspectScript, "control", identity)
-}
 func prepareTool(revision int64, probe bool) ([]byte, error) {
 	cp := "news-vm113-" + switchToken()[:12]
 	pkg, report, e := livePackage(cp, revision, nil, probe)
