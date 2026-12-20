@@ -63,7 +63,8 @@ def sources():
     registry = json.loads(pinned(Path(mount["Source"]), policy.SOURCES))
     rows = registry["sources"]
     result = {r["id"]: r for r in rows}
-    policy.require(len(result) == len(rows) == 66, "REGISTRY_CHANGED")
+    # The SHA-256 pin already binds the full roster, including its length.
+    policy.require(bool(rows) and len(result) == len(rows), "REGISTRY_CHANGED")
     return result
 
 

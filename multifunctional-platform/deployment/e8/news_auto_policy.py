@@ -1,5 +1,6 @@
 """VM113 NEWS: exact future Go revisions under the 2026-12-20 owner mandate."""
 
+import base64
 import json
 import os
 import re
@@ -21,7 +22,7 @@ SOURCES = "4e104d838f0f6a0299dbb8f9e7739768c3be3cf82f51c7fd1205e5512bd84d44"
 
 # No inherited approvals, pending schedules, manual variants or old stories.
 CANDIDATES = """
-SELECT d.id,d.current::jsonb AS draft,o.source_id,o.canonical_url AS url,
+SELECT d.id,d.current::jsonb AS draft,o.source_id,o.canonical_url AS url,o.external_id,
        c.draft_sha256,c.evidence_sha256,o.event_id,c.claim_id,c.result::jsonb AS verdict
 FROM editorial_news.prepare_claims c
 JOIN editorial_news.observations o USING (instance_id, observation_id)
@@ -67,20 +68,77 @@ def require(ok, code):
 
 def permitted(source):
     rights = source["rights"]
-    return (
-        source["type"] == "rss"
-        and source["enabled"] is True
+    if not (
+        source["enabled"] is True
         and source["id"] not in {"lenobl-47news", "spb-lo-006", "spb-lo-010"}
         and all(rights[k] is True for k in ("verified", "allow_storage", "allow_derivative"))
         and bool(re.fullmatch("sha256:[0-9a-f]{64}", rights["evidence_ref"]))
+    ):
+        return False
+    if source["type"] == "rss":
+        return True
+    # Mirror the pinned Go inboxScope and facts-v1 grant. Go checks the
+    # corresponding active reader, numeric channel and evidence before inference.
+    origin = {"telegram": "https://t.me", "max": "https://max.ru"}.get(source["type"])
+    chat = source.get("external_chat_id")
+    endpoint = source["endpoint"]
+    if not (
+        origin
+        and re.fullmatch(re.escape(origin) + "/[A-Za-z0-9_]{3,64}", endpoint)
+        and isinstance(chat, str)
+        and re.fullmatch("-?[1-9][0-9]{0,18}", chat)
+        and -(2**63) <= int(chat) < 2**63
+        and not source.get("extraction_profile")
+        and source.get("article_url_policy")
+        == {"origin": origin, "path_prefixes": [urlsplit(endpoint).path + "/"]}
+    ):
+        return False
+    grant = rights.get("fact_use")
+    return (
+        isinstance(grant, dict)
+        and grant.get("contract") == "facts-v1"
+        and set(grant)
+        <= {"contract", "automatic_read", "ai_processing", "original_report", "evidence_ref"}
+        and all(
+            grant.get(k) is True for k in ("automatic_read", "ai_processing", "original_report")
+        )
+        and grant.get("evidence_ref", rights["evidence_ref"]) == rights["evidence_ref"]
     )
+
+
+def matches_post(source, link, message):
+    """Compare the exact canonical post, not just its platform's hostname."""
+    if source["type"] == "rss":
+        return True
+    if not isinstance(message, str) or not re.fullmatch("[1-9][0-9]{0,19}", message):
+        return False
+    if source["type"] == "telegram":
+        slug = message
+    elif source["type"] == "max" and int(message) < 2**64:
+        slug = (
+            base64.urlsafe_b64encode(int(message).to_bytes(8, "big")).rstrip(b"=").decode("ascii")
+        )
+    else:
+        return False
+    return link == source["endpoint"] + "/" + slug
+
+
+def release_body(origin, target, title, body):
+    """Mark messenger tests on the outgoing revision, before its approval hash."""
+    if origin in ("telegram", "max") and not body.startswith("тест\n"):
+        body = "тест\n\n" + body
+    return title + "\n\n" + body if target == "max" else body
 
 
 def eligible(row, sources):
     d, out = row["draft"], row["verdict"]
     route = out.get("review_route") or {}
     source = sources.get(row["source_id"])
-    if not source or not permitted(source):
+    if (
+        not source
+        or not permitted(source)
+        or not matches_post(source, row["url"], row.get("external_id"))
+    ):
         return False
     url = urlsplit(row["url"])
     host = urlsplit(source["endpoint"]).hostname
@@ -210,10 +268,12 @@ def transact(core, state, conn, sources, apply):
                 and v.sources[0]["url"] == picked["url"],
                 "CONTENT_CHANGED",
             )
-        if t.platform == "max":
-            core.revise_variant(ident, 1, title + "\n\n" + body, actor=ACTOR)
+        outgoing = release_body(sources[picked["source_id"]]["type"], t.platform, title, body)
+        if outgoing != body:
+            core.revise_variant(ident, 1, outgoing, actor=ACTOR)
         with core.db.session() as db:
             v = core._variant(db, ident)
+            require(v.body == outgoing and v.title == title, "CONTENT_CHANGED")
             digest = fingerprint(core.snapshot(v, t))
         did = core.approve_variant(ident, v.revision, digest, due, actor=ACTOR)
         with core.db.session.begin() as db:
