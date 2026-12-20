@@ -107,7 +107,11 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 	if e = stable(); e != nil {
 		return e
 	}
-	expectedRevision, e := probeControl(raw, count)
+	profile, e := readProfilePin(profileDir)
+	if e != nil {
+		return e
+	}
+	expectedRevision, e := probeControl(raw, count, profile)
 	if e != nil {
 		return e
 	}
@@ -124,7 +128,7 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 	}
 	var cp, folder string
 	v := renewal.VMInput{Policy: r.Previous.Policy}
-	cmd, e := controlTool(context.Background(), identity+":"+strconv.FormatInt(expectedRevision, 10))
+	cmd, e := controlTool(context.Background(), identity+":"+strconv.FormatInt(expectedRevision, 10), profile)
 	if e != nil {
 		return e
 	}

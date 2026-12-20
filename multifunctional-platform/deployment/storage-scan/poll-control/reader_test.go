@@ -5,6 +5,20 @@ import (
 	"testing"
 )
 
+const profile = "sha256:12f254f299a66a64ef042f470a7f6c9ee448e15b810c8e08bc3bb32b0e064f2e"
+
+func TestProfileArgument(t *testing.T) {
+	t.Setenv("NEWS_PROFILE_REVISION", profile)
+	for _, args := range [][]string{{"poll", "probe"}, {"poll", "probe", profile, "extra"}, {"poll", "probe", profile + "\n"}, {"poll", "probe", strings.ToUpper(profile)}, {"poll", "probe", "sha256:"}} {
+		if _, err := profileArgument(args); err == nil {
+			t.Fatal("unbound profile")
+		}
+	}
+	if got, err := profileArgument([]string{"poll", "probe", profile}); err != nil || got != profile {
+		t.Fatal(err)
+	}
+}
+
 func TestDedicatedReaderPlan(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	for _, kind := range []string{"telegram", "max"} {

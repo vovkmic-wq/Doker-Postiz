@@ -91,8 +91,16 @@ func (p protocol) receive() (string, error) {
 	}
 	return "", errors.New("CONTROL_PIPE_LOST")
 }
+func profileArgument(args []string) (string, error) {
+	if len(args) != 3 || !strings.HasPrefix(args[2], "sha256:") || !planHash.MatchString(args[2][7:]) {
+		return "", conflict
+	}
+	return args[2], nil
+}
+
 func run() error {
-	if len(os.Args) != 2 {
+	profile, err := profileArgument(os.Args)
+	if err != nil {
 		return conflict
 	}
 	dsn, e := os.ReadFile("/run/control")
@@ -114,7 +122,7 @@ func run() error {
 		if !a.usable() {
 			return conflict
 		}
-		fmt.Println("POLLING", a.Revision, len(a.IDs), a.Active)
+		fmt.Println("POLLING", a.Revision, len(a.IDs), a.Active, a.Profile)
 		return nil
 	}
 	id, revision, ok := strings.Cut(os.Args[1], ":")

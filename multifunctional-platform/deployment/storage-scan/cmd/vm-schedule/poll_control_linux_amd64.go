@@ -3,21 +3,45 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
 
-const pollDigest = "a56e1a93c77d9e83858323cee9f5f85ee868882c0f72fcd24faa73c028450119"
+const pollDigest = "ae856ae0ab1cb2d1bb31d83058af89ae28d4706783d78d1180ce9cc58a083053"
 const pollNetwork = "913a19a349992953f4e3be56c86e4680c767a23c0b71a9f5595bf36bacacc3cc"
 const pollDSN = "/srv/max-postiz-e1/news-ru-production-vm113/instance-secrets/news-ru-production-vm113/profile_control_dsn"
 
 func validControlFile(st syscall.Stat_t) bool {
 	return st.Mode&syscall.S_IFMT == syscall.S_IFREG && st.Mode&07777 == 0600 && st.Uid == 10001 && st.Gid == 10001 && st.Nlink == 1 && st.Size > 0 && st.Size <= 4096
 }
-func controlTool(ctx context.Context, identity string) (*exec.Cmd, error) {
+
+const profileDir = "/etc/news113-maintenance"
+
+var profileInvalid = errors.New("NEWS_POLL_PROFILE_PIN_INVALID")
+
+func readProfilePin(dir string) (string, error) {
+	d, e := switchDir(dir, true)
+	if e != nil {
+		return "", profileInvalid
+	}
+	defer d.Close()
+	b, e := journalRead(d, "profile.sha256", true)
+	pin := string(b)
+	if e != nil || !strings.HasPrefix(pin, "sha256:") || !bindingID.MatchString(pin[7:]) {
+		return "", profileInvalid
+	}
+	return pin, nil
+}
+
+func controlTool(ctx context.Context, identity, profile string) (*exec.Cmd, error) {
+	if current, e := readProfilePin(profileDir); e != nil || current != profile {
+		return nil, profileInvalid
+	}
 	base := "/usr/local/libexec"
 	name := "news113-pollcontrol-" + pollDigest[:8]
 	d, e := switchDir(base, false)
@@ -46,7 +70,9 @@ func controlTool(ctx context.Context, identity string) (*exec.Cmd, error) {
 	if e != nil || net != "true "+pollNetwork {
 		return nil, badRead
 	}
-	return exec.CommandContext(ctx, "/usr/bin/docker", "run", "--rm", "-i", "--pull=never", "--network="+pollNetwork, "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=24", "--memory=256m", "--mount", "type=bind,src="+pollDSN+",dst=/run/control,readonly", "--mount", "type=bind,src="+filepath.Join(base, name)+",dst=/run/poll,readonly", "--entrypoint", "/run/poll", "sha256:6c74dae9f1faed6b1c0a5cadbf44ef6970c82c79a11325e6854eea257b4e622a", identity), nil
+	cmd := exec.CommandContext(ctx, "/usr/bin/docker", "run", "--rm", "-i", "--pull=never", "--network="+pollNetwork, "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=24", "--memory=256m", "--mount", "type=bind,src="+pollDSN+",dst=/run/control,readonly", "--mount", "type=bind,src="+filepath.Join(base, name)+",dst=/run/poll,readonly", "--entrypoint", "/run/poll", "sha256:6c74dae9f1faed6b1c0a5cadbf44ef6970c82c79a11325e6854eea257b4e622a", identity, profile)
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=/nonexistent"}
+	return cmd, nil
 }
 func probeRevision(raw []byte, count int, line string) (int64, error) {
 	var report struct {
@@ -64,16 +90,23 @@ func probeRevision(raw []byte, count int, line string) (int64, error) {
 	}
 	return rev, nil
 }
-func probeControl(raw []byte, count int) (int64, error) {
+func boundRevision(raw []byte, count int, line, profile string) (int64, error) {
+	suffix := " " + profile + "\n"
+	if !strings.HasSuffix(line, suffix) {
+		return 0, profileInvalid
+	}
+	return probeRevision(raw, count, strings.TrimSuffix(line, suffix)+"\n")
+}
+func probeControl(raw []byte, count int, profile string) (int64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd, e := controlTool(ctx, "probe")
+	cmd, e := controlTool(ctx, "probe", profile)
 	if e != nil {
 		return 0, e
 	}
 	out, e := cmd.Output()
 	if e != nil {
-		return 0, badRead
+		return 0, errors.New("NEWS_POLL_PROFILE_PROBE_FAILED")
 	}
-	return probeRevision(raw, count, string(out))
+	return boundRevision(raw, count, string(out), profile)
 }

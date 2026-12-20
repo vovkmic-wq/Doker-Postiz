@@ -2,9 +2,63 @@ package main
 
 import (
 	"encoding/hex"
+	"os"
+	"strings"
 	"syscall"
 	"testing"
 )
+
+func TestProfilePin(t *testing.T) {
+	pin := "sha256:" + strings.Repeat("a", 64)
+	raw := []byte(`{"hold":{"polling_rev":169}}`)
+	line := "POLLING 169 70 0 " + pin + "\n"
+	if _, err := boundRevision(raw, 70, line, pin); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"POLLING 169 70 0\n", line + "\n", strings.ReplaceAll(line, "aa", "bb")} {
+		if _, err := boundRevision(raw, 70, bad, pin); err == nil {
+			t.Fatal("unbound report")
+		}
+	}
+	if os.Geteuid() != 0 {
+		t.Skip("root-owned file checks require isolated root")
+	}
+	dir := t.TempDir() + "/maintenance"
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := dir + "/profile.sha256"
+	if err := os.WriteFile(path, []byte(pin), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, e := readProfilePin(dir); e != nil || got != pin {
+		t.Fatal(e)
+	}
+	if err := os.Chmod(path, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readProfilePin(dir); err == nil {
+		t.Fatal("open permissions")
+	}
+	if err := os.Chmod(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(pin+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readProfilePin(dir); err == nil {
+		t.Fatal("extra bytes")
+	}
+	if err := os.WriteFile(path, []byte(pin), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dir, dir+"-link"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readProfilePin(dir + "-link"); err == nil {
+		t.Fatal("symlink")
+	}
+}
 
 func TestPollProbe(t *testing.T) {
 	for _, pin := range []string{pollDigest, pollNetwork} {
