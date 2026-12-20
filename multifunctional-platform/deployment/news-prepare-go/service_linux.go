@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -81,6 +82,19 @@ func (f progressFence) Check(ctx context.Context) error {
 	return f.report("model_call_started")
 }
 
+// Never print wrapped errors: drivers may include source text or credentials.
+func cycleFailure(err error) string {
+	for _, known := range []error{ErrAdmission, ErrScope, Lost, Reconcile, Unknown} {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "NEWS_PREPARE_TIMEOUT"
+	}
+	return "NEWS_PREPARE_UNCLASSIFIED"
+}
+
 func (c PreparationCycle) Serve(ctx context.Context) error {
 	tick := number("EDITORIAL_PREPARE_TICK_SECONDS", 15)
 	if tick < 5 || tick > 300 {
@@ -103,5 +117,9 @@ func (c PreparationCycle) Serve(ctx context.Context) error {
 		}
 		p.Errors = 0
 		return report("cycle_complete")
-	}, func(error) { p.Errors++; _ = report("cycle_error"); println("NEWS_PREPARE_CYCLE_FAILED") })
+	}, func(err error) {
+		p.Errors++
+		_ = report("cycle_error")
+		println("NEWS_PREPARE_CYCLE_FAILED", cycleFailure(err))
+	})
 }
