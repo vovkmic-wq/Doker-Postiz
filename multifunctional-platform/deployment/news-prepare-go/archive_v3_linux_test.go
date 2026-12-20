@@ -48,6 +48,10 @@ func TestArchiveV3Routes(t *testing.T) {
 		}
 	}
 	invalid := 0
+	// Score each projection on the full native cohort too. Filtering through
+	// the old parser first would hide both newly accepted and newly rejected rows.
+	type projection struct{ Answers, Invalid, Required, Skipped, Repairable int }
+	var byVersion [2]projection
 	for i, row := range rows {
 		m := row.Source
 		if m.ID == "" || m.URL == "" || m.Published.IsZero() || seenURL[m.URL] || seenID[m.ID] {
@@ -59,6 +63,32 @@ func TestArchiveV3Routes(t *testing.T) {
 				t.Fatal("missing receipt", i)
 			}
 			var a Raw
+			for version := range byVersion {
+				stats := &byVersion[version]
+				stats.Answers++
+				var answer Raw
+				if !strictObject(row.Answer, &answer) {
+					stats.Invalid++
+					continue
+				}
+				v3 := version == 1
+				draft, err := projectCurrent(m, answer, v3)
+				if err != nil {
+					stats.Invalid++
+					if _, idx := repairPlan(m, answer, v3); idx >= 0 {
+						stats.Repairable++
+					}
+					continue
+				}
+				switch policyRoute(m, draft, false, v3).Mode {
+				case "required":
+					stats.Required++
+				case "skipped":
+					stats.Skipped++
+				default:
+					t.Fatal("invalid routing decision")
+				}
+			}
 			if !strictObject(row.Answer, &a) {
 				invalid++
 			} else if d, e := projectNew(m, a); e != nil {
@@ -82,6 +112,12 @@ func TestArchiveV3Routes(t *testing.T) {
 	}
 	t.Logf("sources=%d projection_refused=%d Qwen=%+v identity=%+v contradiction=%+v", len(rows), invalid, native, identity, distorted)
 	t.Logf("required V3 Qwen=%v identity=%v", reasons[&native], reasons[&identity])
+	for i, stats := range byVersion {
+		if stats.Answers != native.Total+invalid || stats.Answers != stats.Invalid+stats.Required+stats.Skipped || stats.Repairable > stats.Invalid {
+			t.Fatal("projection accounting")
+		}
+		t.Logf("native projection V%d %+v", i+2, stats)
+	}
 	if native.Total == 0 || identity.Total < 50 || distorted.V3Required != distorted.Total {
 		t.Fatal("coverage or unsafe route")
 	}
