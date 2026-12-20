@@ -199,6 +199,15 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 		if readErr != nil || parseErr != nil || n != count {
 			return errors.Join(e, errors.New("CHECKPOINT_RECOVERY_UNCONFIRMED"))
 		}
+		var abort *safeCaptureAbort
+		if errors.As(e, &abort) && abort.partialResumed {
+			// No capture step ran before RELEASED. Preserve the intent for
+			// audit, but allow a fresh attempt under the same predecessor.
+			if err := stable(); err != nil {
+				return errors.Join(e, err)
+			}
+			return errors.Join(e, retirePartial(jobs, identity, cp, v.Pending))
+		}
 		return e
 	}
 	fmt.Println("WRITERS_RESTORED", cp, strconv.Itoa(count))
@@ -254,9 +263,48 @@ func armCapture(base, identity string, dir *os.File, cp string, pending []byte, 
 	if !alive() {
 		return busy
 	}
-	if e = switchRename(parent, tmp, "job-"+identity); e != nil {
+	marker, _ := json.Marshal(map[string]string{"checkpoint": cp, "state": "started"})
+	if e = restoreFile(dir, "capture-started.json", marker); e != nil {
 		return e
 	}
+	if !alive() {
+		return busy
+	}
+	return switchRename(parent, tmp, "job-"+identity)
+}
+
+func retirePartial(base, identity, cp string, pending []byte) error {
+	if !observerDigest.MatchString(identity) || !cpName.MatchString(cp) || switchObject(pending)["checkpoint"] != cp {
+		return badRead
+	}
+	parent, e := switchDir(base, true)
+	if e != nil {
+		return e
+	}
+	defer parent.Close()
+	name := "job-" + identity
+	j, e := switchDir(base+"/"+name, true)
+	if e != nil {
+		return e
+	}
+	defer j.Close()
+	names, e := j.Readdirnames(-1)
+	if e != nil || len(names) != 1 || names[0] != "pending.json" {
+		return badRead
+	}
+	got, e := journalRead(j, "pending.json", true)
+	if e != nil || !bytes.Equal(got, pending) {
+		return badRead
+	}
+	d, e := switchDir(base+"/"+cp, true)
+	if e != nil {
+		return e
+	}
+	defer d.Close()
 	marker, _ := json.Marshal(map[string]string{"checkpoint": cp, "state": "started"})
-	return restoreFile(dir, "capture-started.json", marker)
+	got, e = journalRead(d, "capture-started.json", true)
+	if e != nil || !bytes.Equal(got, marker) || !switchAbsent(base+"/"+cp+"/capture-result.json") {
+		return badRead
+	}
+	return switchRename(parent, name, "aborted-"+identity+"-"+cp)
 }

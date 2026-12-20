@@ -16,8 +16,9 @@ import (
 
 // Only constructed after independent readback. A failed capture remains failed.
 type safeCaptureAbort struct {
-	cause     error
-	untouched bool
+	cause          error
+	untouched      bool
+	partialResumed bool
 }
 
 func (a *safeCaptureAbort) Error() string { return a.cause.Error() }
@@ -184,6 +185,9 @@ func runControlBarrier(cmd *exec.Cmd, expectedRSS int, capture func(int64, func(
 		if abort.untouched {
 			want = 0
 			message = "WRITERS_UNTOUCHED"
+		} else if stage.Load() == 0 {
+			want = 0
+			message = "WRITERS_RECOVERED"
 		}
 	}
 	if !stage.CompareAndSwap(want, 3) {
@@ -218,6 +222,9 @@ func runControlBarrier(cmd *exec.Cmd, expectedRSS int, capture func(int64, func(
 	case <-done:
 		if exitErr != nil {
 			return errors.New("CONTROL_BARRIER_EXIT_FAILED")
+		}
+		if message == "WRITERS_RECOVERED" {
+			captureErr.(*safeCaptureAbort).partialResumed = true
 		}
 		return nil
 	case <-time.After(time.Until(deadline)):

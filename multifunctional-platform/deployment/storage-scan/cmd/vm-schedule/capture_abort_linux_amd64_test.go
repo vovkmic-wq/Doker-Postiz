@@ -9,7 +9,7 @@ import (
 )
 
 func TestSafeCaptureAbort(t *testing.T) {
-	for _, mode := range []string{"before", "after", "mismatch", "unknown", "revision", "manual", "lost"} {
+	for _, mode := range []string{"before", "after", "mismatch", "unknown", "revision", "manual", "lost", "partial", "partial-lost", "partial-unknown"} {
 		t.Run(mode, func(t *testing.T) {
 			states := map[string]any{}
 			for i := 1; i <= 7; i++ {
@@ -20,6 +20,15 @@ func TestSafeCaptureAbort(t *testing.T) {
 			proof := writerProof{}
 			protocol := "WRITERS_UNTOUCHED"
 			head := "echo PAUSED 23; "
+			partial := mode == "partial" || mode == "partial-lost" || mode == "partial-unknown"
+			if partial {
+				proof.attempted = true
+				protocol = "WRITERS_RECOVERED"
+				states[fmt.Sprintf("%064x", 1)].(map[string]any)["started_at"] = "2026-12-01T10:01:00Z"
+				if mode != "partial-unknown" {
+					proof.recovered, _ = json.Marshal(states)
+				}
+			}
 			if mode == "after" || mode == "unknown" {
 				head += barrierRelease
 				protocol = "WRITERS_RESTORED"
@@ -41,25 +50,26 @@ func TestSafeCaptureAbort(t *testing.T) {
 			failure := errors.New("capture refused")
 			msg := proof.abort(failure, initial, preview, 23)
 			_, safe := msg.(*safeCaptureAbort)
-			if safe != (mode == "before" || mode == "after" || mode == "lost") {
+			if safe != (mode == "before" || mode == "after" || mode == "lost" || mode == "partial" || mode == "partial-lost") {
 				t.Fatal(mode, safe)
 			}
 			if !safe {
 				return
 			}
 			tail := "read -r m && [[ $m == " + protocol + " ]] || exit 5; echo RESUMED 66 24"
-			if mode == "lost" {
+			lost := mode == "lost" || mode == "partial-lost"
+			if lost {
 				tail = "read -r m;exit 1"
 			}
 			e := withControlBarrier(exec.Command("/bin/bash", "-c", head+tail), 66, func(_ int64, _ func() bool, stop func() error) error {
-				if proof.attempted {
+				if proof.attempted && !partial {
 					if err := stop(); err != nil {
 						return err
 					}
 				}
 				return msg
 			})
-			if !errors.Is(e, failure) || (e.Error() == failure.Error()) == (mode == "lost") {
+			if !errors.Is(e, failure) || (e.Error() == failure.Error()) == lost || msg.(*safeCaptureAbort).partialResumed != (mode == "partial") {
 				t.Fatal(e)
 			}
 		})

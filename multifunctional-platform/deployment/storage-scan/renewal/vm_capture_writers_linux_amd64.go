@@ -240,7 +240,7 @@ func (s writerSupervisor) drained(w fenceWriter) bool {
 	return found
 }
 
-func (s writerSupervisor) stop(ctx context.Context, w *fenceWriter, stops *[]document) error {
+func (s writerSupervisor) stop(ctx context.Context, w *fenceWriter, stops *[]document, arm func() error) error {
 	one := []fenceWriter{*w}
 	cur, e := s.inspect(ctx, one)
 	if e != nil || cur[0] != w.initial || s.host() != nil {
@@ -248,6 +248,11 @@ func (s writerSupervisor) stop(ctx context.Context, w *fenceWriter, stops *[]doc
 	}
 	if e := ctx.Err(); e != nil {
 		return e
+	}
+	if arm != nil {
+		if e := arm(); e != nil {
+			return e
+		}
 	}
 	// Once submitted, give this one stop its bounded deadline even if the
 	// caller cancels. Otherwise readback could race an in-flight stop.
@@ -294,6 +299,9 @@ func (s writerSupervisor) recover(ctx context.Context, ws []fenceWriter, report 
 			continue
 		}
 		if cur[0] == w.initial {
+			// A dispatched stop can still be in flight. An unchanged process
+			// alone cannot prove that the stop failed without side effects.
+			err = writerRecovery
 			continue
 		}
 		if w.terminal.started == "" || cur[0] != w.terminal || !s.drained(w) || s.host() != nil {
@@ -346,9 +354,9 @@ func (s writerSupervisor) hold(ctx context.Context, groups []any, stopped, quies
 }
 
 func (s writerSupervisor) holdReport(ctx context.Context, groups []any, stopped, quiescent func() error, stops *[]document) captureFence {
-	return s.holdGuarded(ctx, groups, stopped, quiescent, stops, nil, nil, nil)
+	return s.holdGuarded(ctx, groups, stopped, quiescent, stops, nil, nil, nil, nil)
 }
-func (s writerSupervisor) holdGuarded(ctx context.Context, groups []any, stopped, quiescent func() error, stops *[]document, expected document, before func() error, recovered func(document)) captureFence {
+func (s writerSupervisor) holdGuarded(ctx context.Context, groups []any, stopped, quiescent func() error, stops *[]document, expected document, before, arm func() error, recovered func(document)) captureFence {
 	var used atomic.Bool
 	return func(body func(func() (string, error)) error) (readback document, err error) {
 		if !used.CompareAndSwap(false, true) || body == nil || s.read == nil || s.run == nil || stopped == nil || quiescent == nil {
@@ -398,9 +406,10 @@ func (s writerSupervisor) holdGuarded(ctx context.Context, groups []any, stopped
 					return nil, e
 				}
 			}
-			if e = s.stop(ctx, &ws[i], stops); e != nil {
+			if e = s.stop(ctx, &ws[i], stops, arm); e != nil {
 				return nil, e
 			}
+			arm = nil
 		}
 		check := func() error {
 			if e := s.roster(ctx, ws, ""); e != nil {

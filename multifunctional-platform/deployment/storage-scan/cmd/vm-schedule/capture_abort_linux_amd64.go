@@ -49,5 +49,5 @@ func (p writerProof) abort(cause error, initial, preview []byte, rev int64) erro
 			return cause
 		}
 	}
-	return &safeCaptureAbort{cause, !p.attempted}
+	return &safeCaptureAbort{cause: cause, untouched: !p.attempted}
 }

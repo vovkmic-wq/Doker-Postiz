@@ -108,7 +108,7 @@ func barrierAt(db registry, pipe channel, identity string, delay func(), expecte
 	if e != nil {
 		return e
 	}
-	if line != "WRITERS_STOPPED" && line != "WRITERS_UNTOUCHED" {
+	if line != "WRITERS_STOPPED" && line != "WRITERS_UNTOUCHED" && line != "WRITERS_RECOVERED" {
 		return errors.New("CONTROL_PIPE_LOST")
 	}
 	e = release()
@@ -120,9 +120,10 @@ func barrierAt(db registry, pipe channel, identity string, delay func(), expecte
 	if e != nil || !current.paused(start, pause) {
 		return conflict
 	}
-	// Only the coordinator can attest that it never attempted a stop.
+	// The coordinator either never attempted a stop or verified compensation
+	// for a partial stop before releasing the database fence.
 	// Leave the actual resume and its second ownership check to the defer.
-	if line == "WRITERS_UNTOUCHED" {
+	if line == "WRITERS_UNTOUCHED" || line == "WRITERS_RECOVERED" {
 		safeToResume = true
 		return nil
 	}

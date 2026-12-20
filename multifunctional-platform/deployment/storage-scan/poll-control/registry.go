@@ -12,7 +12,7 @@ import (
 
 const instance = "news-ru-production-vm113"
 const actor = "news-storage-maintenance"
-const profile = "sha256:0aae13e3ab88d65efc650f825bef60e0908cad912e6ed695a680678bdc9be2d9"
+const profile = "sha256:12f254f299a66a64ef042f470a7f6c9ee448e15b810c8e08bc3bb32b0e064f2e"
 
 var conflict = errors.New("CONTROL_STATE_CHANGED")
 

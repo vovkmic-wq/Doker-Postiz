@@ -41,8 +41,11 @@ func planJSON(v any) []byte {
 func planDigest(v any) string      { return fmt.Sprintf("%x", sha256.Sum256(planJSON(v))) }
 func planMap(v any) map[string]any { m, _ := v.(map[string]any); return m }
 
+var chatID = regexp.MustCompile("^-?[1-9][0-9]{0,18}$")
+
 func planRights(source map[string]any) error {
-	if source["kind"] != "rss" {
+	messenger := source["kind"] == "telegram" || source["kind"] == "max"
+	if source["kind"] != "rss" && !messenger {
 		return errors.New("ACTIVATION_SOURCE_REQUIRES_DEDICATED_IMPORTER")
 	}
 	rights := planMap(source["rights"])
@@ -58,6 +61,17 @@ func planRights(source map[string]any) error {
 			return unverified
 		}
 		hashes[h] = true
+	}
+	// Maintenance restores only the existing pinned fetch plan. This does
+	// not grant AI processing or publication rights to a reader.
+	if messenger {
+		reader := planMap(source["inbox_reader"])
+		id, _ := source["external_chat_id"].(string)
+		evidence, _ := reader["evidence_hash"].(string)
+		if !chatID.MatchString(id) || reader["contract"] != "news-ingest-v1" ||
+			reader["automatic_read"] != true || reader["storage"] != true || !hashes[evidence] {
+			return errors.New("ACTIVATION_SOURCE_REQUIRES_DEDICATED_IMPORTER")
+		}
 	}
 	if license, ok := rights["license_terms_sha256"]; ok {
 		h, _ := license.(string)

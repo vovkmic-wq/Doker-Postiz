@@ -63,6 +63,13 @@ func bindingInspect(run checkpointExec, ids []string, engine bool) ([]renewal.Li
 }
 
 // Require two matching scoped snapshots. Never inspect an unrelated container.
+// The inbox image also contains the RSS worker. Its default entrypoint is
+// the importer, so checking only the image would certify the wrong process.
+func pollEntrypoint(run checkpointExec, id string) bool {
+	out, err := run("/usr/bin/docker", "inspect", "--type", "container", "--format", `[{{json .Path}},{{json .Args}}]`, id)
+	return err == nil && strings.TrimSpace(out) == `["/opt/venv/bin/python",["-B","-m","news_poll_runner"]]`
+}
+
 func dockerBindings(run checkpointExec, writers [][2]string, engines map[string]string) ([]renewal.LiveWriter, map[string]renewal.LiveEngine, error) {
 	names := make([]string, 0, len(engines))
 	for name, id := range engines {
@@ -107,7 +114,7 @@ func dockerBindings(run checkpointExec, writers [][2]string, engines map[string]
 			return nil, nil, e
 		}
 		for i, w := range current {
-			if writers[i] != [2]string{w.Project, w.Service} {
+			if writers[i] != [2]string{w.Project, w.Service} || w.Service == "news-poll-worker" && !pollEntrypoint(run, w.ID) {
 				return nil, nil, bindingInvalid
 			}
 		}

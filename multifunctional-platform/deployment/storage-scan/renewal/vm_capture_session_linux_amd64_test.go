@@ -50,7 +50,7 @@ func TestCaptureSessionOnce(t *testing.T) {
 	n := 0
 	check := func() error { n++; return badBinding }
 	for i := 0; i < 2; i++ {
-		if raw, out, e := p.Run(t.Context(), check, check, check); e == nil || raw != nil || out != nil {
+		if raw, out, e := p.Run(t.Context(), check, check, check, check); e == nil || raw != nil || out != nil {
 			t.Fatal("unconfirmed result")
 		}
 	}

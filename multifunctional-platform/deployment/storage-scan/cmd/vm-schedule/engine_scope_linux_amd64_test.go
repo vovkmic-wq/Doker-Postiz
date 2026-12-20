@@ -8,6 +8,19 @@ import (
 	"text/template"
 )
 
+func TestPollEntrypoint(t *testing.T) {
+	for input, want := range map[string]bool{
+		`["/opt/venv/bin/python",["-B","-m","news_poll_runner"]]`:                      true,
+		`["/opt/venv/bin/python",["-B","-m","news_ingest_runner"]]`:                    false,
+		`["/opt/venv/bin/python",["-B","-m","news_ingest_runner","news_poll_runner"]]`: false,
+	} {
+		run := func(string, ...string) (string, error) { return input, nil }
+		if pollEntrypoint(run, "id") != want {
+			t.Fatal(input)
+		}
+	}
+}
+
 func TestDockerBindings(t *testing.T) {
 	for _, mode := range []string{"ok", "missing", "two", "stopped", "changed", "label", "image", "admin", "duplicate_admin", "engine_changed", "engine_missing", "ps_error", "inspect_error", "short", "duplicate_pair", "bad_id", "wrong_id", "missing_control", "missing_postiz"} {
 		t.Run(mode, func(t *testing.T) {

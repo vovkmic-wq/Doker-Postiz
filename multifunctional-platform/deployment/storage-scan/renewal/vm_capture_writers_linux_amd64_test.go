@@ -10,7 +10,7 @@ import (
 )
 
 func TestVMWriterFence(t *testing.T) {
-	for _, mode := range []string{"session", "session-loss", "ok", "report", "oom", "bad-plan", "wrong-image", "missing", "duplicate", "offline", "paused", "bad-group", "busy", "stop-lost", "stop-denied", "stop-unknown", "exit137", "drift", "boot", "lost-fence", "pg", "step", "cancel", "start-lost", "start-denied", "replaced", "restart"} {
+	for _, mode := range []string{"session", "session-loss", "session-db", "session-inspect", "session-arm", "session-partial", "session-unknown", "ok", "report", "oom", "bad-plan", "wrong-image", "missing", "duplicate", "offline", "paused", "bad-group", "busy", "stop-lost", "stop-denied", "stop-unknown", "exit137", "drift", "boot", "lost-fence", "pg", "step", "cancel", "start-lost", "start-denied", "replaced", "restart"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -102,7 +102,7 @@ func TestVMWriterFence(t *testing.T) {
 						t.Fatal("unsafe stop")
 					}
 					stops = append(stops, id)
-					if id == ids[2] && mode == "stop-denied" {
+					if id == ids[2] && (mode == "stop-denied" || mode == "session-unknown") {
 						return nil, fault
 					}
 					r["pid"] = 0
@@ -163,6 +163,12 @@ func TestVMWriterFence(t *testing.T) {
 			if strings.HasPrefix(mode, "session") {
 				pins := quietFixture()
 				s.run = func(ctx context.Context, in io.Reader, args ...string) ([]byte, error) {
+					if mode == "session-db" && args[0] == "exec" {
+						return nil, fault
+					}
+					if mode == "session-inspect" && args[0] == "inspect" && len(args) == 6 && args[5] == ids[0] {
+						return nil, fault
+					}
 					for _, p := range pins {
 						if args[0] == "inspect" && args[1] == "--format={{.Id}}" && args[2] == p.Alias {
 							return []byte(p.ContainerID), nil
@@ -196,7 +202,43 @@ func TestVMWriterFence(t *testing.T) {
 					}
 				}
 				session := PreparedCapture{c: c, dry: document{"writer_states": snapshot}}
-				raw, out, e := session.runWith(ctx, func() error { return nil }, notify, func() error { after++; return nil }, s)
+				armed := 0
+				arm := func() error {
+					if len(stops) != 0 {
+						t.Fatal("armed after stop")
+					}
+					armed++
+					if mode == "session-arm" {
+						return fault
+					}
+					return nil
+				}
+				check := func() error {
+					if mode == "session-partial" && len(stops) == 2 {
+						return fault
+					}
+					return nil
+				}
+				raw, out, e := session.runWith(ctx, check, notify, func() error { after++; return nil }, arm, s)
+				if mode == "session-db" || mode == "session-inspect" || mode == "session-arm" {
+					if e == nil || len(stops) != 0 || len(starts) != 0 || notified != 0 || armed != map[string]int{"session-arm": 1}[mode] {
+						t.Fatal(e, stops, starts, armed)
+					}
+					return
+				}
+				if armed != 1 {
+					t.Fatal(armed)
+				}
+				if mode == "session-partial" || mode == "session-unknown" {
+					want := 2
+					if mode == "session-unknown" {
+						want = 3
+					}
+					if e == nil || calls != 0 || len(stops) != want || len(starts) != 2 || notified != 0 || (len(session.VerifiedRecovery()) != 0) != (mode == "session-partial") {
+						t.Fatal(e, stops, starts, notified)
+					}
+					return
+				}
 				if len(starts) != 7 || len(stops) != 7 || after != 1 || notified != 1 {
 					t.Fatal(starts, stops, after, notified, e)
 				}

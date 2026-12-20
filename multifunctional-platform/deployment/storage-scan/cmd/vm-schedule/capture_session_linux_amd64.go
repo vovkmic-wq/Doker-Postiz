@@ -75,11 +75,13 @@ func captureNative(v renewal.VMInput, rev int64, cp, uuid string, alive func() b
 			if err := check(); err != nil {
 				return nil, err
 			}
-			if err := arm(); err != nil {
-				return nil, err
-			}
-			proof.attempted = true
-			evidence, output, err := session.Run(ctx, check, stopped, after)
+			evidence, output, err := session.Run(ctx, check, stopped, after, func() error {
+				if err := arm(); err != nil {
+					return err
+				}
+				proof.attempted = true
+				return nil
+			})
 			proof.recovered = session.VerifiedRecovery()
 			if err != nil {
 				return nil, err

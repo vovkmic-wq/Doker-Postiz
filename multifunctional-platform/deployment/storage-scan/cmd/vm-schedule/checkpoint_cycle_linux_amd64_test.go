@@ -28,12 +28,15 @@ func TestArmCapture(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer os.RemoveAll(base)
-	d, e := switchDir(base, true)
+	cp := "news-vm113-123456789abc"
+	if e = os.Mkdir(base+"/"+cp, 0700); e != nil {
+		t.Fatal(e)
+	}
+	d, e := switchDir(base+"/"+cp, true)
 	if e != nil {
 		t.Fatal(e)
 	}
 	defer d.Close()
-	cp := "news-vm113-123456789abc"
 	id := strings.Repeat("a", 64)
 	data := []byte(`{"checkpoint":"` + cp + `"}`)
 	calls := 0
@@ -46,6 +49,18 @@ func TestArmCapture(t *testing.T) {
 	}
 	if armCapture(base, id, d, cp, data, alive) == nil {
 		t.Fatal("duplicate capture")
+	}
+	if retirePartial(base, id, cp, append(data, ' ')) == nil {
+		t.Fatal("different intent")
+	}
+	if e = retirePartial(base, id, cp, data); e != nil || !switchAbsent(base+"/job-"+id) {
+		t.Fatal(e)
+	}
+	if got, e := os.ReadFile(base + "/aborted-" + id + "-" + cp + "/pending.json"); e != nil || string(got) != string(data) {
+		t.Fatal("lost intent", e)
+	}
+	if retirePartial(base, id, cp, data) == nil {
+		t.Fatal("retired twice")
 	}
 }
 

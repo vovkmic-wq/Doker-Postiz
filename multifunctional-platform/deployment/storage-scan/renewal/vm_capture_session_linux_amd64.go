@@ -34,12 +34,12 @@ func (v VMInput) PrepareCapture(rev int64, policy string, host VMHost, uuid stri
 	return &PreparedCapture{c: c, dry: d}, nil
 }
 
-func (p *PreparedCapture) Run(ctx context.Context, check, stopped, after func() error) ([]byte, []byte, error) {
-	return p.runWith(ctx, check, stopped, after, writerSupervisor{boot: dispatchText(p.c.binding, "boot_id"), run: localRestoreDocker, read: os.ReadFile})
+func (p *PreparedCapture) Run(ctx context.Context, check, stopped, after, arm func() error) ([]byte, []byte, error) {
+	return p.runWith(ctx, check, stopped, after, arm, writerSupervisor{boot: dispatchText(p.c.binding, "boot_id"), run: localRestoreDocker, read: os.ReadFile})
 }
 
-func (p *PreparedCapture) runWith(ctx context.Context, check, stopped, after func() error, s writerSupervisor) ([]byte, []byte, error) {
-	if !p.used.CompareAndSwap(false, true) || check == nil || stopped == nil || after == nil || p.dry == nil {
+func (p *PreparedCapture) runWith(ctx context.Context, check, stopped, after, arm func() error, s writerSupervisor) ([]byte, []byte, error) {
+	if !p.used.CompareAndSwap(false, true) || check == nil || stopped == nil || after == nil || arm == nil || p.dry == nil {
 		return nil, nil, badCapture
 	}
 	c := p.c
@@ -77,7 +77,7 @@ func (p *PreparedCapture) runWith(ctx context.Context, check, stopped, after fun
 		return nil
 	}
 	probe := captureQuietChecks(ctx, check, func() error { return postgresQuiet(ctx, c.pins, s.run) }, after)
-	fence := s.holdGuarded(ctx, c.groups, release, probe, &stops, states, check, func(d document) { p.recovered = canonical(d) })
+	fence := s.holdGuarded(ctx, c.groups, release, probe, &stops, states, check, arm, func(d document) { p.recovered = canonical(d) })
 	raw, e := captureSeries(ctx, dispatchText(c.plan, "checkpoint_id"), dispatchText(c.plan, "fence_id"), c.groups, c.steps, func(body func(func() (string, error)) error) (document, error) {
 		var err error
 		readback, err = fence(body)

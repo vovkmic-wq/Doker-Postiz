@@ -52,7 +52,9 @@ func (db *cancelRegistry) fence(context.Context) (activation, func() error, erro
 func TestUntouched(t *testing.T) {
 	const stop = "WRITERS_STOPPED\n"
 	const cancel = "WRITERS_UNTOUCHED\n"
+	const recovered = "WRITERS_RECOVERED\n"
 	for _, tc := range []struct{ name, first, second, drop string }{
+		{"recovered", recovered, "", ""}, {"late-recovery", stop, recovered, ""}, {"partial-recovery", "WRITERS_RECOVERED", "", ""},
 		{"cancel", cancel, "", ""}, {"manual", cancel, "", ""}, {"release_failed", cancel, "", ""},
 		{"late", stop, cancel, ""}, {"empty", "", "", ""}, {"partial", "WRITERS_UNTOUCHED", "", ""},
 		{"early", cancel + stop, "", ""}, {"extra", cancel + "X", "", ""}, {"duplicate", cancel + cancel, "", ""},
@@ -65,14 +67,15 @@ func TestUntouched(t *testing.T) {
 			db.a = activation{Profile: profile, Revision: 3, State: "polling", IDs: []string{"source"}}
 			p := &cancelChannel{inputs: []string{tc.first, tc.second}, drop: tc.drop}
 			e := barrierAt(db, p, strings.Repeat("a", 64), func() { t.Fatal("unexpected wait") }, 3)
-			if (e == nil) != (tc.name == "cancel") || db.released != 1 {
+			ok := tc.name == "cancel" || tc.name == "recovered"
+			if (e == nil) != ok || db.released != 1 {
 				t.Fatal(e, db.released)
 			}
-			if tc.name == "cancel" || tc.name == "lost_resume" {
+			if ok || tc.name == "lost_resume" {
 				if db.calls != 2 || !db.a.usable() || db.a.Revision != 5 || len(p.inputs) != 1 {
 					t.Fatal("resume was not unique")
 				}
-				if tc.name == "cancel" && !slices.Equal(p.lines, []string{"PAUSED 4", "RESUMED 1 5"}) {
+				if ok && !slices.Equal(p.lines, []string{"PAUSED 4", "RESUMED 1 5"}) {
 					t.Fatal(p.lines)
 				}
 			} else if db.calls != 1 || db.a.State != "paused" || tc.name == "manual" && db.a.Actor != "operator" {
