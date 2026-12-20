@@ -17,6 +17,7 @@ func checkDigest(t *testing.T, ctx context.Context, db *sql.DB) {
  ('bb','d','terms',12,true,'[]'),('cc','e','rights',5,true,'[]'),
  ('aa','f','language',1,false,'["NEWS_RU_TITLE_LANGUAGE_UNCERTAIN"]'),
  ('aa','g','mixed',2,false,'["NEWS_RU_TITLE_LANGUAGE_UNCERTAIN","GEOGRAPHY"]'))v(src,ev,id,age,ok,reason);
+ ALTER TABLE editorial_news.observations ADD external_id text DEFAULT 'article',ADD body text DEFAULT 'Текст новости';
  INSERT INTO editorial_news.source_poll_events VALUES('digest','bb',to_timestamp(2),'SOURCE_LICENSE_URL_CHANGED');
  INSERT INTO editorial_news.prepare_claims(instance_id,observation_id,state) VALUES('digest','unknown','blocked_unknown')`)
 	if err != nil {

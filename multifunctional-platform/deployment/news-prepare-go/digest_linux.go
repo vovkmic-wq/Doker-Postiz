@@ -13,6 +13,21 @@ import (
 // Digest entries alone never authorize a claim, generation or publication.
 const digestSQL = `SELECT * FROM (SELECT DISTINCT ON (event_id) event_id, observation_id, source_id, canonical_url, title, COALESCE(updated_at,published_at) AS event_time, decision, NOT gate_accepted AS recheck_title FROM editorial_news.observations AS o WHERE instance_id=$1
  AND source_id=ANY($2::text[])
+ AND NOT (o.decision='older_revision_seen' AND o.gate_accepted AND EXISTS (
+   SELECT FROM editorial_news.observations base
+   WHERE base.instance_id=o.instance_id AND base.event_id=o.event_id
+    AND base.source_id=o.source_id AND base.external_id=o.external_id
+    AND base.canonical_url=o.canonical_url AND base.title=o.title
+    AND base.published_at=o.published_at AND base.updated_at IS NOT DISTINCT FROM o.updated_at
+    AND base.received_at<o.received_at AND base.decision='new_event'
+    AND base.gate_accepted AND base.gate_requested_use='summary'
+    AND base.body<>o.body
+    AND regexp_replace(base.body,'(^|[ ])([Вв] [0-9]+ (жилых |многоквартирных )?дом)ов([ ,.;:!?]|$)','\1\2ах\4')=o.body
+    AND NOT EXISTS (SELECT FROM editorial_news.observations other
+      WHERE other.instance_id=o.instance_id AND other.event_id=o.event_id
+       AND other.observation_id NOT IN (base.observation_id,o.observation_id)
+       AND (other.received_at>base.received_at OR (other.received_at=base.received_at
+        AND COALESCE(other.updated_at,other.published_at)>=COALESCE(base.updated_at,base.published_at))))))
  AND NOT EXISTS (SELECT 1 FROM editorial_news.source_poll_events AS p WHERE p.instance_id=o.instance_id
  AND p.source_id=o.source_id
  AND p.created_at >= o.received_at
