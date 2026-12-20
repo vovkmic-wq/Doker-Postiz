@@ -112,6 +112,9 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 		return e
 	}
 	if probe {
+		if e = compareDryHold(checkpointRun, raw); e != nil {
+			return e
+		}
 		if e = restoreCheck(); e != nil {
 			return e
 		}
