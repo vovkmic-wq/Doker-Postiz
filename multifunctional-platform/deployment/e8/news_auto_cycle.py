@@ -53,14 +53,40 @@ def invoke(pre, mode, sources):
     return json.loads(result.stdout)
 
 
-def sources():
-    mounts = json.loads(
-        subprocess.check_output(
-            ["docker", "inspect", "--format", "{{json .Mounts}}", WORKER], timeout=10
-        )
+PROC = Path("/proc")
+REGISTRY = "/srv/editorial/config/sources.json"
+
+
+def worker_binding():
+    fmt = "{{.Id}} {{.State.Running}} {{.State.Pid}} {{.State.StartedAt}} {{json .Mounts}}"
+    raw = subprocess.check_output(
+        ["docker", "inspect", "--type", "container", "--format", fmt, WORKER], timeout=10
     )
-    (mount,) = [m for m in mounts if m["Destination"].endswith("/sources.json") and not m["RW"]]
-    registry = json.loads(pinned(Path(mount["Source"]), policy.SOURCES))
+    identity, running, pid, started, mounts = raw.decode().split(maxsplit=4)
+    policy.require(
+        len(identity) == 64 and running == "true" and pid.isdecimal() and int(pid) > 1,
+        "REGISTRY_WORKER_INVALID",
+    )
+    matches = [m for m in json.loads(mounts) if m["Destination"] == REGISTRY]
+    policy.require(len(matches) == 1, "REGISTRY_MOUNT_INVALID")
+    mount = matches[0]
+    host = Path(mount["Source"])
+    policy.require(
+        mount["Type"] == "bind" and mount["RW"] is False and host.is_absolute(),
+        "REGISTRY_MOUNT_INVALID",
+    )
+    return identity, started, pid, host
+
+
+def sources():
+    binding = worker_binding()
+    _, _, pid, host = binding
+    view = PROC / pid / "root" / REGISTRY.lstrip("/")
+    # Atomic replacement on the host leaves a running single-file bind on the old inode.
+    policy.require(view.samefile(host), "REGISTRY_VIEW_CHANGED")
+    registry = json.loads(pinned(view, policy.SOURCES))
+    policy.require(binding == worker_binding(), "REGISTRY_WORKER_CHANGED")
+    policy.require(view.samefile(host), "REGISTRY_VIEW_CHANGED")
     rows = registry["sources"]
     result = {r["id"]: r for r in rows}
     # The SHA-256 pin already binds the full roster, including its length.
