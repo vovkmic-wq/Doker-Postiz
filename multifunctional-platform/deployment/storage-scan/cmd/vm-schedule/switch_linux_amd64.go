@@ -158,12 +158,18 @@ func prepareSwitch(old [][]byte) ([][]byte, string, error) {
 	if e != nil || json.Unmarshal(ack, &reply) != nil || len(reply) != 2 || reply["state"] != "staged" || reply["digest"] != sum(files["cycle-pins"]) {
 		return nil, "", errors.New("NEWS_SWITCH_RECEIVER_REFUSED")
 	}
-	const copyPath = "/usr/local/libexec/news113-checkpoint-copy"
-	ack, e = switchCommand(copyPath, "d98a0803cee60d9f3f0bc7d23666eec75569ce72fd614bdc59e1516b8284ec6c", []string{"/usr/bin/python3", "-I", "-B", copyPath, "next"}, nil)
-	if e != nil || !bytes.HasPrefix(ack, []byte("OBSERVER_COPY_READY ")) {
-		return nil, "", errors.New("NEWS_SWITCH_COPY_REFUSED")
+	next, cp, e := nextInputs(old, files)
+	if e != nil {
+		return nil, "", e
 	}
-	return nextInputs(old, files)
+	verified, e := observerCopy(false)
+	if e != nil {
+		return nil, "", fmt.Errorf("NEWS_SWITCH_COPY_REFUSED: %w", e)
+	}
+	if verified != cp {
+		return nil, "", errors.New("NEWS_SWITCH_COPY_MISMATCH")
+	}
+	return next, cp, nil
 }
 func switchLive(probe bool) error {
 	if !mountOK(filepath.Dir(rootPath), "") {
