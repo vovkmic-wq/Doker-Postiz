@@ -72,7 +72,9 @@ def compile_source_activation(
     selected = []
     for source_id in sorted(source_ids):
         source = by_id[source_id]
-        if source["kind"] == "xml":
+        if source["kind"] == "xml" or (
+            source["kind"] in {"telegram", "max"} and "inbox_reader" not in source
+        ):
             raise ValueError("ACTIVATION_SOURCE_REQUIRES_DEDICATED_IMPORTER")
         rights = source["rights"]
         if rights["status"] != "verified" or not rights["evidence_hashes"]:

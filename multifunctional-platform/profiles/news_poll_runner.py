@@ -394,7 +394,9 @@ def run_cycle(
     )
     if admission_hint.get("state") == "warning":
         max_workers = 1
-    source_ids = activation.get("source_ids", [])
+    inbox_sources = {s["source_id"] for s in profile_record.get("config", {}).get("sources", [])
+                     if s.get("kind") in ("telegram", "max")}
+    source_ids = [sid for sid in activation.get("source_ids", []) if sid not in inbox_sources]
 
     def poll_one(source_id: str) -> dict[str, Any]:
         def current_activation():

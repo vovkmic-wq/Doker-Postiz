@@ -120,12 +120,20 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 			return Reconcile
 		}
 		intent, e := readJournal(dir, op+".intent.json")
-		// Old V3 claims used the original two-segment budget. Only select the
-		// new representation on an exact match to the recorded input digest.
-		if e == nil && op == "draft" && selective && client.v3 {
-			candidate := selectiveDraftContext(m, parts, t.Channel)
-			for _, hint := range []string{selectiveEvidenceFormat, legacySelectiveEvidenceFormat} {
-				candidate["evidence_format"] = hint
+		// Only select the representation matching the durable intent, including
+		// pre-regional V3 prompts with the old budget for short inputs.
+		if e == nil && (op == "classify" || op == "draft") && selective && client.v3 {
+			candidates := []obj{{"channel": regionalChannel(t.Channel), "materials": []obj{material}}}
+			if op == "draft" {
+				candidates = []obj{selectiveDraftContext(m, parts, t.Channel)}
+				for _, hint := range []string{selectiveEvidenceFormat, previousFocusedFormat, legacySelectiveEvidenceFormat} {
+					prior := draftContext(m, parts, t.Channel)
+					prior["news_ru_draft_budget"].(map[string]int)["max_segments"] = 3
+					prior["evidence_format"] = hint
+					candidates = append(candidates, prior)
+				}
+			}
+			for _, candidate := range candidates {
 				current, err := json.Marshal(candidate)
 				if err == nil && parseDoc(intent)["input_sha256"] == sha(current) {
 					data = current

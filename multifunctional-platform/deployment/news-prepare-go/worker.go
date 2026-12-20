@@ -203,7 +203,13 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	if !ok || !(q >= 0 && q <= 1) {
 		return ErrScope
 	}
-	rawClass, e := call(Writer, "classify", obj{"channel": t.Channel, "materials": []obj{material}})
+	c, native := w.Models.(*OpenCode)
+	v3 := native && c.v3 && selective
+	channel := t.Channel
+	if v3 {
+		channel = regionalChannel(channel)
+	}
+	rawClass, e := call(Writer, "classify", obj{"channel": channel, "materials": []obj{material}})
 	if e != nil {
 		return e
 	}
@@ -215,8 +221,6 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	if !strictObject(rawClass, &result) || result.Decision != "accept" || result.Relevance < q || result.Relevance > 1 || strings.TrimSpace(result.Reason) == "" {
 		return reject("NEWS_RU_CLASSIFICATION_NOT_ACCEPTED")
 	}
-	c, native := w.Models.(*OpenCode)
-	v3 := native && c.v3 && selective
 	request := draftContext(t.Source, parts, t.Channel)
 	if v3 {
 		request = selectiveDraftContext(t.Source, parts, t.Channel)
@@ -234,6 +238,18 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	}
 	if native && c.linked != (answer.Links != nil) {
 		return reject("NEWS_RU_DRAFT_RAW_INVALID")
+	}
+	if answer.Decision == "reject" && len(answer.Reasons) > 0 && answer.Confidence >= 0 && answer.Confidence <= 1 {
+		for _, reason := range answer.Reasons {
+			if strings.TrimSpace(reason) == "" {
+				return reject("NEWS_RU_DRAFT_RAW_INVALID")
+			}
+		}
+		// The receipt retains the model's explanation. Keep free text out of error codes.
+		if len(answer.Reasons) == 1 && answer.Reasons[0] == "geography_mismatch" {
+			return reject("NEWS_RU_WRITER_GEOGRAPHY_MISMATCH")
+		}
+		return reject("NEWS_RU_WRITER_REJECTED")
 	}
 	draft, e := projectCurrent(t.Source, answer, v3)
 	repaired := false

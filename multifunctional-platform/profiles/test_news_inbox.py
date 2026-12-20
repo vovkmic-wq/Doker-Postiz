@@ -84,3 +84,18 @@ def test_reject_invalid_message_identity():
     row.payload["message"]["url"] += "?next=unsafe"
     with pytest.raises(ValueError):
         inbox_candidate(row, source("max"))
+
+
+@pytest.mark.parametrize("key", ["channel_post", "edited_channel_post"])
+def test_telegram_preserves_edit_time_without_refreshing_publication(key):
+    row = event("telegram")
+    msg = row.payload.pop("channel_post")
+    row.payload[key] = msg
+    msg["edit_date"] = NOW + 60
+    candidate = inbox_candidate(row, source("telegram"))
+    assert candidate["published_at"] == NOW
+    assert candidate["updated_at"] == NOW + 60
+    for invalid in (True, NOW - 1, "123", 253402300800):
+        msg["edit_date"] = invalid
+        with pytest.raises(ValueError, match="NEWS_INBOX_TIMESTAMP_INVALID"):
+            inbox_candidate(row, source("telegram"))

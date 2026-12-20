@@ -106,7 +106,7 @@ func TestTransportUnsupportedList(t *testing.T) {
 func TestFocusedEvidenceContext(t *testing.T) {
 	input := selectiveDraftContext(Material{}, nil, nil)
 	hint := input["evidence_format"].(string)
-	for _, want := range []string{"одно главное событие", "Не вычисляй итоги", "ровно столько групп", "[[1],[2]]"} {
+	for _, want := range []string{"одно главное событие", "Не вычисляй итоги", "ровно столько групп", "[[1],[2]]", "[[4],[2],[7,8]]", "до запятой"} {
 		if !strings.Contains(hint, want) {
 			t.Fatal(want)
 		}
@@ -117,7 +117,7 @@ func TestFocusedEvidenceReplay(t *testing.T) {
 	c := OpenCode{linked: true, v3: true, legacyDraft: "draft", numericEvidence: true}
 	m := Material{ID: "archive", URL: "https://example.org/", Published: time.Unix(1, 0)}
 	input := selectiveDraftContext(m, map[string]string{"1": "Example."}, nil)
-	for _, hint := range []string{selectiveEvidenceFormat, legacySelectiveEvidenceFormat} {
+	for _, hint := range []string{selectiveEvidenceFormat, previousFocusedFormat, legacySelectiveEvidenceFormat} {
 		input["evidence_format"] = hint
 		prompt, err := c.renderRequest(Writer, "draft", canon(input))
 		if err != nil || !strings.Contains(prompt, hint) {

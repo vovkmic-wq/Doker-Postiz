@@ -17,6 +17,27 @@ pytest_plugins = ["test_four_platform_hub"]
 URL = "https://max.ru/fixture_channel/Abcd-123"
 
 
+def test_canonical_permalink_preserves_uint64_when_html_rounds_id():
+    url = "https://max.ru/fixture_channel/AaKTxD4oayQ"
+    stamp = "2026-12-20T14:04:01+00:00"
+    raw = page("fixture", stamp).replace(URL.encode(), url.encode())
+    for number in (b"117819011330763550", b"117819011330763556"):
+        data = raw.replace(b"id:789", b"id:" + number)
+        assert readback._parse(data, url, "-123", "fixture", 1797775200, 1797775500)[0] == (
+            "117819011330763556"
+        )
+    for number in (b"117819011330763557", b"117819011330763580"):
+        with pytest.raises(AgentError, match="MAX_READBACK_ID"):
+            readback._parse(
+                raw.replace(b"id:789", b"id:" + number),
+                url,
+                "-123",
+                "fixture",
+                1797775200,
+                1797775500,
+            )
+
+
 def page(body, stamp):
     markup = "".join(
         '<p class="paragraph">' + escape(x).replace("\n", "<br/>") + "</p>"

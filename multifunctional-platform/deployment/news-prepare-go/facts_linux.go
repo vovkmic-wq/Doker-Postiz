@@ -16,7 +16,7 @@ var factRepairPrompt string
 // Public channels cannot fall back to the full-article path by omitting the grant.
 func requiresFacts(n obj) bool {
 	_, restricted := asMap(n["rights"])["fact_use"]
-	return restricted || n["extraction_profile"] == "telegram_public_v1" || n["extraction_profile"] == "max_public_v1"
+	return restricted || inboxType(n["type"]) || n["extraction_profile"] == "telegram_public_v1" || n["extraction_profile"] == "max_public_v1"
 }
 
 // fact_use is covered by the pinned native configuration. Summary rights alone
@@ -154,7 +154,7 @@ func (f *factSet) render(op, prompt string, meta obj) (string, error) {
 			data["source_publication_time_utc"] = meta["source_publication_time_utc"]
 			data["news_ru_draft_budget"] = meta["news_ru_draft_budget"]
 			if hint, present := meta["evidence_format"]; present {
-				if hint != selectiveEvidenceFormat && hint != legacySelectiveEvidenceFormat {
+				if !validEvidenceHint(hint) {
 					return "", ErrAdmission
 				}
 				data["evidence_format"] = hint

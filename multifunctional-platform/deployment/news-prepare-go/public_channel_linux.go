@@ -41,6 +41,10 @@ func nativeChannel(n obj) (publicChannel, bool) {
 }
 
 func supportedSource(n obj) bool {
+	if inboxType(n["type"]) {
+		_, ok := inboxScope(n)
+		return ok
+	}
 	if n["type"] == "rss" {
 		return n["extraction_profile"] != "telegram_public_v1" && n["extraction_profile"] != "max_public_v1"
 	}
@@ -69,6 +73,14 @@ func (c publicChannel) validPages(pages map[string]bool, endpoint, post string) 
 }
 
 func channelBinding(n, r obj) bool {
+	if inboxType(n["type"]) || inboxType(r["kind"]) {
+		c, ok := inboxScope(n)
+		rights := asMap(n["rights"])
+		return ok && r["kind"] == c.platform && r["enabled"] == false &&
+			r["url"] == n["endpoint"] && r["external_chat_id"] == n["external_chat_id"] &&
+			rights["verified"] == true && rights["allow_storage"] == true &&
+			inboxPolicy(c, asMap(r["article_url_policy"]))
+	}
 	if n["type"] != "html" && r["kind"] != "html" {
 		return true
 	}

@@ -73,9 +73,13 @@ def _same_activation(left: dict[str, Any], right: dict[str, Any]) -> bool:
     return all(left.get(field) == right.get(field) for field in fields)
 
 
+def poll_lock_key(instance_id: str, source_id: str) -> str:
+    return f"editorial_news:worker:{instance_id}:{source_id}"
+
+
 def _poll_lock(connection, *, instance_id: str, source_id: str, acquire: bool) -> bool:
     action = "pg_try_advisory_lock" if acquire else "pg_advisory_unlock"
-    key = f"editorial_news:worker:{instance_id}:{source_id}"
+    key = poll_lock_key(instance_id, source_id)
     with connection.cursor() as cursor:
         cursor.execute(f"SELECT {action}(hashtextextended(%s, 0))", (key,))
         row = cursor.fetchone()
@@ -236,6 +240,8 @@ def poll_activated_source(
         raise NewsStoreError("POLL_SOURCE_NOT_ACTIVATED")
     profile = profile_record["config"]
     source = next(row for row in profile["sources"] if row["source_id"] == source_id)
+    if source["kind"] in {"telegram", "max"}:
+        raise NewsStoreError("POLL_INBOX_REQUIRES_DEDICATED_IMPORTER")
     policy = source_poll_policy(profile, source)
     if not callable(activation_fence):
         raise NewsStoreError("POLL_COMMIT_FENCE_REQUIRED")

@@ -16,6 +16,11 @@ var ErrDuplicate = errors.New("NEWS_PREPARE_INGEST_DUPLICATE")
 var unsafeEscape = regexp.MustCompile("(?i)%(2e|2f|5c|25)")
 
 func articleAllowed(native obj, link string) bool {
+	if inboxType(native["type"]) {
+		c, ok := inboxScope(native)
+		_, valid := c.post(link)
+		return ok && valid
+	}
 	if native["type"] == "html" {
 		c, ok := nativeChannel(native)
 		_, valid := c.post(link)

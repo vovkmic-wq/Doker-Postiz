@@ -152,6 +152,37 @@ func (j *journal) Generate(_ context.Context, model, op string, _ []byte, _ *Com
 	}
 	return []byte(`{"verified":true,"issues":[]}`), nil
 }
+func TestWriterRejectIsNotParseError(t *testing.T) {
+	m, answer := fixture(t)
+	answer.Decision = "reject"
+	for _, tc := range []struct {
+		reason string
+		want   string
+	}{
+		{"Недостаточная достоверность источника", "NEWS_RU_WRITER_REJECTED"},
+		{"geography_mismatch", "NEWS_RU_WRITER_GEOGRAPHY_MISMATCH"},
+		{"   ", "NEWS_RU_DRAFT_RAW_INVALID"},
+	} {
+		response := answer
+		if tc.reason == "geography_mismatch" {
+			response.Links = [][]int{{1}}
+			response.Segments = response.Segments[:1]
+			response.Confidence = 0.95
+		}
+		response.Reasons = []string{tc.reason}
+		raw, _ := json.Marshal(response)
+		j := &journal{raw: raw}
+		w := Worker{j, j, j, func() time.Time { return m.Published.Add(time.Minute) }}
+		task := Task{obj{"quality": obj{"min_relevance": 0.8}}, "instance", "obs", "signed", "revision", m}
+		err := w.Prepare(context.Background(), task)
+		if err != nil || j.state != "review_required" || j.rejection != tc.want || j.calls != 4 {
+			t.Fatal(err, j.rejection, j.state, j.calls)
+		}
+		if w.Prepare(context.Background(), task) == nil || j.calls != 4 {
+			t.Fatal("retried writer rejection")
+		}
+	}
+}
 func TestFencing(t *testing.T) {
 	m, r := fixture(t)
 	m.Language = "und"

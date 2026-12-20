@@ -285,6 +285,25 @@ def test_poll_runner_keeps_lease_if_news_connection_commit_is_unknown(monkeypatc
     assert touched == ["http-closed"]
 
 
+def test_http_runner_ignores_dedicated_inbox_sources():
+    sources = [{"kind": kind, "source_id": kind} for kind in ("telegram", "rss", "max")]
+    activation = {"state": "polling", "source_ids": ["telegram", "rss", "max"]}
+
+    class HTTP:
+        def close(self):
+            pass
+
+    outcomes = run_cycle(
+        instance_id="news-channel", control_connect=lambda: nullcontext(object()),
+        news_connect=lambda: nullcontext(object()), http_factory=HTTP,
+        raw_store=object(), source_root=Path("."), launch_max_concurrency=1,
+        authorization_loader=lambda *_: ({"config": {"sources": sources}}, activation),
+        poll=lambda **kw: {"status": "success", "source_id": kw["source_id"]},
+    )
+    assert outcomes == [{"status": "success", "source_id": "rss"}]
+    assert activation["source_ids"] == ["telegram", "rss", "max"]
+
+
 def test_poll_runner_uses_bounded_parallelism_and_preserves_receipt_order():
     activation = {"state": "polling", "source_ids": ["one", "two", "three", "four"]}
     lock = Lock()

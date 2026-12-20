@@ -64,4 +64,9 @@ def inbox_candidate(row: Inbox, source: dict) -> dict:
         candidate["url"].rsplit("/", 1)[1] in (".", "..")
     ):
         raise ValueError("NEWS_INBOX_LINK_MISMATCH")
+    if platform == "telegram" and "edit_date" in msg:
+        edited = msg["edit_date"]
+        if type(edited) is not int or not stamp <= edited <= 253402300799:
+            raise ValueError("NEWS_INBOX_TIMESTAMP_INVALID")
+        candidate["updated_at"] = edited
     return candidate

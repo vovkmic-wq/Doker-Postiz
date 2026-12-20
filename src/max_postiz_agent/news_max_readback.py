@@ -1,9 +1,11 @@
 """Reconcile a single text-only NEWS MAX dispatch from its public post, without sending."""
 
+import base64
 import hashlib
 import json
 import re
 from datetime import datetime
+from decimal import Decimal
 
 import httpx
 from bs4 import BeautifulSoup
@@ -62,6 +64,20 @@ def _parse(raw, url, destination, body, due, first_unknown):
     script, match = matches[0]
     channel, external_id, link, created = match.groups()
     _require("-" + channel == destination and link == url, "MAX_READBACK_DESTINATION")
+    slug = link.rsplit("/", 1)[-1]
+    if len(slug) == 11:
+        # MAX permalinks encode the exact uint64. Browser JSON may contain
+        # the shortest decimal rendering of its binary64 representation.
+        data = base64.urlsafe_b64decode(slug + "=")
+        exact = int.from_bytes(data, "big")
+        rendered_id = str(int(Decimal(repr(float(exact)))))
+        _require(
+            exact > 0
+            and base64.urlsafe_b64encode(data).decode("ascii").rstrip("=") == slug
+            and external_id in (str(exact), rendered_id),
+            "MAX_READBACK_ID",
+        )
+        external_id = str(exact)
     text, end = json.JSONDecoder().raw_decode(script, match.end())
     _require(script.startswith(",", end) and text == body, "MAX_READBACK_TEXT")
     for br in doc.select("p.paragraph br"):

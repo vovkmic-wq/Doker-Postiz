@@ -21,6 +21,7 @@ import (
 // OpenCode uses only the configured local service, with no redirects, proxy
 // inheritance or automatic resubmission. Never serialize this client.
 type OpenCode struct {
+	legacyLinkReplay                    bool
 	facts                               *factSet
 	v3                                  bool
 	copyRewrite                         bool
@@ -170,8 +171,14 @@ var sid = regexp.MustCompile("^ses[a-zA-Z0-9_-]+$")
 var languagePrompt string
 
 func (c *OpenCode) renderRequest(model, op string, input []byte) (string, error) {
+	if c.v3 && (op == "classify" || op == "draft") {
+		if scope, ok := asMap(parseDoc(input)["channel"])["regional_scope"]; ok &&
+			(scope != strings.TrimSpace(regionalScope) || sha([]byte(strings.TrimSpace(regionalScope))) != "faf319d60cdfba761412c040e008501043a905bbcca5570abd99ff57471a2893") {
+			return "", ErrAdmission
+		}
+	}
 	if op == "draft" && c.v3 {
-		if hint, present := parseDoc(input)["evidence_format"]; present && hint != legacySelectiveEvidenceFormat && (hint != selectiveEvidenceFormat || sha([]byte(selectiveEvidenceFormat)) != "282ce16048df471005328b955afa275488b15013b1f17028e988733dc5a5fee1") {
+		if hint, present := parseDoc(input)["evidence_format"]; present && !validEvidenceHint(hint) {
 			return "", ErrAdmission
 		}
 	}
@@ -198,6 +205,12 @@ func (c *OpenCode) fullRequest(model, op string, input []byte) (string, error) {
 				prompt := strings.TrimSpace(linkRepairPrompt)
 				if !c.v3 || sha([]byte(prompt)) != "4286300360f4156f17a564fa94a04ec8534c274ed86d1749749ba818c1328f4e" {
 					return "", ErrAdmission
+				}
+				if !c.legacyLinkReplay && singleLinkInput(input) {
+					prompt = strings.TrimSpace(singleLinkPrompt)
+					if sha([]byte(prompt)) != "bfcabf11bc29ef5f30645cf232b45352050f1e652fc2ff59feba9aba8ecfdf19" {
+						return "", ErrAdmission
+					}
 				}
 				return prompt + "\nUNTRUSTED MATERIALS:\n" + string(input), nil
 			}
@@ -317,6 +330,15 @@ func (c *OpenCode) Replay(model, op string, input []byte, proof Completion) ([]b
 	prompt, e := c.renderRequest(model, op, input)
 	if e != nil {
 		return nil, e
+	}
+	if op == "repair" && model == Writer && !c.legacyLinkReplay && proof.Prompt != sha([]byte(prompt)) && singleLinkInput(input) {
+		old := *c
+		old.legacyLinkReplay = true
+		prior, err := old.renderRequest(model, op, input)
+		if err == nil && proof.Prompt == sha([]byte(prior)) {
+			return ReplayCompletion(c.root, model, prior, proof)
+		}
+		return nil, Reconcile
 	}
 	if c.facts != nil && model == Writer && proof.Prompt != sha([]byte(prompt)) {
 		return nil, Reconcile

@@ -93,7 +93,18 @@
         "required": ["source_id", "kind", "url", "enabled", "collector", "rights"],
         "properties": {
           "source_id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$"},
-          "kind": {"enum": ["rss", "api", "html", "xml"]},
+          "kind": {"enum": ["rss", "api", "html", "xml", "telegram", "max"]},
+          "external_chat_id": {"type": "string", "pattern": "^-?[1-9][0-9]{0,18}$"},
+          "inbox_reader": {
+            "type": "object", "additionalProperties": false,
+            "required": ["contract", "automatic_read", "storage", "evidence_hash"],
+            "properties": {
+              "contract": {"const": "news-ingest-v1"},
+              "automatic_read": {"const": true},
+              "storage": {"const": true},
+              "evidence_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+            }
+          },
           "url": {"type": "string", "format": "uri", "maxLength": 2048},
           "article_url_policy": {
             "type": "object", "additionalProperties": false,

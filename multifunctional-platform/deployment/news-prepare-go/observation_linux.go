@@ -80,6 +80,13 @@ func readSourceInput(ctx context.Context, db *sql.DB, b RegistryBinding, d Diges
 	}
 	seconds, fraction := math.Modf(pub)
 	v.Item.Published = time.Unix(int64(seconds), int64(math.Round(fraction*1e9))).UTC()
+	if kind := str(b.SourceConfig["kind"]); inboxType(kind) {
+		var ok bool
+		v.Item.Published, ok = inboxPublished(kind, pub)
+		if !ok {
+			return zero, ErrScope
+		}
+	}
 	v.Item.Title = d.Title
 	v.Item.URL = d.URL
 	var channel publicChannel
@@ -130,7 +137,19 @@ func readSourceInput(ctx context.Context, db *sql.DB, b RegistryBinding, d Diges
 		if rights["status"] != "verified" || str(r["basis"]) == "" || rights["basis"] != r["basis"] || rights["license_url"] != r["license_url"] || !slices.Equal(expected, got) {
 			return zero, ErrScope
 		}
-		if license != "" && page["url"] == license {
+		if inboxType(b.SourceConfig["kind"]) {
+			if n != 1 || !inboxPage(b.SourceConfig, page, d.URL, v.Item.ID, v.PollID, stored) ||
+				!receiptPart.MatchString(asset.String) || !receiptPart.MatchString(receipt.String) ||
+				size.Int64 < 1 || rev.Int64 < 1 {
+				return zero, ErrScope
+			}
+			t, err := time.Parse(time.RFC3339Nano, str(page["published_at"]))
+			if err != nil || t.UnixMicro() != v.Item.Published.UnixMicro() {
+				return zero, ErrScope
+			}
+			found = true
+			v.RawHashes = append(v.RawHashes, raw)
+		} else if license != "" && page["url"] == license {
 			if v.TermsRaw != "" {
 				return zero, ErrScope
 			}

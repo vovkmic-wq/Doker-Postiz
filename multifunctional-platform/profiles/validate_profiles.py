@@ -64,6 +64,7 @@ def validate_profile(profile: dict) -> None:
     }:
         _fail("news metadata filters require a news, finance or trend-media profile")
     source_ids = set()
+    inbox_bindings = set()
     for source in profile["sources"]:
         if source["enabled"] is not False:
             _fail("profile sources must remain disabled until separately activated")
@@ -73,6 +74,27 @@ def validate_profile(profile: dict) -> None:
         if bool(source.get("publisher_group")) != bool(source.get("publisher_group_evidence_hash")):
             _fail("publisher group identity requires its evidence hash")
         collector = source["collector"]
+        if source["kind"] in {"telegram", "max"}:
+            origin = "https://t.me/" if source["kind"] == "telegram" else "https://max.ru/"
+            chat = source.get("external_chat_id", "")
+            if (profile["profile"] != "news" or not re.fullmatch(r"-?[1-9][0-9]{0,18}", chat)
+                    or not -(2**63) <= int(chat) < 2**63
+                    or not re.fullmatch(re.escape(origin) + r"[A-Za-z0-9_-]+", source["url"])
+                    or collector.get("full_text") or collector.get("extraction_profile")):
+                _fail("invalid NEWS Inbox channel binding")
+            for binding in ((source["kind"], chat), ("url", source["url"].lower())):
+                if binding in inbox_bindings:
+                    _fail("duplicate NEWS Inbox channel binding")
+                inbox_bindings.add(binding)
+            if "inbox_reader" in source:
+                origin, handle = source["url"].rsplit("/", 1)
+                if (not re.fullmatch(r"[A-Za-z0-9_]{3,64}", handle)
+                        or source.get("article_url_policy") != {
+                            "origin": origin, "path_prefixes": [f"/{handle}/"]}
+                        or source["inbox_reader"]["evidence_hash"] not in source["rights"]["evidence_hashes"]):
+                    _fail("invalid NEWS Inbox evidence or post scope")
+        elif "external_chat_id" in source or "inbox_reader" in source:
+            _fail("external_chat_id requires a NEWS Inbox channel")
         if source["kind"] == "html" and not collector.get("extraction_profile"):
             _fail("HTML sources require a pinned extraction profile")
         if source["kind"] == "api" and not collector.get("api"):

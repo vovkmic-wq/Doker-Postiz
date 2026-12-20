@@ -11,6 +11,16 @@ import (
 //go:embed prompts/link_repair.md
 var linkRepairPrompt string
 
+//go:embed prompts/link_repair_single.md
+var singleLinkPrompt string
+
+func singleLinkInput(input []byte) bool {
+	doc := parseDoc(input)
+	parts, _ := doc["fragments"].(obj)
+	text, _ := parts["1"].(string)
+	return doc["failure"] == linkConflict && len(parts) == 1 && strings.TrimSpace(text) != ""
+}
+
 const linkConflict = "NEWS_RU_LINK_CONFLICT"
 
 //go:embed prompts/copy_repair.md
