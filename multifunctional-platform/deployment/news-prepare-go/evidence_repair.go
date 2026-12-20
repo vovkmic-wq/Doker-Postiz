@@ -8,6 +8,11 @@ import (
 //go:embed prompts/copy_repair.md
 var repairPrompt string
 
+//go:embed prompts/title_repair.md
+var titleRepairPrompt string
+
+const titleNumberMissing = "NEWS_RU_TITLE_NUMBER_MISSING_IN_BODY"
+
 func repairInstruction() string { return strings.TrimSpace(repairPrompt) }
 func validRepairPrompt() bool {
 	return sha([]byte(repairInstruction())) == "dc5382b9e0e8ab3e6a38d295f69f6fb6fdf491179cf0f14ca371c4c5a5582cd7"
@@ -37,7 +42,9 @@ func repairInput(m Material, a Raw) (obj, int) {
 		if err != nil {
 			return nil, -1
 		}
+		var body []string
 		for i, s := range a.Segments {
+			body = append(body, s.Text)
 			refs, err := linkedParts(a, parts, i)
 			if err != nil {
 				return nil, -1
@@ -46,6 +53,10 @@ func repairInput(m Material, a Raw) (obj, int) {
 			if err != nil || modeEvidence(s.Text, q) != nil || strings.Contains(normal(m.Text), normal(s.Text)) || (partial.MatchString(strings.ToLower(q)) && !partial.MatchString(strings.ToLower(s.Text))) {
 				return obj{"failure": failure.Error(), "support": refs, "sentence": s, "original": m.Text, "previous_sha256": sha(canon(a))}, i
 			}
+		}
+		// Последний индекс за пределами предложений обозначает только заголовок.
+		if failure == quoteErr && !factNumbers(a.Title, strings.Join(body, "\n\n")) {
+			return obj{"failure": titleNumberMissing, "title": a.Title, "segments": a.Segments, "previous_sha256": sha(canon(a))}, len(a.Segments)
 		}
 		return nil, -1
 	}
@@ -77,6 +88,13 @@ func applyRepair(m Material, a Raw, raw []byte) (Raw, bool) {
 	}
 	if idx < 0 || !strictObject(raw, &replacement) || strings.TrimSpace(replacement.Text) == "" {
 		return Raw{}, false
+	}
+	if idx == len(a.Segments) {
+		if strings.ContainsAny(replacement.Text, "\r\n") || decimal.MatchString(replacement.Text) {
+			return Raw{}, false
+		}
+		a.Title = strings.TrimSpace(replacement.Text)
+		return a, true
 	}
 	a.Segments = append([]Segment(nil), a.Segments...)
 	a.Segments[idx].Text = replacement.Text

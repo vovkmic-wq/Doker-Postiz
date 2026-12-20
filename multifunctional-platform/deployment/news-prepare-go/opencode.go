@@ -176,6 +176,13 @@ func (c *OpenCode) renderRequest(model, op string, input []byte) (string, error)
 			if !c.linked || !validLinkedPrompts() {
 				return "", ErrAdmission
 			}
+			if parseDoc(input)["failure"] == titleNumberMissing {
+				prompt := strings.TrimSpace(titleRepairPrompt)
+				if sha([]byte(prompt)) != "c6a7f1e1ff0cde2b53af5503d896ee76bcb85bdff726e1b965e837bc2b98f963" {
+					return "", ErrAdmission
+				}
+				return prompt + "\nUNTRUSTED MATERIALS:\n" + string(input), nil
+			}
 			if c.copyRewrite && parseDoc(input)["failure"] == "NEWS_RU_SENTENCE_COPIED" {
 				if !validCopyInstruction() {
 					return "", ErrAdmission
