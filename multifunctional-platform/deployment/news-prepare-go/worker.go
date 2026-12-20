@@ -290,6 +290,9 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	if e != nil {
 		return reject(e.Error())
 	}
+	if native && !c.facts.supports(draft) {
+		return reject(factsUnavailable)
+	}
 	if native && c.facts != nil && normal(draft.Title) == normal(t.Source.Title) {
 		return reject("NEWS_RU_SENTENCE_COPIED")
 	}

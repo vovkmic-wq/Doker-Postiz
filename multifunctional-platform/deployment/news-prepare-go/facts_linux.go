@@ -2,6 +2,7 @@ package prepare
 
 import (
 	_ "embed"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -62,6 +63,16 @@ var factDate = regexp.MustCompile("(?i)(?:^| )((?:(?:с|до|по) )?[0-9]{1,2} 
 var factQuantity = regexp.MustCompile("(?i)(?:(?:более|около|менее|свыше|почти|не менее|не более) )?[0-9]+(?:[,.][0-9]+)?(?: (?:тысяч[аи]?|млн|миллион[аов]*))?(?: [а-яё-]+)?")
 
 func extractFacts(m Material) *factSet {
+	f := completeFacts(m)
+	if len(f.rows) == 0 {
+		if row := channelLead(m); row != nil {
+			f.rows = map[string]obj{"1": row}
+		}
+	}
+	return f
+}
+
+func completeFacts(m Material) *factSet {
 	f := &factSet{source: m, rows: map[string]obj{}}
 	parts, err := numberedSource(m.Text, false)
 	if err != nil {
@@ -70,6 +81,10 @@ func extractFacts(m Material) *factSet {
 	for i := 1; i <= len(parts); i++ {
 		key := strconv.Itoa(i)
 		line := strings.Join(strings.Fields(parts[key]), " ")
+		if conditionalAction.MatchString(line) {
+			f.rows = nil
+			return f
+		}
 		// Treat one emphatic statement like a declarative sentence. Keep the
 		// original material intact for rendering, review and replay.
 		if len(parts) == 1 && strings.HasSuffix(line, "!") {
@@ -174,6 +189,18 @@ func (f *factSet) render(op, prompt string, meta obj) (string, error) {
 					return "", ErrAdmission
 				}
 				data["evidence_format"] = hint
+				if len(f.rows) == 1 && hint == selectiveEvidenceFormat && channelLead(f.source) != nil {
+					if !validEvidenceHint(singleEvidenceFormat) {
+						return "", ErrAdmission
+					}
+					budget := maps.Clone(asMap(meta["news_ru_draft_budget"]))
+					if budget == nil {
+						return "", ErrAdmission
+					}
+					budget["max_segments"] = 1
+					data["news_ru_draft_budget"] = budget
+					data["evidence_format"] = singleEvidenceFormat
+				}
 			}
 		}
 	case "repair":

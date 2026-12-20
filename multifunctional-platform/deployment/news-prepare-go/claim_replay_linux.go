@@ -63,7 +63,7 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 		present[name] = true
 	}
 	m := t.Source
-	if client.facts != nil && (!client.facts.validFor(m) || normal(d.Draft.Title) == normal(m.Title)) {
+	if client.facts != nil && (!client.facts.validFor(m) || !client.facts.supports(d.Draft) || normal(d.Draft.Title) == normal(m.Title)) {
 		return Reconcile
 	}
 	projected, err := replayProjection(m, d.Answer, client.v3)
