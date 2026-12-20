@@ -169,6 +169,9 @@ func schedule(read func(string) ([]byte, error), now time.Time, verified bool) (
 	return d, nil
 }
 func run() error {
+	if len(os.Args) == 2 && (os.Args[1] == "checkpoint" || os.Args[1] == "checkpoint-probe") {
+		return checkpoint(os.Args[1] == "checkpoint-probe")
+	}
 	if len(os.Args) == 2 && (os.Args[1] == "copy-next" || os.Args[1] == "copy-check") {
 		return copyCLI(os.Args[1] == "copy-check")
 	}
