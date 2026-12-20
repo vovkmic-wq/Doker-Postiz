@@ -140,6 +140,88 @@ var datedAction = []*regexp.Regexp{
 }
 var datedLine = regexp.MustCompile(`[0-9]+ (?:год[уае]?|гг?) `)
 
+const countRange = `([1-9][0-9]{0,8})[–—-]([1-9][0-9]{0,8})`
+
+var oldNewCounts = regexp.MustCompile(`(?:^|[^\pL])(?:раньше|ранее|прежде) [^\pN.!?]{0,80}` + countRange + `[^.!?\pN]{0,60} (?:теперь|сейчас) (?:[—–-] )?` + countRange + `(?:[ .,!;]|$)`)
+var risingCounts = regexp.MustCompile(`(?:^|[^\pL])(?:выросло|увеличилось|возросло) с ` + countRange + ` до ` + countRange + `(?:[ .,!;]|$)`)
+
+// Preserve the full counted subject, including units preceding the numbers.
+const countedSubject = `(число(?: [а-яё-]+){0,8})`
+
+var bareOldNew = regexp.MustCompile(`^(?:раньше|ранее|прежде) (?:` + countedSubject + ` )?было ` + countRange + `, (?:то )?(?:теперь|сейчас) (?:[—–-] )?` + countRange + `[.]?$`)
+var bareGrowth = regexp.MustCompile(`^` + countedSubject + ` (?:выросло|увеличилось|возросло) с ` + countRange + ` до ` + countRange + `[.]?$`)
+
+func sameGrowthSubject(line, quote string) bool {
+	dst := bareGrowth.FindStringSubmatch(strings.ToLower(strings.TrimSpace(line)))
+	src := bareOldNew.FindStringSubmatch(strings.ToLower(strings.TrimSpace(quote)))
+	if dst == nil || src == nil {
+		return false
+	}
+	return src[1] == dst[1] || (src[1] == "" && dst[1] == "число")
+}
+
+// Only a transition between two ordered, non-overlapping count ranges can
+// turn "до" into a destination. Other bounds and units must still match.
+func compareCountRanges(line, quote string, wanted, available []string) (bool, bool) {
+	if len(wanted) != 4 || len(available) != 4 {
+		return false, false
+	}
+	change := risingCounts.FindStringSubmatch(strings.ToLower(line))
+	source := oldNewCounts.FindStringSubmatch(strings.ToLower(quote))
+	if source == nil {
+		if change != nil {
+			original := risingCounts.FindStringSubmatch(strings.ToLower(quote))
+			if original == nil || !strings.EqualFold(strings.TrimSpace(line), strings.TrimSpace(quote)) {
+				return false, true
+			}
+			for i := range wanted {
+				if original[i+1] != change[i+1] || wanted[i] != available[i] {
+					return false, true
+				}
+			}
+		}
+		return false, false
+	}
+	if change == nil && !strings.EqualFold(strings.TrimSpace(line), strings.TrimSpace(quote)) {
+		src := bareOldNew.FindStringSubmatch(strings.ToLower(strings.TrimSpace(quote)))
+		dst := bareOldNew.FindStringSubmatch(strings.ToLower(strings.TrimSpace(line)))
+		if src == nil || dst == nil || src[1] != dst[1] {
+			return false, true
+		}
+	}
+	if change != nil && (!sameGrowthSubject(line, quote) ||
+		v3Risk.MatchString(strings.ToLower(quote)) || v3Risk.MatchString(strings.ToLower(line)) ||
+		strings.ContainsAny(quote+line, "+−%₽$€")) {
+		return false, true
+	}
+	for i, value := range source[1:] {
+		token := ":" + value + ":"
+		if change == nil {
+			if wanted[i] != available[i] {
+				return false, true
+			}
+			continue
+		}
+		if change[i+1] != value || available[i] != token {
+			return false, true
+		}
+		if i == 2 {
+			token = "до" + token
+		}
+		if wanted[i] != token {
+			return false, true
+		}
+		if i > 0 {
+			prev, _ := strconv.Atoi(source[i])
+			next, _ := strconv.Atoi(value)
+			if prev >= next {
+				return false, true
+			}
+		}
+	}
+	return true, true
+}
+
 func factNumbers(line, quote string) bool {
 	if datedLine.MatchString(normal(line)) || calendarDate.MatchString(strings.ToLower(line)) {
 		for _, action := range datedAction {
@@ -156,6 +238,9 @@ func factNumbers(line, quote string) bool {
 	available, ok := factTokens(quote)
 	if !ok {
 		return false
+	}
+	if valid, handled := compareCountRanges(line, quote, wanted, available); handled {
+		return valid
 	}
 	for _, v := range wanted {
 		found := false

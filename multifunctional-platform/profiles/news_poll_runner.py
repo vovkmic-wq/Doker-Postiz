@@ -28,12 +28,15 @@ def _validate_relay_route(config: Any) -> dict[str, Any]:
 
     if (
         not isinstance(config, dict)
-        or set(config) != {"socket", "address", "urls"}
+        or set(config) - {"max_preview_links"} != {"socket", "address", "urls"}
+        or ("max_preview_links" in config and config["max_preview_links"] is not True)
         or not isinstance(config["urls"], list)
         or not 1 <= len(config["urls"]) <= 16
         or any(
             not isinstance(url, str)
             or not url.startswith("https://")
+            or ("max_preview_links" in config and not re.fullmatch(
+                r"https://max\.ru/[A-Za-z0-9_]{3,64}", url))
             or urlsplit(url).port not in (None, 443)
             for url in config["urls"]
         )
@@ -52,6 +55,7 @@ def _validate_relay_route(config: Any) -> dict[str, Any]:
         raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID")
     return {
         "urls": frozenset(config["urls"]),
+        "max_preview_links": config.get("max_preview_links", False),
         "host": hosts.pop(),
         "address": address,
         "socket_path": socket_path,
@@ -74,7 +78,8 @@ def _parse_relay_policy(policy_bytes: bytes) -> list[dict[str, Any]]:
         if isinstance(route, dict) and "fallback" in route:
             route = route.copy()
             alternate = route.pop("fallback")
-            if not isinstance(alternate, dict) or set(alternate) != {"address", "socket"}:
+            if ("max_preview_links" in route or not isinstance(alternate, dict)
+                    or set(alternate) != {"address", "socket"}):
                 raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID")
             fallback = _validate_relay_route({**alternate, "urls": route.get("urls")})
         parsed = _validate_relay_route(route)
@@ -129,6 +134,8 @@ class _RelaySourceHTTP:
         socket_path = route["socket_path"]
         self.urls = urls
         self.host = host
+        self.max_preview_links = route.get("max_preview_links", False)
+        self.current_posts = {}
 
         def resolver(host, port, **_kwargs):
             if host != self.host or port != 443:
@@ -146,6 +153,10 @@ class _RelaySourceHTTP:
     def _technical_status(response):
         from max_postiz_agent.config import AgentError
 
+        if (response.status_code in {404, 410} and response.request.headers.get("host") == "max.ru"
+                and re.fullmatch(rb"/[A-Za-z0-9_]{3,64}/[A-Za-z0-9_-]{5,128}",
+                                 response.request.url.raw_path)):
+            raise AgentError(f"SOURCE_HTTP_{response.status_code}")
         if response.status_code == 403:
             _check_forbidden_response(response)
         if response.status_code in {500, 502, 503, 504}:
@@ -156,9 +167,24 @@ class _RelaySourceHTTP:
     def get(self, url, headers=None):
         from max_postiz_agent.config import AgentError
 
-        if url not in self.urls:
+        if url not in self.urls and url not in self.current_posts.get(url.rpartition("/")[0], ()):
             raise AgentError("NEWS_SOURCE_RELAY_URL_DENIED")
-        return self.http.get(url, headers)
+        if not self.max_preview_links or url not in self.urls:
+            return self.http.get(url, headers)
+        from news_public_channel import _preview
+
+        self.current_posts.pop(url, None)
+        result = self.http.get(url, headers)
+        status, content, _, final = result
+        if status == 200 and final == url:
+            try:
+                rows, _ = _preview("max", url.rsplit("/", 1)[1], content, "max-preview")
+            except (ValueError, OverflowError):
+                # Keep the access list empty. RawCaptureHTTP must persist the
+                # response before the normal parser reports the rejection.
+                return result
+            self.current_posts[url] = frozenset(row["url"] for row in rows)
+        return result
 
     def close(self):
         self.http.close()
@@ -188,6 +214,10 @@ class _RelaySourceRoutes:
         from max_postiz_agent.config import AgentError
 
         relay = self.by_url.get(url)
+        if relay is None:
+            parent = self.by_url.get(url.rpartition("/")[0])
+            if parent is not None and parent.max_preview_links:
+                relay = parent
         if relay is None:
             raise AgentError("NEWS_SOURCE_RELAY_URL_DENIED")
         # Adapted from news_intake/http_access.py (ee9853d). Only a pinned

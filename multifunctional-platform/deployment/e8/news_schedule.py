@@ -17,7 +17,7 @@ JOIN hub_approvals a ON d.approval_id=a.id AND a.variant_id=v.id
 WHERE d.state='pending' AND d.attempts=0 AND d.lease_until=0
  AND d.owner IS NULL AND d.error IS NULL AND d.external_id IS NULL
  AND d.permalink IS NULL AND NOT d.verified
- AND d.due_at<=@now AND d.due_at>@now-60
+ AND d.due_at<=@now AND d.due_at>@now-600
  AND v.state='approved' AND v.binding_hash=t.binding_hash AND v.revision=d.revision
  AND NOT a.revoked AND a.actor='owner' AND a.revision=v.revision
  AND a.scheduled_at=d.due_at AND a.snapshot_hash=d.snapshot_hash
@@ -33,6 +33,7 @@ ORDER BY d.due_at,CASE WHEN t.platform='telegram' THEN 0 ELSE 1 END,d.id
 
 def submit(rows, pins, directory, launch):
     results = []
+    seen = set()
     for row in rows:
         try:
             role, ident, binding, snapshot, due, draft, revision, source = row
@@ -46,6 +47,12 @@ def submit(rows, pins, directory, launch):
                 or any(type(i) is not int or i <= 0 for i in (revision, source))
             ):
                 raise ValueError("invalid binding")
+            # Keep later jobs eligible for the next poll, even if the first
+            # descriptor is still waiting for its sender or reconciliation.
+            if role in seen:
+                results.append("deferred")
+                continue
+            seen.add(role)
             data = json.dumps(list(row), separators=(",", ":")).encode()
             key = hashlib.sha256(data).hexdigest()
             try:
@@ -64,6 +71,14 @@ def submit(rows, pins, directory, launch):
         except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
             results.append("reconcile")
     return results
+
+
+def _sync_directory(directory):
+    parent = os.open(directory, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        os.fsync(parent)
+    finally:
+        os.close(parent)
 
 
 def scheduled(pins, directory, read):
@@ -94,13 +109,9 @@ def scheduled(pins, directory, read):
     rows = [[job.get(k) for k in order] for job in rows]
 
     def launch(key):
-        parent = os.open(directory, os.O_DIRECTORY | os.O_RDONLY)
-        try:
-            os.fsync(parent)
-        finally:
-            os.close(parent)
+        _sync_directory(directory)
         subprocess.run(
-            ["systemctl", "start", "news113-dispatch@" + key + ".service"],
+            ["systemctl", "start", "--no-block", "news113-dispatch@" + key + ".service"],
             timeout=40,
             check=True,
         )

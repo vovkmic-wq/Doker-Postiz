@@ -61,6 +61,9 @@ WHERE i.instance_id=$1 AND a.state='polling' AND NOT EXISTS(SELECT FROM editoria
 		if b.Activation != activation || b.Plan != plan || !reflect.DeepEqual(b.Config, cfg) {
 			return zero, ErrScope
 		}
+		if requiresFacts(n) && !factPermission(b, n) {
+			continue
+		}
 		v, e := ReadSourceInput(ctx, j.Events, b, d, exclusions)
 		if e == sql.ErrNoRows {
 			return zero, ErrScope
@@ -79,6 +82,7 @@ WHERE i.instance_id=$1 AND a.state='polling' AND NOT EXISTS(SELECT FROM editoria
 		}
 		j.Store.Binding = b
 		j.Store.Native = n
+		j.sourcePolicies = settings.Sources
 		if e = j.PlanIngest(ctx, settings.ConfigID, d.Source, v.Item.ID, settings.WindowDays); e != nil {
 			return zero, e
 		}

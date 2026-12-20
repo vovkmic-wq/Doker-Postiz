@@ -93,7 +93,7 @@ def run_worker(core, target_id: str, approved_binding_hash: str,
                approved_database_identity_sha256: str, stop: threading.Event,
                interval_seconds: int = 5, *, state_factory=ServerState,
                max_browser: bool = False, dispatch_id: str | None = None) -> None:
-    """Hold the common sender lock and run once for an exact dispatch."""
+    """Serialize exact jobs per transport while fencing legacy workers."""
     if type(interval_seconds) is not int or not 1 <= interval_seconds <= 300:
         raise AgentError("NEWS_DISPATCH_INTERVAL_INVALID", 409)
     if core.db.engine.dialect.name != "postgresql":
@@ -104,7 +104,10 @@ def run_worker(core, target_id: str, approved_binding_hash: str,
     control = state.read()
     if control["paused"]:
         raise AgentError("EDITORIAL_PAUSED", 409)
-    lock = state.worker_lock(authority_proof=True) if max_browser else state.worker_lock()
+    if dispatch_id is not None:
+        lock = state.news_dispatch_lock("max" if max_browser else "telegram")
+    else:
+        lock = state.worker_lock(authority_proof=True) if max_browser else state.worker_lock()
     with lock as acquired:
         if not acquired:
             raise AgentError("EDITORIAL_WORKER_ALREADY_RUNNING", 409)

@@ -394,6 +394,64 @@ def test_runner_reconciliation_cli_has_structured_single_shot_exit(status, expec
     assert json.loads(output) == {"status": status}
 
 
+def test_max_route_requires_pinned_opt_in_and_current_exact_preview(tmp_path, monkeypatch):
+    import httpx
+    import news_poll_runner as runner
+    from max_postiz_agent.config import AgentError
+
+    sock = tmp_path.resolve() / "max.sock"
+    sock.touch()
+    monkeypatch.setattr(runner.stat, "S_ISSOCK", lambda mode: True)
+    root = "https://max.ru/daily"
+    policy = {"socket": str(sock), "address": "192.0.0.9", "urls": [root]}
+    detail = root + "/ABC123"
+    calls = []
+
+    def fetch(request):
+        calls.append("https://" + request.headers["host"] + request.url.raw_path.decode())
+        assert request.headers["host"] == "max.ru"
+        if calls[-1] == root:
+            post = "ABC123" if calls.count(root) == 1 else "DEF456"
+            body = (f'<div class="channel-posts__item"><a class="channel-post" href="{root}/{post}">'
+                    '<time datetime="2026-12-17T20:15:00Z"></time>'
+                    '<p class="channel-post__content">News...</p></a></div>')
+            return httpx.Response(200, text=body)
+        return httpx.Response(404 if calls[-1].endswith("DEF456") else 200, text="detail")
+
+    monkeypatch.setattr(httpx, "HTTPTransport", lambda **kw: httpx.MockTransport(fetch))
+    for opt in (False, True):
+        calls.clear()
+        if opt:
+            policy["max_preview_links"] = True
+        client = runner._RelaySourceRoutes(json.dumps(policy).encode())
+        try:
+            with pytest.raises(AgentError, match="NEWS_SOURCE_RELAY_URL_DENIED"):
+                client.get(detail)
+            client.get(root)
+            for url in (root + "/DEF456", detail + "?x", detail + "/more",
+                        "https://max.ru/other/ABC123", "https://max.ru/daily/%41BC123"):
+                with pytest.raises(AgentError, match="NEWS_SOURCE_RELAY_URL_DENIED"):
+                    client.get(url)
+            assert calls == [root]
+            if opt:
+                assert client.get(detail)[1] == b"detail"
+            else:
+                with pytest.raises(AgentError, match="NEWS_SOURCE_RELAY_URL_DENIED"):
+                    client.get(detail)
+            client.get(root)
+            with pytest.raises(AgentError, match="NEWS_SOURCE_RELAY_URL_DENIED"):
+                client.get(detail)
+            if opt:
+                with pytest.raises(AgentError, match="SOURCE_HTTP_404"):
+                    client.get(root + "/DEF456")
+        finally:
+            client.close()
+    for invalid in ({"max_preview_links": 1}, {"urls": ["https://t.me/s/daily"]},
+                    {"urls": [detail]}, {"urls": [root + "?x"]}):
+        with pytest.raises(ValueError, match="NEWS_SOURCE_RELAY_CONFIG_INVALID"):
+            runner._parse_relay_policy(json.dumps({**policy, **invalid}).encode())
+
+
 def test_runner_reconciliation_cli_requires_exact_poll_uuid_argument():
     with pytest.raises(SystemExit):
         main(["--reconcile-poll", "source-one"])

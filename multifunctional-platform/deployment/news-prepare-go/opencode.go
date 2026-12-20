@@ -21,6 +21,7 @@ import (
 // OpenCode uses only the configured local service, with no redirects, proxy
 // inheritance or automatic resubmission. Never serialize this client.
 type OpenCode struct {
+	facts                               *factSet
 	v3                                  bool
 	copyRewrite                         bool
 	linked                              bool
@@ -169,6 +170,17 @@ var sid = regexp.MustCompile("^ses[a-zA-Z0-9_-]+$")
 var languagePrompt string
 
 func (c *OpenCode) renderRequest(model, op string, input []byte) (string, error) {
+	prompt, err := c.fullRequest(model, op, input)
+	if err != nil || c.facts == nil || model != Writer {
+		return prompt, err
+	}
+	if !c.v3 || !c.linked {
+		return "", ErrAdmission
+	}
+	return c.facts.render(op, prompt, parseDoc(input))
+}
+
+func (c *OpenCode) fullRequest(model, op string, input []byte) (string, error) {
 	if op == "repair" {
 		if !c.numericEvidence || model != Writer || !uniqueJSON(input) || !validRepairPrompt() {
 			return "", ErrAdmission
@@ -293,6 +305,9 @@ func (c *OpenCode) Replay(model, op string, input []byte, proof Completion) ([]b
 	prompt, e := c.renderRequest(model, op, input)
 	if e != nil {
 		return nil, e
+	}
+	if c.facts != nil && model == Writer && proof.Prompt != sha([]byte(prompt)) {
+		return nil, Reconcile
 	}
 	if op == "repair" && c.copyRewrite && proof.Prompt != sha([]byte(prompt)) {
 		previous := *c

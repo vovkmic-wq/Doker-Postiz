@@ -82,6 +82,15 @@ func readSourceInput(ctx context.Context, db *sql.DB, b RegistryBinding, d Diges
 	v.Item.Published = time.Unix(int64(seconds), int64(math.Round(fraction*1e9))).UTC()
 	v.Item.Title = d.Title
 	v.Item.URL = d.URL
+	var channel publicChannel
+	if b.SourceConfig["kind"] == "html" {
+		var ok bool
+		channel, ok = channelScope(b.Endpoint, str(asMap(b.SourceConfig["collector"])["extraction_profile"]), asMap(b.SourceConfig["article_url_policy"]))
+		id, valid := channel.post(d.URL)
+		if !ok || !valid || id != v.Item.ID {
+			return zero, ErrScope
+		}
+	}
 	pages, err := tx.QueryContext(ctx, `SELECT observation_hash,raw_sha256,observation,raw_asset_id,raw_size_bytes,raw_asset_revision,raw_receipt_id
  FROM editorial_news.source_observations WHERE instance_id=$1 AND source_id=$2 AND created_at=$3 ORDER BY observation_hash LIMIT 21`, b.Instance, b.Source, received)
 	if err != nil {
@@ -102,6 +111,7 @@ func readSourceInput(ctx context.Context, db *sql.DB, b RegistryBinding, d Diges
 	}
 	slices.Sort(expected)
 	found := false
+	channelPages := map[string]bool{}
 	for n := 1; pages.Next(); n++ {
 		var stored, raw string
 		var data []byte
@@ -133,6 +143,16 @@ func readSourceInput(ctx context.Context, db *sql.DB, b RegistryBinding, d Diges
 			}
 			v.TermsRaw = raw
 		} else {
+			if channel.platform != "" {
+				if page["parser_version"] != "max-postiz-agent-0.15.28."+channel.platform+"_public_v1" || !receiptPart.MatchString(asset.String) || !receiptPart.MatchString(receipt.String) || size.Int64 < 1 || rev.Int64 < 1 {
+					return zero, ErrScope
+				}
+				link := str(page["url"])
+				if channelPages[link] {
+					return zero, ErrScope
+				}
+				channelPages[link] = true
+			}
 			v.RawHashes = append(v.RawHashes, raw)
 			found = found || page["url"] == b.Endpoint
 		}
@@ -140,7 +160,7 @@ func readSourceInput(ctx context.Context, db *sql.DB, b RegistryBinding, d Diges
 	if pages.Err() != nil {
 		return zero, pages.Err()
 	}
-	if !found || license != "" && v.TermsRaw == "" {
+	if !found || license != "" && v.TermsRaw == "" || channel.platform != "" && !channel.validPages(channelPages, b.Endpoint, d.URL) {
 		return zero, ErrScope
 	}
 	if err = tx.Commit(); err != nil {

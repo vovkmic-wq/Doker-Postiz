@@ -84,7 +84,7 @@ func DecodeSettings(app, topic, sources []byte, appPin, configPin string) (Nativ
 		n := asMap(v)
 		id := str(n["id"])
 		rights := asMap(n["rights"])
-		if !digestSourceID.MatchString(id) || result.Sources[id] != nil || n["purpose"] != "news" || n["type"] != "rss" || !strings.HasPrefix(strings.ToLower(str(n["language_hint"])), "ru") || !slices.Equal(ids(n["channel_ids"]), []string{"main"}) {
+		if !digestSourceID.MatchString(id) || result.Sources[id] != nil || n["purpose"] != "news" || !supportedSource(n) || !strings.HasPrefix(strings.ToLower(str(n["language_hint"])), "ru") || !slices.Equal(ids(n["channel_ids"]), []string{"main"}) {
 			return zero, ErrScope
 		}
 		result.Sources[id] = n

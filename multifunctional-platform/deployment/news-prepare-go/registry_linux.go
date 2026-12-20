@@ -68,6 +68,9 @@ func (b *RegistryBinding) match(channel, native obj) bool {
 		}
 	}
 	s := b.SourceConfig
+	if !channelBinding(native, s) {
+		return false
+	}
 	rights, link := asMap(s["rights"]), asMap(native["rights"])
 	b.Endpoint = str(s["url"])
 	u, e := url.Parse(b.Endpoint)

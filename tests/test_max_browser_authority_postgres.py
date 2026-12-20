@@ -38,6 +38,33 @@ def test_proof_mode_refuses_non_postgres_without_changing_default_lock(tmp_path)
             pytest.fail("non-PostgreSQL proof mode must not yield")
 
 
+@pytest.mark.parametrize("first,second", [("telegram", "max"), ("max", "telegram")])
+def test_parallel_news_fence(pg_hub, first, second):
+    core, _ = pg_hub
+    owners = {key: SimpleNamespace(db=core.db) for key in ("telegram", "max")}
+    with ServerState(owners[first]).news_dispatch_lock(first) as one:
+        assert one
+        with ServerState(owners[second]).news_dispatch_lock(second) as two:
+            assert two
+            for name, owner in owners.items():
+                owner.editorial_leader_check()
+                with ServerState(core).news_dispatch_lock(name) as duplicate:
+                    assert not duplicate
+            with ServerState(core).worker_lock() as legacy:
+                assert not legacy
+            proof = owners["max"].editorial_leader_proof
+            assert owners["telegram"].editorial_leader_proof is None
+            with core.db.engine.connect() as conn:
+                check_worker_lock_proof(conn, proof)
+        owners[first].editorial_leader_check()
+    with ServerState(core).worker_lock() as legacy:
+        assert legacy
+        with ServerState(owners[first]).news_dispatch_lock(first) as one:
+            assert not one
+        with core.db.engine.connect() as conn, pytest.raises(AgentError, match="LEADERSHIP_LOST"):
+            check_worker_lock_proof(conn, proof)
+
+
 def test_opt_in_worker_lock_proof_is_current_owner_only(pg_hub):
     core, _ = pg_hub
     state = ServerState(core)

@@ -166,6 +166,9 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 		}
 		return raw, nil
 	}
+	if c, ok := w.Models.(*OpenCode); ok && c.facts != nil && !c.facts.validFor(t.Source) {
+		return reject(factsUnavailable)
+	}
 	diagnosis := map[string]any{"expected_language": "ru", "parser_signal": t.Source.Language, "title": t.Source.Title, "text": t.Source.Text}
 	policy, ok := w.Journal.(interface{ Selective() bool })
 	selective := ok && policy.Selective()
@@ -209,7 +212,13 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	if !strictObject(rawClass, &result) || result.Decision != "accept" || result.Relevance < q || result.Relevance > 1 || strings.TrimSpace(result.Reason) == "" {
 		return reject("NEWS_RU_CLASSIFICATION_NOT_ACCEPTED")
 	}
-	b, e := call(Writer, "draft", draftContext(t.Source, parts, t.Channel))
+	c, native := w.Models.(*OpenCode)
+	v3 := native && c.v3 && selective
+	request := draftContext(t.Source, parts, t.Channel)
+	if v3 {
+		request = selectiveDraftContext(t.Source, parts, t.Channel)
+	}
+	b, e := call(Writer, "draft", request)
 	if e != nil {
 		return e
 	}
@@ -220,8 +229,6 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	if client, ok := w.Models.(interface{ usesFocus(map[string]string) bool }); ok && client.usesFocus(parts) && answer.Decision == "accept" && (len(answer.Segments) != 2 || answer.Segments[0].EvidenceID != 1 || answer.Segments[1].EvidenceID != 2) {
 		return reject("NEWS_RU_DRAFT_FOCUS_MISMATCH")
 	}
-	c, native := w.Models.(*OpenCode)
-	v3 := native && c.v3 && selective
 	if native && c.linked != (answer.Links != nil) {
 		return reject("NEWS_RU_DRAFT_RAW_INVALID")
 	}
@@ -260,6 +267,9 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	}
 	if e != nil {
 		return reject(e.Error())
+	}
+	if native && c.facts != nil && normal(draft.Title) == normal(t.Source.Title) {
+		return reject("NEWS_RU_SENTENCE_COPIED")
 	}
 	if unsupportedSequence(t.Source, draft) {
 		return reject("NEWS_RU_QUALIFIER_CHANGED")

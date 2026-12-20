@@ -17,6 +17,7 @@ type PGJournal struct {
 	SelectiveReview bool
 	v3              bool
 	cluster         clusterClient
+	sourcePolicies  map[string]obj
 	distinct        map[string]string
 	Events          *sql.DB
 	ingestDays      int
@@ -47,7 +48,8 @@ func (j *PGJournal) valid(ctx context.Context, t Task) error {
 		return ErrScope
 	}
 	b, e := ReadRegistry(ctx, j.Store.Control, t, j.Binding.Source, j.Store.Native)
-	if e != nil || !reflect.DeepEqual(b, j.Store.Binding) || !b.InScope(t.Source, j.Store.Now()) {
+	if e != nil || !reflect.DeepEqual(b, j.Store.Binding) || !b.InScope(t.Source, j.Store.Now()) ||
+		requiresFacts(j.Store.Native) && !factPermission(b, j.Store.Native) {
 		return ErrScope
 	}
 	if sum, e := j.Revalidate(ctx, t, j.Binding); e != nil || sum != j.Evidence {
@@ -282,7 +284,7 @@ func (j *PGJournal) RejectDraft(ctx context.Context, id, code string) error {
 		return Unknown
 	}
 	switch code {
-	case "NEWS_RU_LANGUAGE_PROTOCOL_INVALID", "NEWS_RU_CLASSIFICATION_NOT_ACCEPTED", "NEWS_RU_DRAFT_FOCUS_MISMATCH",
+	case factsUnavailable, "NEWS_RU_LANGUAGE_PROTOCOL_INVALID", "NEWS_RU_CLASSIFICATION_NOT_ACCEPTED", "NEWS_RU_DRAFT_FOCUS_MISMATCH",
 		"NEWS_RU_DRAFT_RAW_INVALID", "NEWS_RU_DRAFT_QUOTE_INVALID", "NEWS_RU_QUALIFIER_CHANGED",
 		"NEWS_RU_SENTENCE_COPIED", "NEWS_RU_DRAFT_BUDGET_EXCEEDED", "NEWS_RU_DURATION_CONFLICT":
 		details := obj{"error_code": code}
@@ -360,11 +362,21 @@ func (j *PGJournal) Execute(ctx context.Context, models Models, t Task) error {
 	if j.id != "" || j.Store.Now == nil || j.Store.Leader == nil || models == nil {
 		return ErrScope
 	}
+	if requiresFacts(j.Store.Native) {
+		c, ok := models.(*OpenCode)
+		if !ok || !j.SelectiveReview || !c.v3 || !c.linked || !factPermission(j.Store.Binding, j.Store.Native) {
+			return ErrScope
+		}
+		// Isolate the source-specific view from subsequent tasks on the same client.
+		client := *c
+		client.facts = extractFacts(t.Source)
+		models = &client
+	}
 	j.cluster, _ = models.(clusterClient)
 	if client, ok := models.(*OpenCode); ok {
 		j.v3 = client.v3
 		j.Store.Replay = func(ctx context.Context, tx *sql.Tx, d DraftCommit) error {
-			return NativeReplay(j.Root, j.id, client, t, j.SelectiveReview)(ctx, tx, d)
+			return NativeReplay(j.Root, j.id, client, t, j.SelectiveReview, j.Store.Binding, j.Store.Native)(ctx, tx, d)
 		}
 	}
 	w := Worker{j.Store.Leader, j, models, j.Store.Now}

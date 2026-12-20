@@ -645,6 +645,46 @@ def test_pg_cas_idempotency_and_history(pg_connection):
         assert cursor.fetchone()[0] == 2
 
 
+def test_pg_profile_reuses_verified_history(pg_connection):
+    a = example()
+    b = json.loads(json.dumps(a))
+    b["topics"]["include"] = ["транспорт"]
+    a_id, b_id = canonical_config(a)[1], canonical_config(b)[1]
+    commands = [str(uuid.uuid4()) for _ in range(5)]
+
+    def apply(index, config, expected):
+        return apply_profile_command(pg_connection, command_id=commands[index],
+                                     actor=f"test-{index}", config=config,
+                                     expected_revision=expected)
+
+    assert apply(0, a, None)["revision"] == a_id
+    assert apply(1, b, a_id)["revision"] == b_id
+    assert apply(2, a, b_id)["result"] == "updated"
+    assert apply(2, a, b_id)["result"] == "idempotent"
+    assert get_current_profile(pg_connection, a["instance_id"]) == {"config": a, "revision": a_id}
+    with pytest.raises(RegistryError, match="REVISION_CONFLICT"):
+        apply(3, b, b_id)
+    assert apply(3, b, a_id)["result"] == "updated"
+    assert apply(2, a, b_id)["result"] == "idempotent"
+    assert get_current_profile(pg_connection, a["instance_id"]) == {"config": b, "revision": b_id}
+    with pg_connection.cursor() as cursor:
+        cursor.execute("SELECT command_id::text, actor FROM editorial_control.profile_revisions ORDER BY actor")
+        assert cursor.fetchall() == [(commands[i], f"test-{i}") for i in range(2)]
+        cursor.execute("SELECT actor, expected_revision, resulting_revision "
+                       "FROM editorial_control.commands ORDER BY actor")
+        assert cursor.fetchall() == [("test-0", None, a_id), ("test-1", a_id, b_id),
+                                     ("test-2", b_id, a_id), ("test-3", a_id, b_id)]
+        c = json.loads(json.dumps(a))
+        c["topics"]["include"] = ["культура"]
+        cursor.execute("INSERT INTO editorial_control.profile_revisions "
+                       "(instance_id, revision, config, actor, command_id) "
+                       "VALUES (%s, %s, %s::jsonb, 'fixture', %s)",
+                       (a["instance_id"], canonical_config(c)[1], json.dumps(a), uuid.uuid4()))
+    with pytest.raises(RegistryError, match="PROFILE_REVISION_CONTENT_MISMATCH"):
+        apply(4, c, b_id)
+    assert get_current_profile(pg_connection, a["instance_id"])["revision"] == b_id
+
+
 def test_pg_api_role_cannot_read_or_write_another_instance(pg_connection):
     import psycopg
     from psycopg import sql

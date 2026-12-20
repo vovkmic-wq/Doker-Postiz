@@ -421,7 +421,9 @@ def poll_activated_source(
 
                     if profile["profile"] != "news":
                         raise ValueError("PREVIEW_SCOPE_INVALID")
-                    items, next_cursor = collect_public_channel(source, capture_http)
+                    items, next_cursor = collect_public_channel(
+                        source, capture_http, cursor=snapshot["cursor"], now=now()
+                    )
                 else:
                     items, next_cursor = parse(
                         compiled, {} if recovering else snapshot["cursor"] or {}, capture_http, root, **options
@@ -437,6 +439,14 @@ def poll_activated_source(
             if recovering and not items:
                 raise ValueError("PARKED_SOURCE_NO_VALID_ITEM")
             capture = capture_http.last_capture
+            if compiled.get("extraction_profile") == "max_public_v1" and items:
+                # A trailing 404 clears last_capture. Each returned post must
+                # still have its own detail receipt in this poll, after terms.
+                pages = capture_http.captures[license_pages:]
+                details = {page["final_url"]: page for page in pages[1:]}
+                if any(item.url not in details for item in items):
+                    raise NewsStoreError("POLL_RAW_CAPTURE_MISSING")
+                capture = details[items[-1].url]
             _registered_urls_only(capture_http.responses[feed_response_start:])
             if len(capture_http.captures) == license_pages:
                 # A 304 response has no body or new raw asset; other empty reads

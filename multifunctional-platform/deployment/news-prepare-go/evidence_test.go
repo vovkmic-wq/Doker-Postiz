@@ -9,6 +9,37 @@ import (
 	"time"
 )
 
+func TestSelectiveTransferEvidence(t *testing.T) {
+	m := Material{
+		ID: "local", Title: "В Петербурге обсудили пересадочный тариф",
+		URL: "https://example.org/transfer", Published: time.Now(),
+		Text: "Власти обсудили новый билет. В проект включены метро и пригородные электрички. Заседание провёл председатель совета. На встрече присутствовали главы двух регионов.",
+	}
+	a := Raw{Title: m.Title, Decision: "accept", Confidence: .95, Reasons: []string{}, Payload: map[string]int{},
+		Segments: []Segment{{"Власти обсудили билет для метро и пригородных электричек.", 1}, {"Главы двух регионов участвовали в заседании совета.", 3}},
+		Links:    [][]int{{1, 2}, {3, 4}}}
+	d, err := projectCurrent(m, a, true)
+	if err != nil || len(d.Support) != 2 || len(d.Support[0]) != 2 || len(d.Support[1]) != 2 {
+		t.Fatal("lost related evidence", err)
+	}
+	a.Links[1][1] = 5
+	if _, err := projectCurrent(m, a, true); err == nil {
+		t.Fatal("accepted nonexistent evidence")
+	}
+}
+
+func TestSelectiveDraftBudget(t *testing.T) {
+	m := Material{ID: "news"}
+	parts := map[string]string{"1": "Первый факт.", "2": "Второй факт."}
+	old := draftContext(m, parts, nil)
+	current := selectiveDraftContext(m, parts, nil)
+	if old["news_ru_draft_budget"].(map[string]int)["max_segments"] != 2 ||
+		current["news_ru_draft_budget"].(map[string]int)["max_segments"] != 3 ||
+		!strings.Contains(current["evidence_format"].(string), "[[1],[2]]") {
+		t.Fatal("draft budget or evidence layout changed")
+	}
+}
+
 func TestNumericEvidenceModelView(t *testing.T) {
 	c := OpenCode{legacyDraft: "legacy", numericEvidence: true, prompts: map[string]string{"draft": "write"}}
 	m := Material{ID: "article-uuid", URL: "https://example.org/a", Published: time.Unix(1, 0)}

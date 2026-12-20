@@ -10,8 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -100,44 +98,17 @@ func receipt(args []string) ([]byte, error) {
 	return sample(cfg, args)
 }
 
-func nestedMounts() (row, error) {
-	raw, e := os.ReadFile("/proc/self/mountinfo")
-	if e != nil {
-		return nil, e
-	}
-	records := []row{}
-	for _, l := range strings.Split(string(raw), "\n") {
-		f := strings.Fields(l)
-		if len(f) < 7 || !strings.HasPrefix(f[4], docker.path+"/docker/") {
-			continue
-		}
-		sep := strings.Index(l, " - ")
-		dev := strings.Split(f[2], ":")
-		if sep < 0 || !strings.HasPrefix(l[sep:], " - overlay ") || f[2] == docker.device || len(dev) != 2 || strings.Contains(f[4], "\\") {
-			return nil, errors.New("STORAGE_HOST_NESTED_MOUNT_INVALID")
-		}
-		major, e := strconv.Atoi(dev[0])
-		if e != nil {
-			return nil, e
-		}
-		minor, e := strconv.Atoi(dev[1])
-		if e != nil {
-			return nil, e
-		}
-		records = append(records, row{"mount_id": f[0], "major": major, "minor": minor, "fstype": "overlay", "target_path_sha256": hash([]byte(f[4]))})
-	}
-	sort.Slice(records, func(i, j int) bool { return records[i]["mount_id"].(string) < records[j]["mount_id"].(string) })
-	data, e := json.Marshal(records)
-	if e != nil {
-		return nil, e
-	}
+// The fast sample uses statfs on the pinned Docker volume. It never
+// enumerates the Docker tree, so this traversal excludes zero entries.
+// Required component roots still undergo mount checks and NO_XDEV scans.
+func volumeOnlyExclusions() (row, error) {
 	var cfg struct {
 		Policy json.RawMessage `json:"allowed_excluded_mounts"`
 	}
-	if e = json.Unmarshal([]byte(configTemplate), &cfg); e != nil {
+	if e := json.Unmarshal([]byte(configTemplate), &cfg); e != nil {
 		return nil, e
 	}
-	return row{"policy_sha256": hash(cfg.Policy), "excluded_count": len(records), "excluded_digest": hash(data)}, nil
+	return row{"policy_sha256": hash(cfg.Policy), "excluded_count": 0, "excluded_digest": hash([]byte("[]"))}, nil
 }
 
 const pg = "/srv/max-postiz-e1/news-ru-production-vm113/instance-data/news-ru-production-vm113/postgres/"
@@ -173,6 +144,14 @@ func scanComponent(path string, v volume, b *budget, visited seen) (metrics, err
 	}
 	return m, same(fd, path, v)
 }
+func checkMeasuredMount(fd int, v volume, measured row) error {
+	id, err := check(fd, v)
+	if err != nil || id == "" || measured["mount_id"] != id {
+		return errors.New("STORAGE_HOST_MOUNT_IDENTITY_MISMATCH")
+	}
+	return nil
+}
+
 func sample(cfg []byte, args []string) ([]byte, error) {
 	start := time.Now()
 	b := &budget{2500000, start.Add(65 * time.Second)}
@@ -180,7 +159,7 @@ func sample(cfg []byte, args []string) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
-	nested, e := nestedMounts()
+	nested, e := volumeOnlyExclusions()
 	if e != nil {
 		return nil, e
 	}
@@ -189,7 +168,7 @@ func sample(cfg []byte, args []string) ([]byte, error) {
 		return nil, e
 	}
 	defer syscall.Close(dockerFD)
-	if _, e = check(dockerFD, docker); e != nil {
+	if e = checkMeasuredMount(dockerFD, docker, volumeRow); e != nil {
 		return nil, e
 	}
 	stats := row{"allocated_bytes": volumeRow["allocated_bytes"], "allocated_inodes": volumeRow["allocated_inodes"], "entries_scanned": 0, "elapsed_ms": time.Since(start).Milliseconds(), "complete": true}

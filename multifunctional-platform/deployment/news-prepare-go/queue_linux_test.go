@@ -34,6 +34,8 @@ func checkQueue(t *testing.T, ctx context.Context, db *sql.DB, task Task, makeJo
 		j.Store.Native["language_hint"] = "ru"
 		j.Store.Native["article_url_policy"] = obj{"origin": "https://example.invalid", "path_prefixes": []any{"/news/"}}
 		asMap(j.Store.Native["rights"])["verified"] = true
+		asMap(j.Store.Native["rights"])["allow_storage"] = true
+		j.sourcePolicies = map[string]obj{"r": j.Store.Native}
 		if err := j.PlanIngest(ctx, "cfg", "r", "queue-ext", 7); err != nil {
 			t.Fatal(err)
 		}
@@ -96,6 +98,80 @@ func checkQueue(t *testing.T, ctx context.Context, db *sql.DB, task Task, makeJo
 	}
 	other := strings.Replace(m.Text, "817", "819", 1)
 	exec("INSERT INTO stories VALUES('previous',$1,'other',$2,$3)", textKey(other), other, m.Published.Unix())
+	t.Run("cluster_origin", func(t *testing.T) {
+		probe := newJournal()
+		probe.task = bound
+		allowed := func() bool { return probe.clusterAllowed(ctx, "previous", other) }
+		if allowed() {
+			t.Fatal("missing source permitted")
+		}
+		exec("INSERT INTO materials(id,story_id,source_id,external_id,url,title,text,text_hash) VALUES('prior','previous','r','prior-ext',$1,'other',$2,$3)", m.URL, other, textKey(other))
+		exec("INSERT INTO jobs(key,id,subject_id,config_id,kind) VALUES('edit:main:previous:old','prior-edit','previous','old','edit')")
+		if allowed() {
+			t.Fatal("previous configuration permitted after removal of fact_use")
+		}
+		// The guarded scheduler must not create even a cluster intent when
+		// the candidate was ingested with a different policy fingerprint.
+		denied := newJournal()
+		obs := sha([]byte("previous-facts-v1"))
+		exec(`INSERT INTO editorial_news.observations VALUES('test','r','former-event',$1,$2,$3,$4,null,to_timestamp(5),'new_event','summary',true,'[]','queue-ext',$5)`, obs, m.URL, m.Title, m.Published.Unix(), m.Text)
+		denied.Binding = HubBinding{}
+		input, err := denied.SelectNext(ctx, task.Instance, NativeSettings{Channel: task.Channel, Sources: map[string]obj{"r": denied.Store.Native}, ConfigID: "cfg", WindowDays: 7}, "", obs)
+		if err != nil {
+			t.Fatal("select former source", err)
+		}
+		fake := &clusterMock{syntheticModel: &syntheticModel{answer: raw}}
+		if err := denied.Execute(ctx, fake, input); err != ErrCluster || denied.state != "review_required" || fake.calls != 0 {
+			t.Fatal("restricted comparison", err, denied.state, fake.calls)
+		}
+		if files, err := filepath.Glob(filepath.Join(denied.dir, "cluster-*.intent.json")); err != nil || len(files) != 0 {
+			t.Fatal("unexpected cluster intent", files, err)
+		}
+		exec("UPDATE jobs SET config_id='cfg' WHERE id='prior-edit'")
+		if allowed() {
+			t.Fatal("changed config_id hides original job key")
+		}
+		exec("UPDATE jobs SET key='edit:main:previous:cfg' WHERE id='prior-edit'")
+		if !allowed() {
+			t.Fatal("current RSS binding refused")
+		}
+		exec("INSERT INTO materials(id,story_id,source_id,text) VALUES('extra','previous','r','other text')")
+		if allowed() {
+			t.Fatal("ambiguous source permitted")
+		}
+		exec("DELETE FROM materials WHERE id='extra'")
+		policies := probe.sourcePolicies
+		probe.sourcePolicies = nil
+		if allowed() {
+			t.Fatal("absent policy map")
+		}
+		probe.sourcePolicies = policies
+		exec("UPDATE materials SET source_id='former' WHERE id='prior'")
+		if allowed() {
+			t.Fatal("removed source accepted")
+		}
+		exec("UPDATE materials SET source_id='r' WHERE id='prior'")
+		n := probe.Store.Native
+		n["enabled"] = false
+		if allowed() {
+			t.Fatal("disabled source accepted")
+		}
+		n["enabled"] = true
+		r := asMap(n["rights"])
+		r["fact_use"] = obj{}
+		if allowed() {
+			t.Fatal("fact-only source exposed")
+		}
+		delete(r, "fact_use")
+		r["allow_derivative"] = false
+		if allowed() {
+			t.Fatal("withdrawn grant")
+		}
+		r["allow_derivative"] = true
+		if !allowed() {
+			t.Fatal("current RSS binding not restored")
+		}
+	})
 	for _, tc := range []struct {
 		key, state string
 		response   []byte

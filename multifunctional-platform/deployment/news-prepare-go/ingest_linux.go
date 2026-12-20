@@ -16,6 +16,11 @@ var ErrDuplicate = errors.New("NEWS_PREPARE_INGEST_DUPLICATE")
 var unsafeEscape = regexp.MustCompile("(?i)%(2e|2f|5c|25)")
 
 func articleAllowed(native obj, link string) bool {
+	if native["type"] == "html" {
+		c, ok := nativeChannel(native)
+		_, valid := c.post(link)
+		return ok && valid
+	}
 	p := asMap(native["article_url_policy"])
 	origin, e := url.Parse(str(p["origin"]))
 	if e != nil || len(p) != 2 || origin.Scheme != "https" || origin.Hostname() == "" || origin.User != nil || origin.RawQuery != "" || origin.Fragment != "" || origin.Path != "" && origin.Path != "/" || origin.Port() != "" && origin.Port() != "443" {
@@ -66,7 +71,7 @@ func (j *PGJournal) PlanIngest(ctx context.Context, config, source, external str
 
 func (j *PGJournal) ingest(ctx context.Context, tx *sql.Tx) error {
 	b, m, n := j.Binding, j.task.Source, j.Store.Native
-	if j.state != "claimed" || j.index != 2 || j.ingestDays < 1 || n["id"] != b.Source || n["enabled"] != true || n["purpose"] != "news" || n["type"] != "rss" || !strings.HasPrefix(strings.ToLower(str(n["language_hint"])), "ru") || asMap(n["rights"])["verified"] != true || j.task.Channel["enabled"] != true || !articleAllowed(n, m.URL) || strings.TrimSpace(m.Text) == "" {
+	if j.state != "claimed" || j.index != 2 || j.ingestDays < 1 || n["id"] != b.Source || n["enabled"] != true || n["purpose"] != "news" || !supportedSource(n) || !strings.HasPrefix(strings.ToLower(str(n["language_hint"])), "ru") || asMap(n["rights"])["verified"] != true || j.task.Channel["enabled"] != true || !articleAllowed(n, m.URL) || strings.TrimSpace(m.Text) == "" {
 		return ErrScope
 	}
 	key := textKey(m.Text)

@@ -82,7 +82,8 @@ func (store RevisionStore) StoreRevision(ctx context.Context, t Task, d DraftCom
 	}
 	check := func() error {
 		b, e := ReadRegistry(ctx, store.Control, t, d.Binding.Source, store.Native)
-		if e != nil || !reflect.DeepEqual(b, store.Binding) || !b.InScope(d.Material, store.Now()) {
+		if e != nil || !reflect.DeepEqual(b, store.Binding) || !b.InScope(d.Material, store.Now()) ||
+			requiresFacts(store.Native) && !factPermission(b, store.Native) {
 			return ErrScope
 		}
 		return store.Leader.Check(ctx)

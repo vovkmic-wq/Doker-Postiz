@@ -13,17 +13,28 @@ import (
 
 // NativeReplay reconstructs the exact requests without creating model sessions.
 // The caller supplies authoritative task and Hub data, never a prompt from disk.
-func NativeReplay(root, id string, client *OpenCode, t Task, selective bool) Replay {
+func NativeReplay(root, id string, client *OpenCode, t Task, selective bool, binding RegistryBinding, native obj) Replay {
 	return func(ctx context.Context, tx *sql.Tx, d DraftCommit) error {
 		var row []byte
-		if tx == nil || t.Source != d.Material || t.Source.ID != d.Binding.Material {
+		if tx == nil || t.Source != d.Material || t.Source.ID != d.Binding.Material ||
+			binding.Source != d.Binding.Source || !replayPolicy(client, t.Source, selective, binding, native) {
 			return Reconcile
 		}
-		if err := tx.QueryRowContext(ctx, "SELECT row_to_json(m) FROM public.materials m WHERE id=$1 AND story_id=$2", d.Binding.Material, d.Binding.Story).Scan(&row); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT row_to_json(m) FROM public.materials m WHERE id=$1 AND story_id=$2 AND source_id=$3", d.Binding.Material, d.Binding.Story, d.Binding.Source).Scan(&row); err != nil {
 			return err
 		}
 		return replayClaim(ctx, root, id, client, t, parseDoc(row), d, selective)
 	}
+}
+func replayPolicy(client *OpenCode, m Material, selective bool, b RegistryBinding, n obj) bool {
+	if client == nil || n["id"] != b.Source || !channelBinding(n, b.SourceConfig) {
+		return false
+	}
+	if !requiresFacts(n) {
+		return client.facts == nil
+	}
+	return factPermission(b, n) && selective && client.linked && client.v3 &&
+		client.facts != nil && client.facts.validFor(m) && reflect.DeepEqual(client.facts, extractFacts(m))
 }
 func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task, material obj, d DraftCommit, selective bool) error {
 	if !journalID.MatchString(id) || client == nil || !filepath.IsAbs(root) || material == nil || d.Material != t.Source {
@@ -52,6 +63,9 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 		present[name] = true
 	}
 	m := t.Source
+	if client.facts != nil && (!client.facts.validFor(m) || normal(d.Draft.Title) == normal(m.Title)) {
+		return Reconcile
+	}
 	projected, err := replayProjection(m, d.Answer, client.v3)
 	if err != nil || !reflect.DeepEqual(projected, d.Draft) {
 		return Reconcile
@@ -100,6 +114,14 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 			return Reconcile
 		}
 		intent, e := readJournal(dir, op+".intent.json")
+		// Old V3 claims used the original two-segment budget. Only select the
+		// new representation on an exact match to the recorded input digest.
+		if e == nil && op == "draft" && selective && client.v3 {
+			current, err := json.Marshal(selectiveDraftContext(m, parts, t.Channel))
+			if err == nil && parseDoc(intent)["input_sha256"] == sha(current) {
+				data = current
+			}
+		}
 		if e != nil || !reflect.DeepEqual(parseDoc(intent), obj{"claim_id": id, "operation": op, "input_sha256": sha(data)}) {
 			return Reconcile
 		}

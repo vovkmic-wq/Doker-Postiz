@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 )
@@ -27,6 +28,44 @@ type clusterClient interface {
 }
 
 const recentStories = "SELECT id,text FROM public.stories WHERE created_at>=$1 ORDER BY created_at DESC,id LIMIT 20"
+
+// The original edit job and its key both carry the configuration fingerprint.
+// It covers every source, including fact_use. A change to this fingerprint
+// cannot retroactively authorize sharing a historical story as full text.
+const clusterOrigin = `SELECT count(*)=1 AND COALESCE(bool_and(
+    s.text=$2 AND s.text_hash=$3 AND m.text=s.text AND m.text_hash=s.text_hash
+    AND j.config_id=$4 AND j.key='edit:main:' || s.id || ':' || $4),false),
+    COALESCE(min(m.source_id),''), COALESCE(min(m.url),'')
+ FROM public.stories s
+ JOIN public.materials m ON m.story_id=s.id
+ JOIN public.jobs j ON j.subject_id=s.id AND j.kind='edit'
+ WHERE s.id=$1`
+
+func (j *PGJournal) clusterAllowed(ctx context.Context, id, body string) bool {
+	if j.Binding.Config == "" || j.Store.Control == nil || j.Store.Hub == nil ||
+		!reflect.DeepEqual(j.sourcePolicies[j.Binding.Source], j.Store.Native) {
+		return false
+	}
+	var source, url string
+	var exact bool
+	if err := j.Store.Hub.QueryRowContext(ctx, clusterOrigin, id, body, textKey(body), j.Binding.Config).Scan(&exact, &source, &url); err != nil || !exact || source == "" {
+		return false
+	}
+	for _, item := range []struct{ id, url string }{{j.Binding.Source, j.task.Source.URL}, {source, url}} {
+		n := j.sourcePolicies[item.id]
+		r := asMap(n["rights"])
+		if n["enabled"] != true || n["purpose"] != "news" || n["type"] != "rss" || requiresFacts(n) ||
+			r["verified"] != true || r["allow_storage"] != true || !articleAllowed(n, item.url) {
+			return false
+		}
+		b, err := ReadRegistry(ctx, j.Store.Control, j.task, item.id, n)
+		if err != nil || b.Activation != j.Store.Binding.Activation || b.Plan != j.Store.Binding.Plan ||
+			!reflect.DeepEqual(b.Config, j.Store.Binding.Config) {
+			return false
+		}
+	}
+	return true
+}
 
 func (j *PGJournal) resolveClusters(ctx context.Context) error {
 	m := j.task.Source
@@ -57,6 +96,11 @@ func (j *PGJournal) resolveClusters(ctx context.Context) error {
 	}
 	j.distinct = map[string]string{}
 	for _, p := range pairs {
+		// A stored story has no second AI grant here. Keep ambiguous duplicates
+		// on hold instead of passing another publisher's article to Qwen.
+		if client, ok := j.cluster.(*OpenCode); ok && client.facts != nil {
+			return ErrCluster
+		}
 		if j.cluster == nil {
 			return ErrCluster
 		}
@@ -64,6 +108,9 @@ func (j *PGJournal) resolveClusters(ctx context.Context) error {
 		digest := sha(input)
 		path := filepath.Join(j.dir, "cluster-"+sha([]byte(p.id)))
 		if err = j.guard(ctx, func() error {
+			if !j.clusterAllowed(ctx, p.id, p.text) {
+				return ErrCluster
+			}
 			return record(j.dir, filepath.Base(path)+".intent.json", obj{"claim_id": j.id, "story_id": p.id, "input_sha256": digest})
 		}); err != nil {
 			return err

@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import uuid
 
@@ -72,7 +73,48 @@ def test_per_channel(change):
     db = database()
     db.execute(change)
     assert [r[0] for r in db.execute(plan.QUERY, {"now": 100})] == ["telegram"]
-    for now in [99, 160]:
+    assert len(db.execute(plan.QUERY, {"now": 699.99}).fetchall()) == 1
+    for now in [99, 700]:
         assert not db.execute(plan.QUERY, {"now": now}).fetchall()
     db.execute("update editorial_control set paused=1")
     assert not db.execute(plan.QUERY, {"now": 100}).fetchall()
+
+
+def test_parallel_handoff_only_first_per_transport(tmp_path, monkeypatch):
+    db = database()
+    cursor = db.execute(plan.QUERY, {"now": 101})
+    rows = [dict(zip([c[0] for c in cursor.description], row, strict=True)) for row in cursor]
+    later = dict(rows[1], id=str(uuid.uuid4()), due_at=101)
+    rows.append(later)
+    pending = []
+
+    def enqueue(cmd, **kwargs):
+        assert cmd[:3] == ["systemctl", "start", "--no-block"]
+        assert kwargs["check"]
+        key = cmd[3].removeprefix("news113-dispatch@").removesuffix(".service")
+        pending.append(json.loads((tmp_path / (key + ".json")).read_text())[1])
+
+    class Directory:
+        def resolve(self):
+            return self
+
+        def stat(self):
+            return type("Stat", (), {"st_uid": 0, "st_mode": 0o700})()
+
+        def __truediv__(self, path):
+            return tmp_path / path
+
+    monkeypatch.setattr(plan.subprocess, "run", enqueue)
+    directory = Directory()
+    monkeypatch.setattr(plan, "_sync_directory", lambda path: None)
+    pins = dict.fromkeys(("max", "telegram"), "a" * 64)
+
+    def poll():
+        return plan.scheduled(pins, directory, lambda sql: json.dumps(rows))
+
+    assert poll() == ["submitted", "submitted", "deferred"]
+    assert pending == [rows[0]["id"], rows[1]["id"]]
+    assert poll() == ["reconcile", "reconcile", "deferred"]
+    rows[:] = [later]
+    assert poll() == ["submitted"]
+    assert pending[-1] == later["id"]
