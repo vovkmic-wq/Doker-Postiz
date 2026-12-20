@@ -10,7 +10,7 @@ import (
 )
 
 func TestVMWriterFence(t *testing.T) {
-	for _, mode := range []string{"ok", "bad-plan", "wrong-image", "missing", "duplicate", "offline", "paused", "bad-group", "busy", "stop-lost", "stop-denied", "stop-unknown", "exit137", "drift", "boot", "lost-fence", "pg", "step", "cancel", "start-lost", "start-denied", "replaced", "restart"} {
+	for _, mode := range []string{"ok", "report", "oom", "bad-plan", "wrong-image", "missing", "duplicate", "offline", "paused", "bad-group", "busy", "stop-lost", "stop-denied", "stop-unknown", "exit137", "drift", "boot", "lost-fence", "pg", "step", "cancel", "start-lost", "start-denied", "replaced", "restart"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -110,8 +110,14 @@ func TestVMWriterFence(t *testing.T) {
 					r["running"] = false
 					r["end"] = "2020-01-01T00:01:00Z"
 					r["exit"] = 143
+					if mode == "report" && id == ids[1] {
+						r["exit"] = 0
+					}
 					if id == ids[2] {
 						switch mode {
+						case "oom":
+							r["oom"] = true
+							r["exit"] = 137
 						case "stop-lost":
 							return nil, fault
 						case "stop-unknown":
@@ -144,7 +150,7 @@ func TestVMWriterFence(t *testing.T) {
 				return []byte(b.String()), nil
 			}
 			s := writerSupervisor{boot, run, read}
-			fence := s.hold(ctx, groups, func() error {
+			notify := func() error {
 				notified++
 				if len(stops) != 7 {
 					t.Fatal("premature release")
@@ -153,13 +159,19 @@ func TestVMWriterFence(t *testing.T) {
 					return fault
 				}
 				return nil
-			}, func() error {
+			}
+			quiet := func() error {
 				probes++
 				if mode == "pg" {
 					return fault
 				}
 				return nil
-			})
+			}
+			var reports []document
+			fence := s.hold(ctx, groups, notify, quiet)
+			if mode != "ok" {
+				fence = s.holdReport(ctx, groups, notify, quiet, &reports)
+			}
 			result, err := fence(func(check func() (string, error)) error {
 				for i := 0; i < 28; i++ {
 					if i == 1 {
@@ -180,12 +192,19 @@ func TestVMWriterFence(t *testing.T) {
 				}
 				return nil
 			})
-			if mode == "ok" {
+			if mode == "ok" || mode == "report" {
 				if err != nil || len(result) != 7 || notified != 1 || probes != 28 {
 					t.Fatal(err)
 				}
 				if _, e := vmRoster(groups, result); e != nil {
 					t.Fatal(e)
+				}
+				if mode == "report" {
+					for _, id := range ids {
+						if string(canonical(result[id])) != string(canonical(document{"running": true, "started_at": "2020-01-01T00:02:00Z", "status": "running"})) {
+							t.Fatal(result[id])
+						}
+					}
 				}
 			} else if err == nil || result != nil {
 				t.Fatal("failure accepted")
@@ -197,7 +216,7 @@ func TestVMWriterFence(t *testing.T) {
 			switch mode {
 			case "bad-plan", "wrong-image", "missing", "duplicate", "offline", "paused", "bad-group":
 				wantStops, wantStarts = 0, 0
-			case "busy", "stop-denied", "stop-unknown":
+			case "busy", "stop-denied", "stop-unknown", "oom":
 				wantStops, wantStarts = 3, 2
 			case "stop-lost", "exit137", "drift":
 				wantStops, wantStarts = 3, 3
@@ -208,6 +227,28 @@ func TestVMWriterFence(t *testing.T) {
 			}
 			if len(stops) != wantStops || len(starts) != wantStarts {
 				t.Fatalf("stop %d start %d err %v", len(stops), len(starts), err)
+			}
+			wantReports := wantStops
+			switch mode {
+			case "ok":
+				wantReports = 0
+			case "stop-denied", "stop-unknown":
+				wantReports = 2
+			}
+			if len(reports) != wantReports {
+				t.Fatalf("reports %d want %d", len(reports), wantReports)
+			}
+			for i, r := range reports {
+				exit := 143
+				if mode == "report" && i == 1 {
+					exit = 0
+				}
+				if (mode == "oom" || mode == "exit137") && i == 2 {
+					exit = 137
+				}
+				if string(canonical(r)) != string(canonical(document{"service": fmt.Sprintf("s%d", i), "status": "exited", "exit_code": exit, "oom_killed": mode == "oom" && i == 2})) {
+					t.Fatal(r)
+				}
 			}
 			for i := 1; i < len(starts); i++ {
 				if starts[i-1] <= starts[i] {

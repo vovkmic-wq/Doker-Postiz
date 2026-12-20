@@ -76,3 +76,18 @@ func TestPausedCaptureHold(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestDryMismatchFields(t *testing.T) {
+	a := []byte(`{"hold":{"inflight_poll":1},"writer_states":{"private":"x"}}`)
+	if dryMismatch(a, a) != nil {
+		t.Fatal("same")
+	}
+	for raw, key := range map[string]string{
+		`{"hold":{"inflight_poll":0},"writer_states":{"private":"x"}}`: "hold.inflight_poll",
+		`{"hold":{"inflight_poll":1},"writer_states":{"private":"y"}}`: "writer_states",
+	} {
+		if e := dryMismatch(a, []byte(raw)); e == nil || e.Error() != "NATIVE_DRY_MISMATCH "+key {
+			t.Fatal(e)
+		}
+	}
+}

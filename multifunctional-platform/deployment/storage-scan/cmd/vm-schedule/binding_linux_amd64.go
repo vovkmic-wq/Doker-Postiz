@@ -2,11 +2,15 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"news113/storage-scan/renewal"
 	"os"
 	"strings"
 	"syscall"
+	"time"
 )
 
 func bindingHost() (renewal.VMHost, error) {
@@ -35,6 +39,10 @@ func bindingHost() (renewal.VMHost, error) {
 	return h, nil
 }
 func livePackage(cp string, revision int64, dry []byte, preview bool) ([]byte, []byte, error) {
+	return checkedPackage(cp, revision, dry, preview, false)
+}
+
+func checkedPackage(cp string, revision int64, dry []byte, preview, compare bool) ([]byte, []byte, error) {
 	if e := checkpointScope(jobs, checkpointHash); e != nil {
 		return nil, nil, e
 	}
@@ -75,19 +83,46 @@ func livePackage(cp string, revision int64, dry []byte, preview bool) ([]byte, [
 		return nil, nil, e
 	}
 	if dry == nil {
-		input, err := renewal.DryRequest(bound, guest, preview)
+		var hold map[string]json.Token
+		if preview {
+			hold, e = readCaptureHold(checkpointRun, false)
+		} else {
+			hold, e = pausedCaptureHold(checkpointRun, revision, false)
+		}
+		if e != nil {
+			return nil, nil, e
+		}
+		uuid, err := archiveIdentity()
 		if err != nil {
 			return nil, nil, err
 		}
-		output, err := dryEngine(input)
-		if err != nil {
+		if err = captureResources(); err != nil {
 			return nil, nil, err
 		}
-		dry, err = renewal.DryReport(output)
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		dry, err = renewal.NativeDry(ctx, bound, guest, uuid, hold)
 		if err != nil {
 			return nil, nil, err
 		}
 		if preview {
+			if compare {
+				input, err := renewal.DryRequest(bound, guest, true)
+				if err != nil {
+					return nil, nil, err
+				}
+				output, err := dryEngine(input)
+				if err != nil {
+					return nil, nil, err
+				}
+				previous, err := renewal.DryReport(output)
+				if err != nil {
+					return nil, nil, err
+				}
+				if err = dryMismatch(previous, dry); err != nil {
+					return nil, nil, err
+				}
+			}
 			return nil, dry, nil
 		}
 	} else if preview {
@@ -139,4 +174,29 @@ func bindingCheck() error {
 	}
 	fmt.Println("BINDINGS_MATCH", r.Trust.Sequence, rev, sum(pkg))
 	return nil
+}
+
+// Report field names only. Consecutive probes can observe different leases.
+func dryMismatch(old, current []byte) error {
+	if bytes.Equal(old, current) {
+		return nil
+	}
+	var a, b map[string]json.RawMessage
+	if json.Unmarshal(old, &a) == nil && json.Unmarshal(current, &b) == nil {
+		for _, key := range []string{"hold", "writer_states", "archive_uuid", "plan_sha", "storage", "writers", "components", "mode", "capture_performed"} {
+			if bytes.Equal(a[key], b[key]) {
+				continue
+			}
+			if key == "hold" {
+				left, right := switchObject(a[key]), switchObject(b[key])
+				for _, k := range []string{"polling_rev", "active_sources", "active_claims", "mutation_leases", "ready_candidates", "open_dispatch", "paused_targets", "polling_state", "inflight_poll"} {
+					if left[k] != right[k] {
+						return errors.New("NATIVE_DRY_MISMATCH hold." + k)
+					}
+				}
+			}
+			return errors.New("NATIVE_DRY_MISMATCH " + key)
+		}
+	}
+	return errors.New("NATIVE_DRY_MISMATCH")
 }

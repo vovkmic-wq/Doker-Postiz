@@ -96,7 +96,7 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 		}
 		return checkpointScope(jobs, checkpointHash)
 	}
-	raw, e := prepareTool(65, true)
+	_, raw, e := checkedPackage("news-vm113-"+switchToken()[:12], 65, nil, true, probe)
 	if e != nil {
 		return e
 	}
@@ -112,9 +112,6 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 		return e
 	}
 	if probe {
-		if e = compareDryHold(checkpointRun, raw); e != nil {
-			return e
-		}
 		if e = restoreCheck(); e != nil {
 			return e
 		}

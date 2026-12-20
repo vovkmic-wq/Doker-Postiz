@@ -27,6 +27,8 @@ var (
 
 type writerGeneration struct {
 	started, finished   string
+	status              string
+	running, oom        bool
 	pid, restarts, exit int64
 }
 type fenceWriter struct {
@@ -149,10 +151,15 @@ func (s writerSupervisor) inspect(ctx context.Context, ws []fenceWriter) ([]writ
 		w := ws[i]
 		d, e := captureDocument(line)
 		if e != nil || d["id"] != w.ID || d["project"] != w.Project || d["service"] != w.Service || d["image"] != w.Image || d["network"] != w.Network ||
-			(d["policy"] != "no" && d["policy"] != "unless-stopped") || d["paused"] != false || d["oom"] != false || d["restarting"] != false || d["dead"] != false || d["error"] != "" {
+			(d["policy"] != "no" && d["policy"] != "unless-stopped") || d["paused"] != false || d["restarting"] != false || d["dead"] != false || d["error"] != "" {
 			return nil, writerChanged
 		}
 		var g writerGeneration
+		var ok bool
+		g.oom, ok = d["oom"].(bool)
+		if !ok {
+			return nil, writerChanged
+		}
 		g.started, _ = d["start"].(string)
 		g.finished, _ = d["end"].(string)
 		if stamp(g.started).IsZero() || g.finished == "" {
@@ -176,7 +183,14 @@ func (s writerSupervisor) inspect(ctx context.Context, ws []fenceWriter) ([]writ
 		} else if d["status"] != "exited" || d["running"] != false || stamp(g.finished).IsZero() {
 			return nil, writerChanged
 		}
+		g.status = d["status"].(string)
+		g.running = d["running"].(bool)
 		out[i] = g
+		// Expose the observed OOM only for stop diagnostics. A failed
+		// inspection never supplies a trusted terminal for recovery.
+		if g.oom {
+			return out, writerChanged
+		}
 	}
 	return out, nil
 }
@@ -226,7 +240,7 @@ func (s writerSupervisor) drained(w fenceWriter) bool {
 	return found
 }
 
-func (s writerSupervisor) stop(ctx context.Context, w *fenceWriter) error {
+func (s writerSupervisor) stop(ctx context.Context, w *fenceWriter, stops *[]document) error {
 	one := []fenceWriter{*w}
 	cur, e := s.inspect(ctx, one)
 	if e != nil || cur[0] != w.initial || s.host() != nil {
@@ -241,6 +255,10 @@ func (s writerSupervisor) stop(ctx context.Context, w *fenceWriter) error {
 	_, stopErr := s.docker(context.WithoutCancel(ctx), "stop", "--time", "10", w.ID)
 	// A failed call may already have stopped Docker. Read once before recovery.
 	cur, e = s.inspect(context.WithoutCancel(ctx), one)
+	if stops != nil && len(cur) == 1 && cur[0].pid == 0 && cur[0].started == w.initial.started && cur[0].restarts == w.initial.restarts {
+		terminal := cur[0]
+		*stops = append(*stops, document{"service": w.Service, "status": terminal.status, "exit_code": terminal.exit, "oom_killed": terminal.oom})
+	}
 	if e != nil || cur[0].pid != 0 || cur[0].started != w.initial.started || cur[0].restarts != w.initial.restarts || !s.drained(*w) {
 		return errors.Join(stopErr, writerDrainError)
 	}
@@ -259,7 +277,7 @@ func (s writerSupervisor) stop(ctx context.Context, w *fenceWriter) error {
 
 // Never retry a start on a lost response. Reconcile only the exact attempted
 // IDs, in reverse order. A failure must not prevent recovery of another ID.
-func (s writerSupervisor) recover(ctx context.Context, ws []fenceWriter) (document, error) {
+func (s writerSupervisor) recover(ctx context.Context, ws []fenceWriter, report bool) (document, error) {
 	var err error
 	for i := len(ws) - 1; i >= 0; i-- {
 		w := ws[i]
@@ -302,7 +320,11 @@ func (s writerSupervisor) recover(ctx context.Context, ws []fenceWriter) (docume
 		if final[i].pid == 0 || final[i] != w.initial {
 			return nil, writerRecovery
 		}
-		states[w.ID] = document{"running": true, "started_at": final[i].started, "restart_count": final[i].restarts}
+		if report {
+			states[w.ID] = document{"running": final[i].running, "started_at": final[i].started, "status": final[i].status}
+		} else {
+			states[w.ID] = document{"running": final[i].running, "started_at": final[i].started, "restart_count": final[i].restarts}
+		}
 	}
 	return states, nil
 }
@@ -312,7 +334,18 @@ func writerFence(ctx context.Context, groups []any, boot string, run restoreDock
 	return (writerSupervisor{boot, run, os.ReadFile}).hold(ctx, groups, stopped, quiescent)
 }
 
+func writerFenceReport(ctx context.Context, groups []any, boot string, run restoreDocker, stopped, quiescent func() error, stops *[]document) captureFence {
+	if stops == nil {
+		stops = new([]document)
+	}
+	return (writerSupervisor{boot, run, os.ReadFile}).holdReport(ctx, groups, stopped, quiescent, stops)
+}
+
 func (s writerSupervisor) hold(ctx context.Context, groups []any, stopped, quiescent func() error) captureFence {
+	return s.holdReport(ctx, groups, stopped, quiescent, nil)
+}
+
+func (s writerSupervisor) holdReport(ctx context.Context, groups []any, stopped, quiescent func() error, stops *[]document) captureFence {
 	var used atomic.Bool
 	return func(body func(func() (string, error)) error) (readback document, err error) {
 		if !used.CompareAndSwap(false, true) || body == nil || s.read == nil || s.run == nil || stopped == nil || quiescent == nil {
@@ -343,7 +376,7 @@ func (s writerSupervisor) hold(ctx context.Context, groups []any, stopped, quies
 			return nil, e
 		}
 		defer func() {
-			states, recoveryErr := s.recover(context.WithoutCancel(ctx), ws)
+			states, recoveryErr := s.recover(context.WithoutCancel(ctx), ws, stops != nil)
 			if recoveryErr != nil {
 				err = errors.Join(err, recoveryErr)
 			}
@@ -352,7 +385,7 @@ func (s writerSupervisor) hold(ctx context.Context, groups []any, stopped, quies
 			}
 		}()
 		for i := range ws {
-			if e = s.stop(ctx, &ws[i]); e != nil {
+			if e = s.stop(ctx, &ws[i], stops); e != nil {
 				return nil, e
 			}
 		}
