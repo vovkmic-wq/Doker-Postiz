@@ -10,7 +10,7 @@ import (
 )
 
 func TestVMWriterFence(t *testing.T) {
-	for _, mode := range []string{"ok", "report", "oom", "bad-plan", "wrong-image", "missing", "duplicate", "offline", "paused", "bad-group", "busy", "stop-lost", "stop-denied", "stop-unknown", "exit137", "drift", "boot", "lost-fence", "pg", "step", "cancel", "start-lost", "start-denied", "replaced", "restart"} {
+	for _, mode := range []string{"session", "session-loss", "ok", "report", "oom", "bad-plan", "wrong-image", "missing", "duplicate", "offline", "paused", "bad-group", "busy", "stop-lost", "stop-denied", "stop-unknown", "exit137", "drift", "boot", "lost-fence", "pg", "step", "cancel", "start-lost", "start-denied", "replaced", "restart"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -159,6 +159,55 @@ func TestVMWriterFence(t *testing.T) {
 					return fault
 				}
 				return nil
+			}
+			if strings.HasPrefix(mode, "session") {
+				pins := quietFixture()
+				s.run = func(ctx context.Context, in io.Reader, args ...string) ([]byte, error) {
+					for _, p := range pins {
+						if args[0] == "inspect" && args[1] == "--format={{.Id}}" && args[2] == p.Alias {
+							return []byte(p.ContainerID), nil
+						}
+						if args[0] == "exec" && args[1] == p.ContainerID {
+							if args[len(args)-1] != "--command="+quietSQL {
+								return []byte(p.User + "|" + p.DB + "|" + p.SystemIdentifier), nil
+							}
+							probes++
+							if mode == "session-loss" && probes == 12 {
+								return nil, fault
+							}
+							return canonical(document{"role": p.User, "database": p.DB, "system_identifier": p.SystemIdentifier, "backend_pid": 123, "stats_visible": true, "transaction_read_only": "on", "client_session_count": 0, "prepared_transaction_count": 0}), nil
+						}
+					}
+					return run(ctx, in, args...)
+				}
+				c := nativeCapture{groups: groups, pins: pins, steps: map[string]captureStep{}, plan: dispatchPlan()}
+				snapshot, e := c.states(ctx, s)
+				if e != nil {
+					t.Fatal(e)
+				}
+				calls, after := 0, 0
+				for _, id := range restoreComponents {
+					c.steps[id] = func(context.Context) (document, error) {
+						if notified != 1 || len(stops) != 7 || len(starts) != 0 || after != 1 {
+							t.Fatal("unfenced capture")
+						}
+						calls++
+						return document{"component_id": id}, nil
+					}
+				}
+				session := PreparedCapture{c: c, dry: document{"writer_states": snapshot}}
+				raw, out, e := session.runWith(ctx, func() error { return nil }, notify, func() error { after++; return nil }, s)
+				if len(starts) != 7 || len(stops) != 7 || after != 1 || notified != 1 {
+					t.Fatal(starts, stops, after, notified, e)
+				}
+				if mode == "session-loss" {
+					if e == nil || raw != nil || out != nil || calls != 2 {
+						t.Fatal(e, calls)
+					}
+				} else if e != nil || calls != 14 || probes != 84 || decode(out)["capture_sha256"] != digest(raw) {
+					t.Fatal(e, calls, probes)
+				}
+				return
 			}
 			quiet := func() error {
 				probes++

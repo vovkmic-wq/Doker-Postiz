@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Transition adapter for the pinned 0.15.28 storage engines. Never call
+// Read-only comparison for the explicit checkpoint-probe only. Never call
 // run_due here: scheduling, locking and one-shot receipts belong to Go.
 const engineAdapter = `
 import ast,sys,pathlib,hashlib
@@ -67,27 +67,4 @@ func dryEngine(request []byte) ([]byte, error) {
 		return nil, errors.New("CHECKPOINT_PREPARE_FAILED")
 	}
 	return bytes.TrimSpace(raw), nil
-}
-func runEngine(request []byte, stopped func() error) ([]byte, error) {
-	var input, output bytes.Buffer
-	writer := zlib.NewWriter(&input)
-	if _, e := writer.Write(request); e != nil {
-		return nil, e
-	}
-	if e := writer.Close(); e != nil {
-		return nil, e
-	}
-	if stopped == nil {
-		return nil, badRead
-	}
-	args := []string{"-I", "-B", "-c", engineAdapter, inspectScript, "CAPTURE_ENTRY", "3", "4"}
-	// The systemd unit bounds the overall duration. Do not interrupt writer recovery.
-	cmd := exec.Command("/usr/bin/python3", args...)
-	cmd.Stdin = &input
-	cmd.Stdout = &output
-	e := runFencedCapture(cmd, stopped)
-	if e != nil || output.Len() > 5<<20 {
-		return nil, errors.New("CHECKPOINT_ENGINE_FAILED")
-	}
-	return output.Bytes(), nil
 }

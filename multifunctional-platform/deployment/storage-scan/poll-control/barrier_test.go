@@ -1,11 +1,86 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
+
+type cancelChannel struct {
+	simulatedPipe
+	inputs []string
+	drop   string
+}
+
+func (p *cancelChannel) receive() (string, error) {
+	if len(p.inputs) == 0 {
+		return "", errors.New("missing frame")
+	}
+	s := p.inputs[0]
+	p.inputs = p.inputs[1:]
+	return protocol{bufio.NewReaderSize(strings.NewReader(s), 64)}.receive()
+}
+func (p *cancelChannel) send(s string) error {
+	if s == p.drop {
+		return errors.New("lost acknowledgement")
+	}
+	return p.simulatedPipe.send(s)
+}
+
+type cancelRegistry struct {
+	lostAck
+	mode     string
+	released int
+}
+
+func (db *cancelRegistry) fence(context.Context) (activation, func() error, error) {
+	return db.a, func() error {
+		db.released++
+		switch db.mode {
+		case "release_failed":
+			return conflict
+		case "manual":
+			db.a.Actor = "operator"
+		}
+		return nil
+	}, nil
+}
+
+func TestUntouched(t *testing.T) {
+	const stop = "WRITERS_STOPPED\n"
+	const cancel = "WRITERS_UNTOUCHED\n"
+	for _, tc := range []struct{ name, first, second, drop string }{
+		{"cancel", cancel, "", ""}, {"manual", cancel, "", ""}, {"release_failed", cancel, "", ""},
+		{"late", stop, cancel, ""}, {"empty", "", "", ""}, {"partial", "WRITERS_UNTOUCHED", "", ""},
+		{"early", cancel + stop, "", ""}, {"extra", cancel + "X", "", ""}, {"duplicate", cancel + cancel, "", ""},
+		{"whitespace", " WRITERS_UNTOUCHED\n", "", ""}, {"long", strings.Repeat("X", 100) + "\n", "", ""},
+		{"unexpected", "WRITERS_RESTORED\n", "", ""}, {"lost_pause", cancel, "", "PAUSED 4"},
+		{"lost_resume", cancel, "", "RESUMED 1 5"}, {"lost_release", stop, cancel, "RELEASED"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := &cancelRegistry{mode: tc.name}
+			db.a = activation{Profile: profile, Revision: 3, State: "polling", IDs: []string{"source"}}
+			p := &cancelChannel{inputs: []string{tc.first, tc.second}, drop: tc.drop}
+			e := barrierAt(db, p, strings.Repeat("a", 64), func() { t.Fatal("unexpected wait") }, 3)
+			if (e == nil) != (tc.name == "cancel") || db.released != 1 {
+				t.Fatal(e, db.released)
+			}
+			if tc.name == "cancel" || tc.name == "lost_resume" {
+				if db.calls != 2 || !db.a.usable() || db.a.Revision != 5 || len(p.inputs) != 1 {
+					t.Fatal("resume was not unique")
+				}
+				if tc.name == "cancel" && !slices.Equal(p.lines, []string{"PAUSED 4", "RESUMED 1 5"}) {
+					t.Fatal(p.lines)
+				}
+			} else if db.calls != 1 || db.a.State != "paused" || tc.name == "manual" && db.a.Actor != "operator" {
+				t.Fatal("unsafe resume")
+			}
+		})
+	}
+}
 
 type lostAck struct {
 	a     activation

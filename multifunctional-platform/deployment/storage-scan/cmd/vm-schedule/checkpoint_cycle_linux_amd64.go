@@ -128,13 +128,25 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 	if e != nil {
 		return e
 	}
-	e = withControlBarrier(cmd, count, func(rev int64, alive func() bool, stopped func() error) error {
+	proof := writerProof{}
+	startStates := dryWriterStates(raw)
+	e = withControlBarrier(cmd, count, func(rev int64, alive func() bool, stopped func() error) (failure error) {
 		if rev != expectedRevision+1 {
 			return badRead
 		}
 		if !alive() {
 			return busy
 		}
+		defer func() {
+			if failure == nil || !alive() {
+				return
+			}
+			_, preview, readErr := livePackage("news-vm113-"+switchToken()[:12], 65, nil, true)
+			if readErr != nil || !alive() {
+				return
+			}
+			failure = proof.abort(failure, startStates, preview, rev)
+		}()
 		raw, e := prepareTool(rev, false)
 		if e != nil {
 			return e
@@ -153,20 +165,15 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 		if e != nil {
 			return e
 		}
-		input, e := renewal.CaptureRequest(v.Pending, v.Package, rev, livePolicy)
+		_, e = renewal.CaptureRequest(v.Pending, v.Package, rev, livePolicy)
 		if e != nil {
 			return e
 		}
 		if e = stable(); e != nil {
 			return e
 		}
-		if e = armCapture(jobs, identity, dir, cp, v.Pending, alive); e != nil {
-			return e
-		}
-		if !alive() {
-			return busy
-		}
-		output, e := runEngine(input, stopped)
+		arm := func() error { return armCapture(jobs, identity, dir, cp, v.Pending, alive) }
+		output, e := captureNative(v, rev, cp, uuid, alive, stopped, stable, arm, &proof)
 		if e != nil {
 			return e
 		}

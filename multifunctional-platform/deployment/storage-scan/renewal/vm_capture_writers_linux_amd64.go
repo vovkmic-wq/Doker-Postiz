@@ -346,6 +346,9 @@ func (s writerSupervisor) hold(ctx context.Context, groups []any, stopped, quies
 }
 
 func (s writerSupervisor) holdReport(ctx context.Context, groups []any, stopped, quiescent func() error, stops *[]document) captureFence {
+	return s.holdGuarded(ctx, groups, stopped, quiescent, stops, nil, nil, nil)
+}
+func (s writerSupervisor) holdGuarded(ctx context.Context, groups []any, stopped, quiescent func() error, stops *[]document, expected document, before func() error, recovered func(document)) captureFence {
 	var used atomic.Bool
 	return func(body func(func() (string, error)) error) (readback document, err error) {
 		if !used.CompareAndSwap(false, true) || body == nil || s.read == nil || s.run == nil || stopped == nil || quiescent == nil {
@@ -363,6 +366,9 @@ func (s writerSupervisor) holdReport(ctx context.Context, groups []any, stopped,
 			return nil, e
 		}
 		for i, g := range initial {
+			if expected != nil && object(expected[ws[i].ID])["started_at"] != g.started {
+				return nil, writerChanged
+			}
 			if g.pid == 0 {
 				return nil, errors.New("NEWS_CAPTURE_WRITER_NOT_RUNNING")
 			}
@@ -379,12 +385,19 @@ func (s writerSupervisor) holdReport(ctx context.Context, groups []any, stopped,
 			states, recoveryErr := s.recover(context.WithoutCancel(ctx), ws, stops != nil)
 			if recoveryErr != nil {
 				err = errors.Join(err, recoveryErr)
+			} else if recovered != nil {
+				recovered(states)
 			}
 			if err == nil {
 				readback = states
 			}
 		}()
 		for i := range ws {
+			if before != nil {
+				if e = before(); e != nil {
+					return nil, e
+				}
+			}
 			if e = s.stop(ctx, &ws[i], stops); e != nil {
 				return nil, e
 			}

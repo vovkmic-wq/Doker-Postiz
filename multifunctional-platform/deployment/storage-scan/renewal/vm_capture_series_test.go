@@ -3,11 +3,13 @@ package renewal
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSeriesGuards(t *testing.T) {
@@ -111,5 +113,35 @@ func TestSeriesHistorical(t *testing.T) {
 	got, e := captureSeries(context.Background(), cap["checkpoint_id"].(string), cap["fence_id"].(string), list(object(p["capture"])["independent_writer_roster"]), steps, hold)
 	if e != nil || !bytes.Equal(got, canonical(cap)) {
 		t.Fatal("capture mismatch", e)
+	}
+	var stops []document
+	for _, v := range list(r["writer_stops"]) {
+		stops = append(stops, object(v))
+	}
+	n, err := r["capture_and_recovery_seconds"].(json.Number).Float64()
+	if err != nil {
+		t.Fatal(err)
+	}
+	terminal, err := captureTerminal(raw, object(p["dry"]), object(r["writer_readback"]), stops, time.Duration(n*1e9))
+	if err != nil || !bytes.Equal(terminal, canonical(r)) {
+		t.Fatal("terminal mismatch", err)
+	}
+	a := object(p["capture"])
+	var host VMHost
+	b := object(a["binding"])
+	host.Boot = dispatchText(b, "boot_id")
+	if json.Unmarshal(canonical(b["admission_directory_identity"]), &host.Directory) != nil || json.Unmarshal(canonical(b["observer_lock_identity"]), &host.Lock) != nil {
+		t.Fatal("host")
+	}
+	pkg := load("package")
+	rev := number(a["paused_activation_revision"])
+	pending := canonical(document{"checkpoint": p["checkpoint"], "package_sha256": digest(pkg), "plan_sha256": a["independent_plan_sha256"], "activation_revision": rev, "capture_performed": false})
+	v := VMInput{Package: pkg, Pending: pending}
+	if _, err = v.PrepareCapture(rev, dispatchText(a, "expected_live_policy_sha256"), host, dispatchText(p, "archive_uuid")); err != nil {
+		t.Fatal(err)
+	}
+	host.Lock[1]++
+	if _, err = v.PrepareCapture(rev, dispatchText(a, "expected_live_policy_sha256"), host, dispatchText(p, "archive_uuid")); err == nil {
+		t.Fatal("lock changed")
 	}
 }

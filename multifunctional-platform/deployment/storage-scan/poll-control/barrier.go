@@ -14,7 +14,7 @@ type registry interface {
 }
 type channel interface {
 	send(string) error
-	receive(string) error
+	receive() (string, error)
 }
 
 func transition(db registry, r int64, cmd, state string, ids []string) error {
@@ -104,8 +104,12 @@ func barrierAt(db registry, pipe channel, identity string, delay func(), expecte
 	if e = pipe.send(fmt.Sprintf("PAUSED %d", current.Revision)); e != nil {
 		return e
 	}
-	if e = pipe.receive("WRITERS_STOPPED"); e != nil {
+	line, e := pipe.receive()
+	if e != nil {
 		return e
+	}
+	if line != "WRITERS_STOPPED" && line != "WRITERS_UNTOUCHED" {
+		return errors.New("CONTROL_PIPE_LOST")
 	}
 	e = release()
 	release = nil
@@ -116,10 +120,19 @@ func barrierAt(db registry, pipe channel, identity string, delay func(), expecte
 	if e != nil || !current.paused(start, pause) {
 		return conflict
 	}
+	// Only the coordinator can attest that it never attempted a stop.
+	// Leave the actual resume and its second ownership check to the defer.
+	if line == "WRITERS_UNTOUCHED" {
+		safeToResume = true
+		return nil
+	}
 	if e = pipe.send("RELEASED"); e != nil {
 		return e
 	}
-	e = pipe.receive("WRITERS_RESTORED")
+	line, e = pipe.receive()
+	if e == nil && line != "WRITERS_RESTORED" {
+		return errors.New("CONTROL_PIPE_LOST")
+	}
 	safeToResume = e == nil
 	return e
 }

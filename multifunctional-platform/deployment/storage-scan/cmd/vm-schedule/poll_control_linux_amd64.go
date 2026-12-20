@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const pollDigest = "344c4fa5d44d0fd69e3f16a2d9bb21ce4c1731e9b64d4825fc66d7d28634a4b2"
+const pollDigest = "d000cb30a5c865078ec07d30b8cec8d647080fd656acc57756bbab156200d603"
 const pollNetwork = "913a19a349992953f4e3be56c86e4680c767a23c0b71a9f5595bf36bacacc3cc"
 const pollDSN = "/srv/max-postiz-e1/news-ru-production-vm113/instance-secrets/news-ru-production-vm113/profile_control_dsn"
 

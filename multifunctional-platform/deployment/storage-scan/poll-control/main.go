@@ -72,17 +72,24 @@ func (db control) fence(ctx context.Context) (activation, func() error, error) {
 type protocol struct{ r *bufio.Reader }
 
 func (p protocol) send(line string) error { _, e := fmt.Fprintln(os.Stdout, line); return e }
-func (p protocol) receive(want string) error {
-	ch := make(chan bool, 1)
-	go func() { b, e := p.r.ReadSlice('\n'); ch <- e == nil && string(b) == want+"\n" && p.r.Buffered() == 0 }()
-	select {
-	case ok := <-ch:
-		if ok {
-			return nil
+func (p protocol) receive() (string, error) {
+	ch := make(chan string, 1)
+	go func() {
+		b, e := p.r.ReadSlice('\n')
+		if e != nil || p.r.Buffered() != 0 {
+			ch <- ""
+			return
 		}
-	case <-time.After(300 * time.Second):
+		ch <- string(b[:len(b)-1])
+	}()
+	select {
+	case line := <-ch:
+		if line != "" {
+			return line, nil
+		}
+	case <-time.After(600 * time.Second):
 	}
-	return errors.New("CONTROL_PIPE_LOST")
+	return "", errors.New("CONTROL_PIPE_LOST")
 }
 func run() error {
 	if len(os.Args) != 2 {

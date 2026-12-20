@@ -10,9 +10,10 @@ import (
 )
 
 type simulatedPipe struct {
-	lines []string
-	fail  string
-	hook  func(string)
+	lines     []string
+	fail      string
+	hook      func(string)
+	untouched bool
 }
 
 func (p *simulatedPipe) send(line string) error {
@@ -22,11 +23,17 @@ func (p *simulatedPipe) send(line string) error {
 	}
 	return nil
 }
-func (p *simulatedPipe) receive(line string) error {
-	if line == p.fail {
-		return conflict
+func (p *simulatedPipe) receive() (string, error) {
+	line := "WRITERS_STOPPED"
+	if p.lines[len(p.lines)-1] == "RELEASED" {
+		line = "WRITERS_RESTORED"
+	} else if p.untouched {
+		line = "WRITERS_UNTOUCHED"
 	}
-	return nil
+	if line == p.fail {
+		return "", conflict
+	}
+	return line, nil
 }
 
 func TestDisposablePG(t *testing.T) {
@@ -121,13 +128,20 @@ func TestDisposablePG(t *testing.T) {
 		// Isolated fixture simulates explicit reconciliation after the failure.
 		must(db.apply(ctx, a.Revision, commandID(identity, a.Revision-1, "resume"), "polling", ids))
 	}
-	must(db.apply(ctx, 7, commandID(identity, 7, "manual"), "paused", []string{}))
+	untouched := &simulatedPipe{untouched: true, hook: pipe.hook}
+	must(barrierAt(db, untouched, identity, func() { t.Fatal("unexpected drain") }, 7))
+	current, e := db.snapshot(ctx)
+	must(e)
+	if !slices.Equal(untouched.lines, []string{"PAUSED 8", "RESUMED 2 9"}) || !current.usable() || current.Revision != 9 || !slices.Equal(ids, current.IDs) || current.Command != commandID(identity, 7, "resume") {
+		t.Fatal("cancellation failed", untouched.lines)
+	}
+	must(db.apply(ctx, 9, commandID(identity, 9, "manual"), "paused", []string{}))
 	if barrier(db, pipe, identity, func() {}) == nil {
 		t.Fatal("manual pause ignored")
 	}
 	a, e := db.snapshot(ctx)
 	must(e)
-	if a.Revision != 8 || a.State != "paused" {
+	if a.Revision != 10 || a.State != "paused" {
 		t.Fatal("manual pause changed")
 	}
 }

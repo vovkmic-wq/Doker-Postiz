@@ -14,6 +14,15 @@ import (
 	"unsafe"
 )
 
+// Only constructed after independent readback. A failed capture remains failed.
+type safeCaptureAbort struct {
+	cause     error
+	untouched bool
+}
+
+func (a *safeCaptureAbort) Error() string { return a.cause.Error() }
+func (a *safeCaptureAbort) Unwrap() error { return a.cause }
+
 type barrierLimits struct{ pause, resume, exit, abort time.Duration }
 
 // capture calls stopped synchronously once all writers have stopped, and
@@ -153,8 +162,8 @@ func runControlBarrier(cmd *exec.Cmd, expectedRSS int, capture func(int64, func(
 		if _, err := io.WriteString(in, "WRITERS_STOPPED\n"); err != nil {
 			return lost
 		}
-		// The capture guest closes its receive pipe after eight seconds.
-		if _, err := barrierLine(out, reader, "RELEASED", 0, min(t.resume,7*time.Second)); err != nil {
+		// Allow the bounded database release, reconnect and snapshot.
+		if _, err := barrierLine(out, reader, "RELEASED", 0, t.resume); err != nil {
 			return err
 		}
 		if reader.Buffered() != 0 || !alive() || !stage.CompareAndSwap(1, 2) {
@@ -162,18 +171,29 @@ func runControlBarrier(cmd *exec.Cmd, expectedRSS int, capture func(int64, func(
 		}
 		return nil
 	}
-	if e = capture(rev[0], alive, stopped); e != nil {
-		stage.Store(-1)
-		return e
+	message := "WRITERS_RESTORED"
+	want := int32(2)
+	captureErr := capture(rev[0], alive, stopped)
+	if captureErr != nil {
+		defer func() { err = errors.Join(captureErr, err) }()
+		abort, ok := captureErr.(*safeCaptureAbort)
+		if !ok {
+			stage.Store(-1)
+			return nil
+		}
+		if abort.untouched {
+			want = 0
+			message = "WRITERS_UNTOUCHED"
+		}
 	}
-	if !stage.CompareAndSwap(2, 3) {
+	if !stage.CompareAndSwap(want, 3) {
 		stage.Store(-1)
 		return invalid
 	}
 	if !alive() {
 		return lost
 	}
-	if _, e = io.WriteString(in, "WRITERS_RESTORED\n"); e != nil {
+	if _, e = io.WriteString(in, message+"\n"); e != nil {
 		return lost
 	}
 	in.Close()
