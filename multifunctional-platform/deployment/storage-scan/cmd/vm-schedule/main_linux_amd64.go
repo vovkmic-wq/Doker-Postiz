@@ -169,6 +169,9 @@ func schedule(read func(string) ([]byte, error), now time.Time, verified bool) (
 	return d, nil
 }
 func run() error {
+	if len(os.Args) == 2 && (os.Args[1] == "inputs-next" || os.Args[1] == "inputs-check") {
+		return inputs(os.Args[1] == "inputs-check")
+	}
 	if len(os.Args) == 2 && (os.Args[1] == "checkpoint" || os.Args[1] == "checkpoint-probe") {
 		return checkpoint(os.Args[1] == "checkpoint-probe")
 	}
