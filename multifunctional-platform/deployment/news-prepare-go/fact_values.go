@@ -13,19 +13,47 @@ var calendarDate = regexp.MustCompile(`\b([0-3]?[0-9])(?:[.]([01]?[0-9])[.]| (я
 var months = strings.Fields("января февраля марта апреля мая июня июля августа сентября октября ноября декабря")
 var quantity = regexp.MustCompile(`(?:[0-9]{1,3}(?: [0-9]{3})+|[0-9]+)(?:[.,][0-9]+)?`)
 
-var signedValue = regexp.MustCompile(`(?:^|[^\pL\pN])([+−-]|минус|плюс)\s*([0-9]+(?:[.,][0-9]+)?)`)
+var signedValue = regexp.MustCompile(`(?:[+−] *|(?:^|[^\pL\pN])(?:(?:минус|плюс|[-–]) *|—))$`)
+var countIntro = regexp.MustCompile(`(?:^|[^\pL])(?:среди них|из них|в их числе) [-–] $`)
+var countNoun = regexp.MustCompile(`^ (?:школ(?:а|ы)?|детск(?:ий сад|их сада|их садов)|объект(?:а|ов)?|учреждени(?:е|я|й))(?:$|[^\pL])`)
+var spacedRange = regexp.MustCompile(`[0-9] *– *$`)
 
 func signedValuesMatch(line, source string) bool {
 	signs := func(s string) map[string]string {
 		out := map[string]string{}
-		for _, match := range signedValue.FindAllStringSubmatch(strings.ToLower(s), -1) {
-			sign := "+"
-			if match[1] != "+" && match[1] != "плюс" {
-				sign = "-"
+		s = strings.Join(strings.Fields(strings.ToLower(s)), " ")
+		for _, p := range quantity.FindAllStringIndex(s, -1) {
+			// Fields collapsed whitespace. All recognised sign and list
+			// prefixes fit in 64 bytes, even with Cyrillic letters.
+			prefix := s[max(0, p[0]-64):p[0]]
+			sign := "unsigned"
+			if match := signedValue.FindString(prefix); match != "" {
+				token := strings.TrimSpace(match)
+				switch {
+				case token == "+" || strings.HasSuffix(token, "плюс"):
+					sign = "+"
+				case spacedRange.MatchString(prefix):
+					// A numeric interval uses an en dash, not a minus sign.
+				case countIntro.MatchString(prefix) && countNoun.MatchString(s[p[1]:]):
+					// A separated dash introduces an explicit list of counts.
+				default:
+					sign = "-"
+				}
 			}
-			key := strings.ReplaceAll(match[2], ",", ".")
+			key := strings.ReplaceAll(strings.ReplaceAll(s[p[0]:p[1]], " ", ""), ",", ".")
+			if strings.Contains(key, ".") {
+				key = strings.TrimSuffix(strings.TrimRight(key, "0"), ".")
+			}
+			key = strings.TrimLeft(key, "0")
+			if key == "" {
+				key = "0"
+			}
 			if old := out[key]; old != "" && old != sign {
-				sign = "ambiguous"
+				if old == "-" || sign == "-" || old == "ambiguous" {
+					sign = "ambiguous"
+				} else {
+					sign = "+"
+				}
 			}
 			out[key] = sign
 		}
@@ -33,13 +61,7 @@ func signedValuesMatch(line, source string) bool {
 	}
 	a, b := signs(line), signs(source)
 	for k, v := range a {
-		if v == "ambiguous" || b[k] != v {
-			return false
-		}
-	}
-	for _, k := range quantity.FindAllString(line, -1) {
-		key := strings.ReplaceAll(k, ",", ".")
-		if b[key] == "-" && a[key] != "-" {
+		if v == "ambiguous" || b[k] == "ambiguous" || v == "unsigned" && b[k] == "-" || v != "unsigned" && b[k] != v {
 			return false
 		}
 	}

@@ -4,6 +4,45 @@ package prepare
 
 import "testing"
 
+func TestRouteV3CalendarAlignment(t *testing.T) {
+	const source = "В Петербурге 5 января 2027 года откроют парк."
+	const line = "В Петербурге 05.01.2027 откроют парк."
+	m, a := fixture(t)
+	m.Title, m.Text = source, source
+	a.Title = "В Петербурге 5 января 2027 года откроют парк"
+	a.Segments = []Segment{{line, 1}}
+	a.Links = [][]int{{1}}
+	d, e := projectCurrent(m, a, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if r := policyRoute(m, d, false, true); r.Mode != "skipped" {
+		t.Fatal(r)
+	}
+	if d.Claims[0].Quote != source || d.Claims[0].Text != line {
+		t.Fatal("rewritten evidence")
+	}
+	old := ReviewRoute{"manual", "selective-v3:claim_inference"}
+	if !matchesPolicyRoute(m, d, old) || matchesPolicyRoute(m, d, ReviewRoute{"manual", "selective-v3:headline_inference"}) {
+		t.Fatal("historical route mismatch")
+	}
+	for _, other := range []string{
+		"В Петербурге 06.01.2027 откроют парк.",
+		"В Петербурге 05.01.2028 откроют парк.",
+		"В Петербурге до 05.01.2027 откроют парк.",
+		"В Петербурге 05.01.2027 открыли парк.",
+		"В Петербурге 05.01.2027 не откроют парк.",
+	} {
+		if v3Equivalent(source, other) {
+			t.Error(other)
+		}
+	}
+	if v3Equivalent("5 января 2027 года откроют парк, 6 января 2027 года — музей.", "06.01.2027 откроют парк, 05.01.2027 — музей.") ||
+		v3Equivalent("29 февраля 2027 года", "29.02.2027") {
+		t.Fatal("invalid or displaced date")
+	}
+}
+
 func TestRouteV3AmbiguousDetail(t *testing.T) {
 	for _, pair := range [][4]string{
 		{"В Петербурге для посетителей открылся парк.", "В Ленобласти открылся сад.", "Там оборудовали дорожки для прогулок.", "На территории парка оборудовали дорожки."},

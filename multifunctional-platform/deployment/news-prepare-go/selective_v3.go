@@ -30,6 +30,10 @@ func v3Forecast(m Material, d Draft) bool {
 
 // routeV3 operates on the validated projection. Never waive admission or alter stored evidence.
 func routeV3(m Material, d Draft, repaired bool) ReviewRoute {
+	return routeV3Using(m, d, repaired, v3Equivalent)
+}
+
+func routeV3Using(m Material, d Draft, repaired bool, equivalent func(string, string) bool) ReviewRoute {
 	require := func(reason string) ReviewRoute { return ReviewRoute{"required", reason} }
 	if m.ID == "" || d.Decision != "accept" || !(d.Confidence >= 0.9 && d.Confidence <= 1) || len(d.Claims) < 1 || len(d.Claims) > 3 {
 		return require("complex_or_uncertain")
@@ -90,7 +94,7 @@ func routeV3(m Material, d Draft, repaired bool) ReviewRoute {
 			if i > 0 {
 				form = func(s string) string { return detailForm(first, s) }
 			}
-			if (form(c.Text) != "" && form(c.Text) == form(ref)) || v3Equivalent(c.Text, ref) {
+			if (form(c.Text) != "" && form(c.Text) == form(ref)) || equivalent(c.Text, ref) {
 				// Relative details must immediately follow the same anchor in both texts.
 				if i == 0 {
 					if firstRef != "" {
@@ -112,7 +116,7 @@ func routeV3(m Material, d Draft, repaired bool) ReviewRoute {
 		if i == 0 {
 			first = eventForm(c.Text)
 		}
-		if (title != "" && title == eventForm(c.Text)) || v3Equivalent(d.Title, c.Text) {
+		if (title != "" && title == eventForm(c.Text)) || equivalent(d.Title, c.Text) {
 			titleOK = true
 		}
 	}
@@ -142,6 +146,10 @@ var v3Token = regexp.MustCompile(`[\pL\pN]+(?:[.,][0-9]+)?|[^\s]`)
 
 func v3Aligned(text string) []string {
 	s := strings.TrimSuffix(strings.TrimSpace(strings.ToLower(text)), ".")
+	return alignedWords(s)
+}
+
+func alignedWords(s string) []string {
 	s = strings.ReplaceAll(s, "санкт-петербург", "петербург")
 	words := v3Token.FindAllString(s, -1)
 	var result []string
@@ -182,10 +190,42 @@ func v3Aligned(text string) []string {
 	return result
 }
 func v3Equivalent(a, b string) bool {
+	return equivalentUsing(a, b, calendarAligned)
+}
+
+// Keep dates in their original positions. A generated date token cannot be
+// produced by the ordinary tokenizer, even from a literal "date:..." input.
+func calendarAligned(text string) []string {
+	s := strings.TrimSuffix(strings.Join(strings.Fields(strings.ToLower(text)), " "), ".")
+	var out []string
+	last := 0
+	for _, span := range calendarDate.FindAllStringIndex(s, -1) {
+		start, end := span[0], span[1]
+		if start < last || (start > 0 && s[start-1] != ' ') {
+			return nil
+		}
+		tokens, ok := factTokens(s[start:end])
+		if !ok || len(tokens) != 1 || !strings.HasPrefix(tokens[0], "date:") {
+			return nil
+		}
+		if strings.HasPrefix(s[end:], " года") {
+			end += len(" года")
+		}
+		if end < len(s) && !strings.ContainsRune(" ,;:", rune(s[end])) {
+			return nil
+		}
+		out = append(out, alignedWords(s[last:start])...)
+		out = append(out, tokens[0])
+		last = end
+	}
+	return append(out, alignedWords(s[last:])...)
+}
+
+func equivalentUsing(a, b string, align func(string) []string) bool {
 	if strings.ContainsAny(a+b, "?!") || !signedValuesMatch(a, b) || !signedValuesMatch(b, a) {
 		return false
 	}
-	x, y := v3Aligned(a), v3Aligned(b)
+	x, y := align(a), align(b)
 	if len(x) == 0 || len(x) != len(y) {
 		return false
 	}

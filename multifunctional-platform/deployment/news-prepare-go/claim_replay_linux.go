@@ -72,7 +72,7 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 	}
 	route := ReviewRoute{}
 	if selective {
-		route = policyRoute(m, d.Draft, present["repair.intent.json"] || present["repair.receipt.json"], client.v3)
+		route = replayRoute(m, d.Draft, present["repair.intent.json"] || present["repair.receipt.json"], client.v3, d.Route)
 	}
 	if d.Route.Mode == "manual" && route.Mode == "required" {
 		if len(d.Checks) != 1 || d.Checks[0] != "EDITOR_REVIEW_REQUIRED" {
