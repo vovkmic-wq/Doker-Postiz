@@ -1,11 +1,11 @@
 # Isolated CPU conversion/OPUS environment; do not install into the Hub environment.
-ctranslate2==4.8.3
-transformers==5.17.0
-torch==2.14.1+cpu
-sentencepiece==0.2.2
+ctranslate2==4.9.3
+transformers==5.27.1
+torch==2.16.0
+sentencepiece==0.2.3
 huggingface-hub==1.33.0
-sacremoses==0.1.1
-httpx==0.28.1
+sacremoses==0.2.0
+httpx==0.29.0
 sacrebleu==2.6.0
 # Обновляет хранилище доверия и в уже созданном изолированном окружении.
-certifi==2026.10.23
+certifi==2026.11.20
