@@ -127,6 +127,9 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 			candidates := []obj{{"channel": regionalChannel(t.Channel), "materials": []obj{material}}}
 			if op == "draft" {
 				candidates = []obj{selectiveDraftContext(m, parts, t.Channel)}
+				if candidates[0]["evidence_format"] == adjacentHint {
+					candidates = append(candidates, priorAdjacentContext(m, parts, t.Channel))
+				}
 				for _, hint := range []string{selectiveEvidenceFormat, previousFocusedFormat, legacySelectiveEvidenceFormat} {
 					prior := draftContext(m, parts, t.Channel)
 					prior["news_ru_draft_budget"].(map[string]int)["max_segments"] = 3
@@ -137,7 +140,7 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 			if t.Channel["geography"] != nil {
 				previous := obj{"channel": regionalChannel(t.Channel), "materials": []obj{material}}
 				if op == "draft" {
-					previous = selectiveDraftContext(m, parts, t.Channel)
+					previous = priorAdjacentContext(m, parts, t.Channel)
 				}
 				previous["channel"].(obj)["regional_scope"] = strings.TrimSpace(priorRegionalScope)
 				candidates = append(candidates, previous)

@@ -189,7 +189,7 @@ func (f *factSet) render(op, prompt string, meta obj) (string, error) {
 					return "", ErrAdmission
 				}
 				data["evidence_format"] = hint
-				if len(f.rows) == 1 && hint == selectiveEvidenceFormat && channelLead(f.source) != nil {
+				if len(f.rows) == 1 && (hint == selectiveEvidenceFormat || hint == adjacentHint) && channelLead(f.source) != nil {
 					if !validEvidenceHint(singleEvidenceFormat) {
 						return "", ErrAdmission
 					}

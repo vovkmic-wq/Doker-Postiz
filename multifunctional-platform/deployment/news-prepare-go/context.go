@@ -4,6 +4,8 @@ import (
 	_ "embed"
 	"maps"
 	"reflect"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -14,6 +16,25 @@ var focusedEvidence string
 
 //go:embed prompts/linked_facts_v2.md
 var linkedFactsV2 string
+
+//go:embed prompts/adjacent_evidence.md
+var adjacentEvidence string
+
+var adjacentHint = strings.TrimSpace(adjacentEvidence)
+var addressEnd = regexp.MustCompile(`(?i)(^|\s)д\.$`)
+var referredShare = regexp.MustCompile(`(?i)(на них|из них|на их долю|из этого числа)\s+[^.!?]{0,64}[0-9]`)
+
+func adjacentContext(parts map[string]string) bool {
+	// Normalize typography only for detection, never for a stored quote.
+	line := func(i int) string { return strings.Join(strings.Fields(parts[strconv.Itoa(i)]), " ") }
+	for i := 2; i <= len(parts); i++ {
+		next := line(i)
+		if referredShare.MatchString(next) || len(next) > 0 && next[0] >= '0' && next[0] <= '9' && addressEnd.MatchString(line(i-1)) {
+			return true
+		}
+	}
+	return false
+}
 
 //go:embed prompts/one_fact.md
 var oneFact string
@@ -51,6 +72,7 @@ var selectiveEvidenceFormat = strings.TrimSpace(linkedFactsV2)
 
 func validEvidenceHint(hint any) bool {
 	return hint == legacySelectiveEvidenceFormat ||
+		hint == adjacentHint && sha([]byte(adjacentHint)) == "b99be5892e155a31a9c21f40fcb0b2d1686ab3bcaaf21496f8868b82c891b963" ||
 		hint == singleEvidenceFormat && sha([]byte(singleEvidenceFormat)) == "cfe98df4fd35e7edbbf416ff66e90f203c0a311e1dce1f9e0bf38449e54d5f12" ||
 		hint == previousFocusedFormat && sha([]byte(previousFocusedFormat)) == "282ce16048df471005328b955afa275488b15013b1f17028e988733dc5a5fee1" ||
 		hint == selectiveEvidenceFormat && sha([]byte(selectiveEvidenceFormat)) == "9388d8c32ef4b6157b85b29010200c084d4a6f167356e7ffda521e1f2c40498d"
@@ -69,6 +91,17 @@ func selectiveDraftContext(m Material, parts map[string]string, channel map[stri
 	}
 	input["news_ru_draft_budget"].(map[string]int)["max_segments"] = 3
 	input["evidence_format"] = selectiveEvidenceFormat
+	if adjacentContext(parts) {
+		input["evidence_format"] = adjacentHint
+	}
+	return input
+}
+
+func priorAdjacentContext(m Material, parts map[string]string, channel obj) obj {
+	input := selectiveDraftContext(m, parts, channel)
+	if input["evidence_format"] == adjacentHint {
+		input["evidence_format"] = selectiveEvidenceFormat
+	}
 	return input
 }
 
