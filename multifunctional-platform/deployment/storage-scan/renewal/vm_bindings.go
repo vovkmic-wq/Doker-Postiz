@@ -61,7 +61,7 @@ func approvedImage(service string, original any) any {
 	case "news-prepare":
 		return "sha256:9d59a4c009f11f296af623623273cee402646ea200f1a3e62d6c125563161728"
 	case "news-poll-worker":
-		return "sha256:3a4d3daa8db5ec4860807be7c1a3e66d32e24b0db92c80ff21f82a6f6c4b2449"
+		return "sha256:658c0a05790c90adc62c98ba6f7a632fed74c67fc6cd76613df4aa218142a48c"
 	case "news-poll-admission-issuer":
 		return "sha256:4a305a1aa606a5bb48315f87efc9fe68e41069eedcd3e03ea1406055d4a8a5de"
 	}
