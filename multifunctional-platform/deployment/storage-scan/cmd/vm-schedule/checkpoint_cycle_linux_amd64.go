@@ -51,6 +51,14 @@ func inboxIdle(run checkpointExec) error {
 }
 
 func cycleGo(d decision, job string, probe bool) (err error) {
+	if !probe {
+		if d.Action != "start" {
+			return badRead
+		}
+		if e := renewal.WaitCapturePressure(context.Background()); e != nil {
+			return e
+		}
+	}
 	release, e := lockCycle(jobs)
 	if e != nil {
 		return e
@@ -62,6 +70,12 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 	}()
 	if e = inboxIdle(checkpointRun); e != nil {
 		return e
+	}
+	if !probe {
+		// The pre-lock wait can outlive the earlier maintenance check.
+		if e = maintenanceProbe(checkpointRun, os.Getpid()); e != nil {
+			return e
+		}
 	}
 	root, e := os.OpenRoot(rootPath)
 	if e != nil {
@@ -134,6 +148,9 @@ func cycleGo(d decision, job string, probe bool) (err error) {
 	}
 	proof := writerProof{}
 	startStates := dryWriterStates(raw)
+	if e = renewal.CheckCapturePressure(context.Background()); e != nil {
+		return e
+	}
 	e = withControlBarrier(cmd, count, func(rev int64, alive func() bool, stopped func() error) (failure error) {
 		if rev != expectedRevision+1 {
 			return badRead

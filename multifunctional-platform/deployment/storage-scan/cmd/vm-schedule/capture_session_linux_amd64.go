@@ -44,7 +44,7 @@ func captureNative(v renewal.VMInput, rev int64, cp, uuid string, alive func() b
 		if err := guard(); err != nil {
 			return err
 		}
-		if err := renewal.WaitCapturePressure(pre); err != nil {
+		if err := renewal.CheckCapturePressure(pre); err != nil {
 			return err
 		}
 		if err := guard(); err != nil {
@@ -76,6 +76,9 @@ func captureNative(v renewal.VMInput, rev int64, cp, uuid string, alive func() b
 				return nil, err
 			}
 			evidence, output, err := session.Run(ctx, check, stopped, after, func() error {
+				if err := renewal.CheckCapturePressure(ctx); err != nil {
+					return err
+				}
 				if err := arm(); err != nil {
 					return err
 				}
