@@ -1,8 +1,20 @@
 from hashlib import sha256
 
 ORIGINAL = "9da6882fed27ca9acfd4be2a8e8c723b41854c4ede9bf6253394231c10282132"
-RSS_IMAGE = "sha256:658c0a05790c90adc62c98ba6f7a632fed74c67fc6cd76613df4aa218142a48c"
+RSS_IMAGE = "sha256:4dbdfa10d0dd92af945f656354b7ae29dbe5304f6256ff2f218b6f1b8cec879c"
 RSS_RUNTIME = "fcd1231c1fc73e4346d9f394b864d3662365f1851e0b916798a25b01f6d8b514"
+STAGING_ORIGINAL = "1d3f8139f15033fc175aad6d1f6329481f9770467df495d417ba929d43f90639"
+STAGING_IMAGE = "sha256:5e6f87e1694b1e7f1d2da985664ffddc1b640ecbc6b54db93fcdb756242b9881"
+
+
+def render_staging(original: bytes) -> bytes:
+    """Rebind only the previous staging image. Never run the maintenance job."""
+    marker = f"img='{STAGING_IMAGE}'".encode()
+    if sha256(original).hexdigest() != STAGING_ORIGINAL or original.count(marker) != 1:
+        raise ValueError("NEWS_STAGING_BASE_CHANGED")
+    candidate = original.replace(marker, f"img='{RSS_IMAGE}'".encode())
+    compile(candidate, "news113-rss-staging", "exec")
+    return candidate
 
 
 def render(original: bytes) -> bytes:

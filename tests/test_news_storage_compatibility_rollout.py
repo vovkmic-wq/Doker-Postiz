@@ -14,6 +14,20 @@ rollout = run_path(str(MODULE))
 render = rollout["render"]
 
 
+def test_staging_image_replacement_keeps_both_guards(monkeypatch):
+    source = (
+        b"img='sha256:" + b"a" * 64 + b"'\nassert current()==img\nlock()\nassert current()==img\n"
+    )
+    update = rollout["render_staging"]
+    monkeypatch.setitem(update.__globals__, "STAGING_ORIGINAL", sha256(source).hexdigest())
+    monkeypatch.setitem(update.__globals__, "STAGING_IMAGE", "sha256:" + "a" * 64)
+    result = update(source)
+    assert result == source.replace(b"a" * 64, rollout["RSS_IMAGE"][7:].encode())
+    for changed in (source + b"# changed", result, source.replace(b"lock()", b"pass")):
+        with pytest.raises(ValueError, match="NEWS_STAGING_BASE_CHANGED"):
+            update(changed)
+
+
 def test_refuse_unpinned_checker():
     with pytest.raises(ValueError, match="NEWS_COMPATIBILITY_BASE_CHANGED"):
         render(b"untrusted")

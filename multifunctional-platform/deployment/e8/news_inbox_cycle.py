@@ -11,7 +11,7 @@ import news_auto_policy as policy
 
 HERE = Path(__file__).resolve().parent
 
-IMAGE = "sha256:6c8f6df0e7a50bb6deaa45f58d4e82f914956598423af06461b184dfd2eaf6df"
+IMAGE = "sha256:fd64580cb061842784f01723bc6a5c6672752d95c2f608e3302ab2ec9dbbbf27"
 GO_IMAGE = "sha256:9d59a4c009f11f296af623623273cee402646ea200f1a3e62d6c125563161728"
 POLL = "news-ru-vm113-live-rss-news-poll-worker-1"
 NETWORKS = {
