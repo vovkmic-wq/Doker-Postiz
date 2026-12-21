@@ -125,25 +125,29 @@ class _RelaySourceHTTP:
     """Keep HTTPS verification on the original hostname over a private socket."""
 
     def __init__(self, route: dict[str, Any]):
+        self.urls = route["urls"]
+        self.host = route["host"]
+        self.address = route["address"]
+        self.socket_path = route["socket_path"]
+        self.max_preview_links = route.get("max_preview_links", False)
+        self.current_posts = {}
+        self.http = None
+        self.closed = False
+
+    def _open(self):
         import httpx
         from max_postiz_agent.network import SafeHTTP
 
-        urls = route["urls"]
-        host = route["host"]
-        address = route["address"]
-        socket_path = route["socket_path"]
-        self.urls = urls
-        self.host = host
-        self.max_preview_links = route.get("max_preview_links", False)
-        self.current_posts = {}
+        # Keep the resolver independent of the client that owns it.
+        expected_host, address = self.host, self.address
 
         def resolver(host, port, **_kwargs):
-            if host != self.host or port != 443:
+            if host != expected_host or port != 443:
                 raise OSError("NEWS_SOURCE_RELAY_DESTINATION_DENIED")
             return [(None, None, None, None, (str(address), port))]
 
         self.http = SafeHTTP(
-            redirects=0, resolver=resolver, transport=httpx.HTTPTransport(uds=str(socket_path), trust_env=False),
+            redirects=0, resolver=resolver, transport=httpx.HTTPTransport(uds=str(self.socket_path), trust_env=False),
         )
 
         self.http.client.headers["Accept-Encoding"] = "identity"
@@ -167,8 +171,10 @@ class _RelaySourceHTTP:
     def get(self, url, headers=None):
         from max_postiz_agent.config import AgentError
 
-        if url not in self.urls and url not in self.current_posts.get(url.rpartition("/")[0], ()):
+        if self.closed or (url not in self.urls and url not in self.current_posts.get(url.rpartition("/")[0], ())):
             raise AgentError("NEWS_SOURCE_RELAY_URL_DENIED")
+        if self.http is None:
+            self._open()
         if not self.max_preview_links or url not in self.urls:
             return self.http.get(url, headers)
         from news_public_channel import _preview
@@ -187,7 +193,11 @@ class _RelaySourceHTTP:
         return result
 
     def close(self):
-        self.http.close()
+        self.closed = True
+        self.current_posts.clear()
+        if self.http is not None:
+            self.http.close()
+            self.http = None
 
 
 class _RelaySourceRoutes:

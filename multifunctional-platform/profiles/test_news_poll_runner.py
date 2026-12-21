@@ -11,6 +11,48 @@ import pytest
 from news_poll_runner import _source_http, _validate_runtime, main, reconcile_poll_once, run_cycle
 
 
+def test_relay_tls_only_for_requested_route(monkeypatch):
+    import gc
+    import weakref
+    import httpx
+    import news_poll_runner as runner
+    from max_postiz_agent.config import AgentError
+
+    opened = []
+
+    def transport(**kwargs):
+        opened.append(kwargs["uds"])
+        return httpx.MockTransport(lambda request: httpx.Response(200, content=b"ok"))
+
+    monkeypatch.setattr(httpx, "HTTPTransport", transport)
+    url = "https://feed.example.org/rss"
+    route = dict(host="feed.example.org", urls={url}, address="93.184.216.34", socket_path="/run/first")
+    monkeypatch.setattr(runner, "_parse_relay_policy", lambda _: [
+        dict(route, fallback=dict(route, socket_path="/run/second")),
+    ])
+    for _ in range(66):
+        runner._RelaySourceRoutes(b"policy").close()
+    client = runner._RelaySourceRoutes(b"policy")
+    with pytest.raises(AgentError):
+        client.get(url + "?other")
+    assert not opened
+    enabled = gc.isenabled()
+    gc.disable()
+    try:
+        ref = weakref.ref(client.relays[0])
+        assert client.get(url)[1] == client.get(url)[1] == b"ok"
+        assert opened == ["/run/first"]
+        client.close()
+        with pytest.raises(AgentError, match="NEWS_SOURCE_RELAY_URL_DENIED"):
+            client.get(url)
+        assert opened == ["/run/first"]
+        del client
+        assert ref() is None
+    finally:
+        if enabled:
+            gc.enable()
+
+
 def test_source_http_refuses_redirect_before_requesting_target(monkeypatch):
     import httpx
     from max_postiz_agent import network
