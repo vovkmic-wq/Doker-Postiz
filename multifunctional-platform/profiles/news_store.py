@@ -514,6 +514,7 @@ def _row_to_history(row: tuple[Any, ...]) -> dict[str, Any]:
         "external_id": row[3], "url": row[4], "title": row[5], "text": row[6],
         "text_hash": row[7], "published_at": row[8], "updated_at": row[9],
         "publisher_group": row[10], "publisher_group_evidence_hash": row[11],
+        "gate_accepted": row[12], "decision": row[13],
     }
 
 
@@ -522,7 +523,7 @@ def _history(cursor, instance_id: str, candidate: dict[str, Any]) -> list[dict[s
     published_at = float(candidate["published_at"])
     cursor.execute(
         "SELECT event_id, observation_id, source_id, external_id, canonical_url, title, body, "
-        "text_hash, published_at, updated_at, publisher_group, publisher_group_evidence_hash "
+        "text_hash, published_at, updated_at, publisher_group, publisher_group_evidence_hash, gate_accepted, decision "
         "FROM editorial_news.observations "
         "WHERE instance_id=%s AND (canonical_url=%s OR (source_id=%s AND external_id=%s)) "
         "ORDER BY received_at DESC LIMIT %s",
@@ -531,7 +532,7 @@ def _history(cursor, instance_id: str, candidate: dict[str, Any]) -> list[dict[s
     direct = [_row_to_history(row) for row in cursor.fetchall()]
     cursor.execute(
         "SELECT event_id, observation_id, source_id, external_id, canonical_url, title, body, "
-        "text_hash, published_at, updated_at, publisher_group, publisher_group_evidence_hash "
+        "text_hash, published_at, updated_at, publisher_group, publisher_group_evidence_hash, gate_accepted, decision "
         "FROM editorial_news.observations "
         "WHERE instance_id=%s AND published_at BETWEEN %s AND %s "
         "ORDER BY received_at DESC LIMIT %s",

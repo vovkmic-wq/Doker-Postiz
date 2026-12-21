@@ -1405,3 +1405,7 @@ checks do not establish that uncooperative writers were absent. This offline
 tool does not sign owner-generation receipts, authorize a runtime, deploy, or
 establish production readiness. Windows synthetic tests stub the POSIX archive
 verifier; the actual artifact read-back integration test is POSIX-only.
+
+## Сверка сводок разных площадок
+
+До создания второго задания NEWS RU проверять короткие сводки RSS и Telegram либо MAX о пожаре в подвале с пострадавшим мужчиной в одном районе в пределах 30 минут. Если первое событие прошло входной отбор, но данных для точного сопоставления недостаточно, сохранить второе наблюдение с решением ambiguous_cluster_review и причиной POSSIBLE_CROSS_PLATFORM_INCIDENT, без нового event_id. Не менять подтверждённые совпадения и историю. Идентификаторы связанных записей возвращаются в плане, отдельная таблица связей не создаётся.

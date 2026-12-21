@@ -421,6 +421,47 @@ def test_postgres_long_russian_original_replay(pg_connection):
     assert replay["decision"] == "duplicate" and not replay["persisted"]
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_postgres_possible_incident_not_second_event(pg_connection, reverse):
+    from copy import deepcopy
+    from news_store import _record_validated_candidate
+
+    p = profile("news-incident-fixture")
+    p["topics"]["include"] = ["районе"]
+    p["sources"][0]["enabled"] = True
+    channel = deepcopy(p["sources"][0])
+    channel.update(source_id="source-b", kind="max", url="https://max.ru/example")
+    p["sources"].append(channel)
+    items = [
+        candidate(title="В Курортном районе Петербурга мужчина пострадал при пожаре",
+                  text="Возгорание возникло в подвальном помещении.", language="ru"),
+        candidate(source_id="source-b", url="https://max.ru/example/1",
+                  title="Во время пожара в Курортном районе пострадал человек",
+                  text="В подвале дома на улице Тестовой произошёл пожар. Пострадал мужчина.",
+                  language="ru"),
+    ]
+    if reverse:
+        items.reverse()
+    for attempt in range(2):
+        for i, item in enumerate(items):
+            result = _record_validated_candidate(pg_connection, profile=p, candidate=item)
+            if attempt:
+                assert not result["persisted"]
+            elif i:
+                assert "EVENT_REQUIRES_REVIEW" in result["preparation_blockers"]
+                assert not result["eligible_for_preparation"]
+            else:
+                assert result["gate"]["accepted"]
+                assert result["preparation_blockers"] == ["PROFILE_NOT_ACTIVE"]
+        rows = pg_connection.execute(
+            "SELECT decision, event_id, canonical_url FROM editorial_news.observations WHERE instance_id=%s",
+            (p["instance_id"],),
+        ).fetchall()
+        assert len(rows) == 2 and {r[2] for r in rows} == {item["url"] for item in items}
+        assert {r[0] for r in rows} == {"new_event", "ambiguous_cluster_review"}
+        assert sum(r[1] is not None for r in rows) == 1
+
+
 def test_postgres_public_channels_and_rss_one_event(pg_connection):
     from copy import deepcopy
     from datetime import UTC, datetime

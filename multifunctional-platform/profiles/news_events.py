@@ -88,6 +88,30 @@ def _messenger_lead(title: str, text: str) -> str:
     return lead
 
 
+def _fire_brief_key(title: str, body: str) -> tuple[str, bool, str] | None:
+    """Flag a possible short bulletin, never assert identity from a district alone."""
+    if "пожар" not in title or "пострадал" not in title:
+        return None
+    areas = re.findall(r"\bв ([а-яё]+) районе\b", title)
+    if len(areas) != 1 or not re.search(r"\bпожар(?:е|а)?\b", title):
+        return None
+    text = title + " " + body
+    if (not re.search(r"\bподвал(?:е|а|ьном|ьного)?\b", body)
+            or not re.search(r"\b(?:пострадал (?:один )?мужчина|мужчина пострадал)\b", text)
+            or re.search(r"\b(?:не пострадал|без|никто|повтор\w*|другой|второй|женщин\w*|"
+                         r"реб[её]нок|погиб\w*|пострадали|вчера|завчера)\b", text)):
+        return None
+    # One side must be a short, address-free alert. Never infer that two
+    # explicitly located incidents match merely because their district does.
+    brief = (len(body) <= 100 and not re.search(
+        r"\d|\b(?:ул|улиц\w*|д|дом\w*|проспект\w*|переул\w*|шоссе|набережн\w*|"
+        r"ночью|утром|вечером|дн[её]м)\b", text))
+    places = set(re.findall(r"\bв (зеленогорске|сестрорецке|репино|комарово|песочном|солнечном)\b", text))
+    if len(places) > 1:
+        return None
+    return areas[0], brief, next(iter(places), "")
+
+
 def plan_news_observation(
     profile: dict[str, Any], history: list[dict[str, Any]], candidate: dict[str, Any], *,
     cluster_window_seconds: int = CLUSTER_WINDOW_SECONDS,
@@ -161,6 +185,17 @@ def plan_news_observation(
     }
 
     matches: list[tuple[dict[str, Any], str, float]] = []
+    possible_incidents = []
+    incident_key = None
+    incident_peers = set()
+    kind = source.get("kind")
+    if (profile["profile"] == "news" and kind in ("rss", "max", "telegram")
+            and similarity_threshold <= SIMILARITY_THRESHOLD):
+        incident_key = _fire_brief_key(normalized["title"], normalized["text"])
+        if incident_key:
+            peer_kinds = ("max", "telegram") if kind == "rss" else ("rss",)
+            incident_peers = {row["source_id"] for row in profile["sources"]
+                              if row.get("kind") in peer_kinds}
     # У зеркал Telegram и MAX длинное продолжение может снизить сходство
     # полного текста. Совпадение начала связывает события, но не издателей.
     other_kind = {"telegram": "max", "max": "telegram"}.get(source.get("kind"))
@@ -202,6 +237,14 @@ def plan_news_observation(
               and title.strip() == prior_title.strip()
               and lead == _messenger_lead(prior_title, prior_text)):
             matches.append((prior, "messenger_mirror", similarity))
+        elif (incident_key and same_published_window and prior.get("source_id") in incident_peers
+              and prior.get("event_id") and prior.get("observation_id")
+              and prior.get("gate_accepted") is True and prior.get("decision") == "new_event"
+              and abs(published_at - prior["published_at"]) <= 1800):
+            other = _fire_brief_key(prior_norm["title"], prior_norm["text"])
+            if (other and incident_key[0] == other[0] and (incident_key[1] or other[1])
+                    and not (incident_key[2] and other[2] and incident_key[2] != other[2])):
+                possible_incidents.append(prior["observation_id"])
 
     event_ids = {row[0]["event_id"] for row in matches if row[0]["event_id"] is not None}
     if len(event_ids) > 1 or any(row[0]["event_id"] is None for row in matches):
@@ -209,6 +252,11 @@ def plan_news_observation(
                 "event_id": None, "observation": observation, "related_observation_ids":
                 sorted(row[0].get("observation_id", "") for row in matches)}
 
+    if not matches and possible_incidents:
+        return {"decision": "ambiguous_cluster_review",
+                "reason_codes": ["POSSIBLE_CROSS_PLATFORM_INCIDENT"],
+                "event_id": None, "observation": observation,
+                "related_observation_ids": sorted(set(possible_incidents))}
     if not matches:
         event_id = "event-" + _sha256(url + "\0" + text_hash)[:32]
         return {"decision": "new_event", "reason_codes": ["NO_EXISTING_EVENT_MATCH"],
