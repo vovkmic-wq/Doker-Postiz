@@ -258,6 +258,12 @@ func (w Worker) Prepare(ctx context.Context, t Task) error {
 	repaired := false
 	if native && c.numericEvidence && e != nil && (c.linked || e.Error() == "NEWS_RU_SENTENCE_COPIED") {
 		if input, idx := repairPlan(t.Source, answer, v3); idx >= 0 {
+			// A link-only request needs the original fragments. A facts-only
+			// writer may not receive them, even as a repair. Keep the refusal
+			// before recording an attempt which cannot be executed.
+			if c.facts != nil && input["failure"] == linkConflict {
+				return reject(e.Error())
+			}
 			replacement, err := call(Writer, "repair", input)
 			if err != nil {
 				return err

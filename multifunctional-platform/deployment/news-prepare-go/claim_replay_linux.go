@@ -97,6 +97,7 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 	steps := operations
 	repair := present["repair.intent.json"] || present["repair.receipt.json"]
 	var original Raw
+	var numericConfirmation bool
 	batch := true
 	if repair {
 		if (route.Mode == "skipped" && !client.v3) || !client.numericEvidence {
@@ -220,12 +221,19 @@ func replayClaim(ctx context.Context, root, id string, client *OpenCode, t Task,
 					return Reconcile
 				}
 				inputs["repair"] = v
+				numericConfirmation = v["confirm_numeric_link"] == true
 				original = aligned
 			} else if !reflect.DeepEqual(a, d.Answer) {
 				return Reconcile
 			}
 		case "repair":
-			a, ok := versionedRepairResult(m, original, raw, client.v3, batch)
+			var a Raw
+			var ok bool
+			if numericConfirmation {
+				a, ok = confirmNumericLink(m, original, raw)
+			} else {
+				a, ok = versionedRepairResult(m, original, raw, client.v3, batch)
+			}
 			if !ok || !reflect.DeepEqual(a, d.Answer) {
 				return Reconcile
 			}

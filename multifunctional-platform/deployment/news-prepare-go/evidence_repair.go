@@ -143,7 +143,13 @@ func currentRepair(m Material, a Raw, v3 bool) (obj, int, Raw) {
 	if !v3 || a.Links == nil || len(a.Segments) > 3 {
 		return plan, idx, a
 	}
-	if _, err := projectCurrent(m, a, true); err == nil || err.Error() != "NEWS_RU_SENTENCE_COPIED" {
+	_, failure := projectCurrent(m, a, true)
+	if failure == quoteErr {
+		if proposal, pos, candidate := numericReference(m, a); proposal != nil {
+			return proposal, pos, candidate
+		}
+	}
+	if failure == nil || failure.Error() != "NEWS_RU_SENTENCE_COPIED" {
 		return plan, idx, a
 	}
 	b, _ := positionalLinks(a, true)
@@ -271,7 +277,10 @@ func applyRepair(m Material, a Raw, raw []byte) (Raw, bool) {
 }
 
 func repairResult(m Material, a Raw, raw []byte, v3 bool) (Raw, bool) {
-	_, _, aligned := currentRepair(m, a, v3)
+	plan, _, aligned := currentRepair(m, a, v3)
+	if plan["confirm_numeric_link"] == true {
+		return confirmNumericLink(m, aligned, raw)
+	}
 	return versionedRepairResult(m, aligned, raw, v3, true)
 }
 
