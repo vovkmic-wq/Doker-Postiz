@@ -3,6 +3,7 @@ package renewal
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -71,7 +72,14 @@ func awaitRestoreCapacity(left *time.Duration, sample func() error, sleep func(t
 	}
 }
 
-func restoreAll(ctx context.Context, req document, archive, pin, work string, recheck func() error, now func() time.Time) ([]byte, error) {
+func restoreAll(ctx context.Context, req document, archive, pin, work string, recheck func() error, now func() time.Time) (result []byte, failure error) {
+	// Only fixed stage names go to the journal. Never log child output or paths.
+	stage := "archive"
+	defer func() {
+		if failure != nil {
+			fmt.Fprintln(os.Stderr, "NEWS_RESTORE_STAGE_FAILED", stage)
+		}
+	}()
 	ctx, cancel := context.WithTimeout(ctx, 1200*time.Second)
 	defer cancel()
 	ready := func() error {
@@ -104,6 +112,7 @@ func restoreAll(ctx context.Context, req document, archive, pin, work string, re
 	mark := func(key string) { verified[key], _ = facts[key][restoreReceiptField(key)].(string) }
 	pg := object(req["postgres"])
 	for _, group := range []string{"news", "control", "postiz"} {
+		stage = group
 		if e := ready(); e != nil {
 			return nil, e
 		}
@@ -133,6 +142,7 @@ func restoreAll(ctx context.Context, req document, archive, pin, work string, re
 			mark(group + "-" + strconv.Itoa(i))
 		}
 	}
+	stage = "redis"
 	if e := ready(); e != nil {
 		return nil, e
 	}
@@ -142,6 +152,7 @@ func restoreAll(ctx context.Context, req document, archive, pin, work string, re
 	}
 	mark("redis")
 	for _, id := range []string{"hourly-articles", "logs", "media", "state", "uploads", "elastic-repo"} {
+		stage = id
 		if e := ready(); e != nil {
 			return nil, e
 		}
@@ -163,6 +174,7 @@ func restoreAll(ctx context.Context, req document, archive, pin, work string, re
 		}
 		mark(id)
 	}
+	stage = "receipts"
 	if e := recheck(); e != nil {
 		return nil, e
 	}

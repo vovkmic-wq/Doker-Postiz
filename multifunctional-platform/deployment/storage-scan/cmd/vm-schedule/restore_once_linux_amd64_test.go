@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"news113/storage-scan/renewal"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -12,7 +14,7 @@ func TestRestoreOnce(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("requires root to verify VM file ownership")
 	}
-	for _, mode := range []string{"ok", "lost", "partial", "pending", "race", "tamper", "generation", "stale", "existing", "swap", "job_swap", "crash"} {
+	for _, mode := range []string{"ok", "lost", "pressure", "partial", "pending", "race", "tamper", "generation", "stale", "existing", "swap", "job_swap", "crash"} {
 		t.Run(mode, func(t *testing.T) {
 			cp, v, _, _ := syntheticRecovery()
 			must := func(e error) {
@@ -46,6 +48,8 @@ func TestRestoreOnce(t *testing.T) {
 					return nil, e
 				}
 				switch mode {
+				case "pressure":
+					return nil, errors.Join(renewal.ErrRestorePressure, errors.New("private output"))
 				case "lost":
 					return nil, badRead
 				case "partial":
@@ -92,6 +96,12 @@ func TestRestoreOnce(t *testing.T) {
 				go func() { defer wg.Done(); second = invoke() }()
 			}
 			first := invoke()
+			if mode == "pressure" && (first == nil || first.Error() != "RESTORE_RECONCILIATION_REQUIRED\nSTORAGE_RESTORE_RESOURCE_PRESSURE" || !errors.Is(first, renewal.ErrRestorePressure)) {
+				t.Fatal(first)
+			}
+			if mode == "lost" && first != restoreUnknown {
+				t.Fatal(first)
+			}
 			wg.Wait()
 			if mode == "race" && (first == nil) == (second == nil) {
 				t.Fatal(first, second)

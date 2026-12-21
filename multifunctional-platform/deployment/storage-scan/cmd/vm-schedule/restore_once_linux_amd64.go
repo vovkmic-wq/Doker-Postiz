@@ -28,6 +28,10 @@ func restoreFile(d *os.File, name string, data []byte) error {
 // A marker is durable before invoking any restore tool. After a crash even a
 // complete pair is held for reconciliation until verified.json was committed.
 func restoreOnce(job, folder, cp string, pending, policy, prior []byte, recheck func() error, run func() ([]byte, error)) error {
+	return restoreAttempt(job, folder, cp, pending, policy, prior, recheck, run, nil)
+}
+
+func restoreAttempt(job, folder, cp string, pending, policy, prior []byte, recheck func() error, run func() ([]byte, error), retry *restoreRetry) error {
 	if !cpName.MatchString(cp) || switchObject(pending)["checkpoint"] != cp || recheck == nil || run == nil {
 		return badRead
 	}
@@ -70,9 +74,9 @@ func restoreOnce(job, folder, cp string, pending, policy, prior []byte, recheck 
 	if e = check(); e != nil {
 		return e
 	}
-	for _, name := range []string{"restore-started.json", "restore-started-after-preflight.json", "backup.json", "restore.json", "restore-preflight-failure-readback.json", "verified.json"} {
+	for _, name := range []string{"restore-started-after-preflight.json", "backup.json", "restore.json", "restore-result.json", "restore-preflight-failure-readback.json", "verified.json", "archive-verified.json"} {
 		dir := d
-		if name == "verified.json" {
+		if name == "verified.json" || name == "archive-verified.json" {
 			dir = j
 		}
 		if _, err := journalRead(dir, name, true); !errors.Is(err, syscall.ENOENT) {
@@ -80,20 +84,58 @@ func restoreOnce(job, folder, cp string, pending, policy, prior []byte, recheck 
 		}
 	}
 	marker, _ := json.Marshal(map[string]string{"checkpoint": cp, "state": "started"})
-	// Either directory may be replaced during recovery. The independent job
-	// marker must survive a replacement of the checkpoint directory.
-	if e = restoreFile(j, "restore-attempt.json", marker); e != nil {
-		return restoreUnknown
-	}
-	if e = restoreFile(d, "restore-started.json", marker); e != nil {
-		return restoreUnknown
+	if retry != nil {
+		if e = retry.validate(j, d, marker); e != nil {
+			return e
+		}
+		if retry.probe {
+			return check()
+		}
+		if e = restoreFile(j, "restore-recheck-attempt.json", retry.record); e != nil {
+			return restoreUnknown
+		}
+		if e = restoreFile(d, "restore-recheck-started.json", retry.record); e != nil {
+			return restoreUnknown
+		}
+		previous := check
+		check = func() error {
+			if e := previous(); e != nil {
+				return e
+			}
+			return retry.readback(j, d, marker)
+		}
+	} else {
+		if _, err := journalRead(d, "restore-started.json", true); !errors.Is(err, syscall.ENOENT) {
+			return restoreUnknown
+		}
+		// Either directory may be replaced during recovery. The independent job
+		// marker must survive a replacement of the checkpoint directory.
+		if e = restoreFile(j, "restore-attempt.json", marker); e != nil {
+			return restoreUnknown
+		}
+		if e = restoreFile(d, "restore-started.json", marker); e != nil {
+			return restoreUnknown
+		}
 	}
 	if e = check(); e != nil {
 		return e
 	}
 	raw, e := run()
 	if e != nil {
+		if retry != nil {
+			// A missing outcome leaves both attempt markers in place.
+			// Never expose raw Docker/DB output through the CLI.
+			_ = retry.outcome(j, "failed", e)
+		}
+		if errors.Is(e, renewal.ErrRestorePressure) {
+			return errors.Join(restoreUnknown, renewal.ErrRestorePressure)
+		}
 		return restoreUnknown
+	}
+	if retry != nil {
+		if e = retry.outcome(j, "returned", nil); e != nil {
+			return restoreUnknown
+		}
 	}
 	backup, receipt, e := renewal.ParseRestoreOutput(raw, policy, cp)
 	if e != nil {
