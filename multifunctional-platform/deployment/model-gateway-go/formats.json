@@ -1,0 +1,214 @@
+{
+  "review": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "news_reviewer",
+      "strict": true,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "verified": {
+                "type": "boolean"
+              },
+              "issues": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "verified",
+              "issues"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "language": {
+                "enum": [
+                  "ru",
+                  "non_ru",
+                  "mixed",
+                  "uncertain"
+                ]
+              },
+              "confidence": {
+                "type": "number"
+              },
+              "reason_code": {
+                "enum": [
+                  "RU_CONFIRMED",
+                  "NON_RUSSIAN",
+                  "MIXED",
+                  "UNCERTAIN"
+                ]
+              }
+            },
+            "required": [
+              "language",
+              "confidence",
+              "reason_code"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "2": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "news_short_draft",
+      "strict": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "segments": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "evidence_id": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "text",
+                "evidence_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "decision": {
+            "enum": [
+              "accept",
+              "review",
+              "reject"
+            ]
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "payload": {
+            "type": "object",
+            "properties": {
+              "optional_trailing_segments": {
+                "enum": [
+                  0,
+                  1,
+                  2
+                ]
+              }
+            },
+            "required": [
+              "optional_trailing_segments"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "title",
+          "segments",
+          "decision",
+          "reason_codes",
+          "confidence",
+          "payload"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "4": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "news_short_draft",
+      "strict": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "segments": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "evidence_id": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "text",
+                "evidence_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "decision": {
+            "enum": [
+              "accept",
+              "review",
+              "reject"
+            ]
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "payload": {
+            "type": "object",
+            "properties": {
+              "optional_trailing_segments": {
+                "enum": [
+                  0,
+                  1,
+                  2
+                ]
+              }
+            },
+            "required": [
+              "optional_trailing_segments"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "title",
+          "segments",
+          "decision",
+          "reason_codes",
+          "confidence",
+          "payload"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

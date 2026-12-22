@@ -1,0 +1,11 @@
+[Unit]
+Description=Check NEWS RU messenger activation every five minutes
+
+[Timer]
+OnActiveSec=15s
+OnUnitInactiveSec=5min
+AccuracySec=5s
+Unit=news113-inbox.service
+
+[Install]
+WantedBy=timers.target

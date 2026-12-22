@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for a new eligible NEWS RU release on VM113
+
+[Timer]
+OnActiveSec=20s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=news113-auto.service
+
+[Install]
+WantedBy=timers.target

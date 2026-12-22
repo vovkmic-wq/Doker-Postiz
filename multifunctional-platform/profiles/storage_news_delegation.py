@@ -117,6 +117,11 @@ def _expect_pins(mandate, renewal, *, context, owner_key, verifier_key, archive,
     }, max(backup_at, restore_at), expires, proof["backup_due"]
 
 
+def _lifetime(mandate: dict) -> timedelta:
+    """Only verified owner mandates can extend the legacy interval."""
+    return timedelta(seconds=mandate.get("delegation_ttl_seconds", mandate["interval_seconds"]))
+
+
 def verify_delegated_cycle_pins(
     document: dict, *, mandate: dict, renewal: dict, context: DelegationContext,
     owner_key, verifier_key, archive: Path, backup: bytes, restore: bytes, now: datetime,
@@ -135,7 +140,7 @@ def verify_delegated_cycle_pins(
     issued = _time(document["issued_at"], "STORAGE_DELEGATION_TIME_INVALID")
     expires = _time(document["expires_at"], "STORAGE_DELEGATION_TIME_INVALID")
     if not evidence_at <= issued <= now < expires <= min(
-            deadline, issued + timedelta(seconds=mandate["interval_seconds"])):
+            deadline, issued + _lifetime(mandate)):
         raise ValueError("STORAGE_DELEGATION_TIME_INVALID")
     return {key: document[key] for key in ("sequence", "pins", "policy_key_id")} | {
         "manifest_sha256": _digest(document),
@@ -155,7 +160,7 @@ def build_delegated_cycle_pins(
         raise ValueError("STORAGE_DELEGATION_RENEWAL_STALE")
     if signer.public_key().public_bytes_raw() != verifier_key.public_bytes_raw():
         raise ValueError("STORAGE_DELEGATION_SIGNER_MISMATCH")
-    expires = min(deadline, now + timedelta(seconds=mandate["interval_seconds"]))
+    expires = min(deadline, now + _lifetime(mandate))
     expected.update(issued_at=_utc(now), expires_at=_utc(expires))
     return {**expected, "signature": {
         "algorithm": "Ed25519", "key_id": _VERIFIER,

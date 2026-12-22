@@ -1,0 +1,21 @@
+[Unit]
+Description=NEWS RU renewal deadline monitor
+[Service]
+Type=oneshot
+RuntimeDirectory=news113-renewal-watch
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/local/libexec/news113-watch-818cd53f --monitor
+TimeoutStartSec=15
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+UMask=0077
+MemoryMax=96M
+CPUQuota=10%
+StandardOutput=journal
+SyslogLevelPrefix=yes

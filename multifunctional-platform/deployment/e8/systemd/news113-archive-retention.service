@@ -1,0 +1,12 @@
+[Unit]
+Description=VM113 NEWS archive retention (age and high-water cleanup)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/news113-archive-retention
+Environment=NEWS_ARCHIVE_RETENTION_DAYS=14
+Environment=NEWS_ARCHIVE_HIGH_PCT=80
+Environment=NEWS_ARCHIVE_TARGET_PCT=70
+Nice=10
+IOSchedulingClass=idle

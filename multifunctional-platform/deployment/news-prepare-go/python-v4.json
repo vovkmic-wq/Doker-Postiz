@@ -1,0 +1,375 @@
+[
+  {
+    "allowed_operations": [
+      "new_collection",
+      "new_preparation",
+      "new_send"
+    ],
+    "approval": {
+      "approval_record_sha256": "d36da8fc4fb6521c36d130018a559769fa9ff8787565e34aa4d5bf6d68e84456",
+      "approval_ref": "fixture-ref",
+      "approved_at": "2026-11-28T12:00:00Z",
+      "approved_by": "fixture-reviewer",
+      "decision_id": "fixture-decision",
+      "window_exception": "vm113-news-ru-short-control-window-v1",
+      "window_journal_sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    "backup_max_age_seconds": 86400,
+    "continuity_mode": "verified_news_renewals",
+    "data_classes": [
+      {
+        "archive_after_days": 60,
+        "archive_allowed": true,
+        "archive_retention_days": 365,
+        "auto_expire": false,
+        "class_id": "raw",
+        "dedupe_keys_hot": true,
+        "hot_retention_days": 30,
+        "locations": [
+          {
+            "kind": "table",
+            "reference": "editorial_news.observations"
+          },
+          {
+            "kind": "path",
+            "reference": "/srv/news/raw"
+          }
+        ],
+        "max_hot_bytes": 10000,
+        "owner": "news",
+        "protected_states": [
+          "sending",
+          "unknown",
+          "quarantine",
+          "disputed"
+        ],
+        "restore_procedure": "restore by stable observation ID and verify SHA-256"
+      }
+    ],
+    "instance_id": "news-ru-production-vm113",
+    "mandate": {
+      "components": [
+        "news"
+      ],
+      "instance_id": "news-ru-production-vm113",
+      "interval_seconds": 60,
+      "rules": {
+        "allowed_operations": [
+          "new_collection",
+          "new_preparation",
+          "new_send"
+        ],
+        "backup_max_age_seconds": 86400,
+        "baseline_manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "data_classes": [
+          {
+            "archive_after_days": 60,
+            "archive_allowed": true,
+            "archive_retention_days": 365,
+            "auto_expire": false,
+            "class_id": "raw",
+            "dedupe_keys_hot": true,
+            "hot_retention_days": 30,
+            "locations": [
+              {
+                "kind": "table",
+                "reference": "editorial_news.observations"
+              },
+              {
+                "kind": "path",
+                "reference": "/srv/news/raw"
+              }
+            ],
+            "max_hot_bytes": 10000,
+            "owner": "news",
+            "protected_states": [
+              "sending",
+              "unknown",
+              "quarantine",
+              "disputed"
+            ],
+            "restore_procedure": "restore by stable observation ID and verify SHA-256"
+          }
+        ],
+        "expected_writers": [
+          "poll"
+        ],
+        "instance_id": "news-ru-production-vm113",
+        "metric_max_age_seconds": 600,
+        "observer_config_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "observer_image_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "profile": "news",
+        "publication_authority": false,
+        "restore_max_age_seconds": 604800,
+        "volumes": [
+          {
+            "backup_build_reserve_bytes": 200,
+            "backup_build_reserve_inodes": 100,
+            "consumers": [
+              "postgres",
+              "artifact-store"
+            ],
+            "hard_free_bytes": 100,
+            "hard_free_inodes": 100,
+            "log_reserve_bytes": 10,
+            "log_reserve_inodes": 10,
+            "measured_peak_bytes": 1000,
+            "measured_peak_inodes": 1000,
+            "mount_path": "/srv/news",
+            "restore_reserve_bytes": 100,
+            "restore_reserve_inodes": 40,
+            "sharing_scope": "shared",
+            "soft_free_bytes": 1200,
+            "soft_free_inodes": 800,
+            "temporary_peak_bytes": 100,
+            "temporary_peak_inodes": 40,
+            "volume_id": "news-data",
+            "wal_peak_bytes": 100
+          }
+        ]
+      },
+      "schema": "news-storage-mandate-v1",
+      "signature": {
+        "algorithm": "Ed25519",
+        "key_id": "news-storage-owner",
+        "value": "PmxT+1hb8FQqwtckumhYwu4VZs9lk5pRAH4f8X0EFsNOmfEebJ3MivwTDkpXNFuYpy5pMO69/D/nsS7+EJkSAw=="
+      },
+      "verifier_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "measurement_evidence": {
+      "backup_receipt_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "minimum_guest_elapsed_fraction": 0.99,
+      "observer_config_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "observer_id": "fixture-observer",
+      "observer_image_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "observer_version": "test-only",
+      "registry_coverage": "complete",
+      "registry_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "report_schema_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "report_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "restore_receipt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "sample_count": 3,
+      "sample_interval_seconds": 60,
+      "throughput_per_hour": 1,
+      "volume_ids": [
+        "news-data"
+      ],
+      "volume_peaks": [
+        {
+          "measured_peak_bytes": 1000,
+          "measured_peak_inodes": 1000,
+          "volume_id": "news-data"
+        }
+      ],
+      "window_ended_at": "2026-11-28T12:00:00Z",
+      "window_id": "vm113-news-ru-control-3333333333333333333333333333333333333333333333333333333333333333",
+      "window_started_at": "2026-11-28T11:58:00Z"
+    },
+    "metric_max_age_seconds": 600,
+    "mode": "runtime",
+    "owner_public_key_hex": "ac277187c64728d1d880364abcc00adc5c3ac91d75b9c0a8d6984a8dd984c4da",
+    "policy_id": "synthetic-news-storage",
+    "profile": "news",
+    "restore_max_age_seconds": 604800,
+    "revision": 1,
+    "schema": "storage-policy-v4",
+    "signature": {
+      "algorithm": "Ed25519",
+      "key_id": "vm113-news-ru-storage-policy",
+      "value": "61NeaXX/56t5sksX4z5v/8xeZfKusNpNWmssor+1I0bJkp9ZlXzWzGxHlW/bVExA54qM7/fxKF4ehU6sc3V1DA=="
+    },
+    "synthetic_only": false,
+    "volumes": [
+      {
+        "backup_build_reserve_bytes": 200,
+        "backup_build_reserve_inodes": 100,
+        "consumers": [
+          "postgres",
+          "artifact-store"
+        ],
+        "hard_free_bytes": 100,
+        "hard_free_inodes": 100,
+        "log_reserve_bytes": 10,
+        "log_reserve_inodes": 10,
+        "measured_peak_bytes": 1000,
+        "measured_peak_inodes": 1000,
+        "mount_path": "/srv/news",
+        "restore_reserve_bytes": 100,
+        "restore_reserve_inodes": 40,
+        "sharing_scope": "shared",
+        "soft_free_bytes": 1200,
+        "soft_free_inodes": 800,
+        "temporary_peak_bytes": 100,
+        "temporary_peak_inodes": 40,
+        "volume_id": "news-data",
+        "wal_peak_bytes": 100
+      }
+    ]
+  },
+  {
+    "collector": {
+      "config_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "image_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "observer_id": "fixture-observer",
+      "observer_version": "test-only"
+    },
+    "coverage": {
+      "complete": true,
+      "expected_components": [
+        "backup_archive",
+        "c05_media_raw",
+        "docker",
+        "postgres_database",
+        "postgres_wal",
+        "postiz",
+        "search",
+        "temporal",
+        "temporary"
+      ],
+      "missing_components": [],
+      "unavailable_metrics": []
+    },
+    "instance_id": "news-ru-production-vm113",
+    "metrics": {
+      "backup_restore": {
+        "last_restore_test_at": "2026-11-28T12:00:00Z",
+        "last_restore_test_state": "passed",
+        "last_verified_backup_at": "2026-11-28T12:00:00Z"
+      },
+      "components": [
+        {
+          "bytes": 100,
+          "component_id": "postgres_database",
+          "inodes": 2,
+          "path": "/srv/news/postgres_database",
+          "state": "measured",
+          "volume_id": "news-data"
+        },
+        {
+          "bytes": 100,
+          "component_id": "postgres_wal",
+          "inodes": 2,
+          "path": "/srv/news/postgres_wal",
+          "state": "measured",
+          "volume_id": "news-data"
+        },
+        {
+          "bytes": 100,
+          "component_id": "c05_media_raw",
+          "inodes": 2,
+          "path": "/srv/news/c05_media_raw",
+          "state": "measured",
+          "volume_id": "news-data"
+        },
+        {
+          "bytes": 100,
+          "component_id": "postiz",
+          "inodes": 2,
+          "path": "/srv/news/postiz",
+          "state": "measured",
+          "volume_id": "news-data"
+        },
+        {
+          "bytes": 100,
+          "component_id": "temporal",
+          "inodes": 2,
+          "path": "/srv/news/temporal",
+          "state": "measured",
+          "volume_id": "news-data"
+        },
+        {
+          "bytes": 100,
+          "component_id": "search",
+          "inodes": 2,
+          "path": "/srv/news/search",
+          "state": "measured",
+          "volume_id": "news-data"
+        },
+        {
+          "bytes": 100,
+          "component_id": "backup_archive",
+          "inodes": 2,
+          "path": "/srv/news/backup_archive",
+          "state": "measured",
+          "volume_id": "news-data"
+        },
+        {
+          "bytes": 100,
+          "component_id": "docker",
+          "inodes": 2,
+          "path": "/srv/news/docker",
+          "state": "measured",
+          "volume_id": "news-data"
+        },
+        {
+          "bytes": 100,
+          "component_id": "temporary",
+          "inodes": 2,
+          "path": "/srv/news/temporary",
+          "state": "measured",
+          "volume_id": "news-data"
+        }
+      ],
+      "critical_services": {
+        "artifact_store": "ready",
+        "durable_attempt_journal": "ready",
+        "editorial_db": "ready",
+        "job_api": "ready"
+      },
+      "data_class_bytes": {
+        "raw": 1000
+      },
+      "instance_id": "news-ru-production-vm113",
+      "observed_at": "2026-11-28T12:00:00Z",
+      "postgres": [
+        {
+          "cluster_id": "pg-a",
+          "database": "news-a",
+          "database_bytes": 1200,
+          "relation_scope": "non_toast_user_tables",
+          "relation_size_method": "pg_total_relation_size",
+          "relations": [
+            {
+              "name": "observations",
+              "total_bytes": 500
+            },
+            {
+              "name": "events",
+              "total_bytes": 100
+            }
+          ],
+          "wal_bytes": 300
+        }
+      ],
+      "profile": "news",
+      "schema": "storage-snapshot-v1",
+      "volumes": [
+        {
+          "consumers": [
+            "postgres",
+            "artifact-store"
+          ],
+          "free_bytes": 5000,
+          "free_inodes": 5000,
+          "mount_path": "/srv/news",
+          "mounted": true,
+          "total_bytes": 10000,
+          "total_inodes": 10000,
+          "volume_id": "news-data"
+        }
+      ]
+    },
+    "observed_at": "2026-11-28T12:00:00Z",
+    "policy_id": "synthetic-news-storage",
+    "policy_revision": 1,
+    "profile": "news",
+    "schema": "storage-snapshot-v2",
+    "signature": {
+      "algorithm": "Ed25519",
+      "key_id": "storage-observer-unit-test",
+      "value": "ORUHiZYFwIH/uwnk2sb98w1C74LjF94zms0cY2S3UXYTBAbY4JUNUl2DHHY52SMqE5eF9PzeK4McncGZ9+eYCQ=="
+    },
+    "snapshot_id": "fixture-snapshot"
+  },
+  "00c67946ad507fb6cd46d96dc27718fe603de8dfb3788ce57c82c946317d9a0e"
+]

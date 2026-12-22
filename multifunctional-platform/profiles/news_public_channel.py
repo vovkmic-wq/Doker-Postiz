@@ -1,6 +1,9 @@
 """Parse a bounded public channel preview. No transport, persistence or editorial approval."""
 
+import base64
 from datetime import datetime
+import hashlib
+import json
 import re
 from bs4 import BeautifulSoup
 from max_postiz_agent.collectors import Item, clean_html, detect_language
@@ -25,7 +28,8 @@ def _preview(platform, handle, raw, source_id):
     )
     results = []
     failures = []
-    seen = set()
+    seen = {}
+    conflicts = set()
     for i, node in enumerate(nodes):
         try:
             if node.select_one(".tgme_widget_message_forwarded_from,.channel-post__forward"):
@@ -55,7 +59,11 @@ def _preview(platform, handle, raw, source_id):
                 raise ValueError("PREVIEW_TRUNCATED")
             if not text:
                 raise ValueError("PREVIEW_EMPTY")
+            identity = (text, stamp.timestamp())
             if link in seen:
+                if seen[link] != identity:
+                    conflicts.add(link)
+                    raise ValueError("PREVIEW_REVISION_CONFLICT")
                 raise ValueError("PREVIEW_DUPLICATE")
             item = Item(
                 external_id=platform + ":" + handle + ":" + match[1],
@@ -66,10 +74,10 @@ def _preview(platform, handle, raw, source_id):
                 language=detect_language(text),
             )
             results.append(candidate_from_legacy_item(source_id, item))
-            seen.add(link)
+            seen[link] = identity
         except ValueError as exc:
             failures.append((i, str(exc)))
-    return results, failures
+    return [row for row in results if row["url"] not in conflicts], failures
 
 
 def _max_detail(preview_item, raw):
@@ -90,7 +98,20 @@ def _max_detail(preview_item, raw):
     ]
     text = " ".join(part for part in parts if part)
     prefix = preview_item["text"].rstrip("." + chr(8230)).strip()
-    if not prefix or not text.startswith(prefix) or text.endswith(("...", chr(8230))):
+    # MAX may insert one space after an initial emoji on the detail page.
+    # Compare only this boundary and retain the original detail text.
+    import unicodedata
+
+    def comparable(value):
+        if value and unicodedata.category(value[0]) == "So":
+            return value[0] + value[1:].removeprefix(" ")
+        return value
+
+    if (
+        not prefix
+        or not comparable(text).startswith(comparable(prefix))
+        or text.endswith(("...", chr(8230)))
+    ):
         raise ValueError("DETAIL_PREVIEW_MISMATCH")
     return candidate_from_legacy_item(
         preview_item["source_id"],
@@ -105,12 +126,7 @@ def _max_detail(preview_item, raw):
     )
 
 
-def public_channel_candidates(source, raw, *, details=None):
-    """Parse already captured pages, never fetch a link or treat a MAX teaser as full text.
-
-    The caller owns policy checks and raw receipts. Only exact, previously captured
-    MAX permalinks may supply details. Return rejects separately for the audit log.
-    """
+def _scope(source):
     if source.get("kind") != "html" or source.get("enabled") is not False:
         raise ValueError("PREVIEW_SCOPE_INVALID")
     match = re.fullmatch(r"https://(t\.me/s|max\.ru)/([A-Za-z0-9_]{3,64})", source.get("url", ""))
@@ -129,12 +145,22 @@ def public_channel_candidates(source, raw, *, details=None):
     origin = "https://t.me" if platform == "telegram" else "https://max.ru"
     if policy.get("origin") != origin or policy.get("path_prefixes") != ["/" + match[2] + "/"]:
         raise ValueError("PREVIEW_SCOPE_INVALID")
-    rows, rejected = _preview(platform, match[2], raw, source["source_id"])
+    return platform, match[2], limit
+
+
+def public_channel_candidates(source, raw, *, details=None):
+    """Parse already captured pages. The caller owns policy checks and raw receipts."""
+    platform, handle, limit = _scope(source)
+    rows, rejected = _preview(platform, handle, raw, source["source_id"])
     if platform == "telegram":
         return rows[:limit], rejected
+    return _max_candidates(rows[:limit], rejected, (details or {}).get)
+
+
+def _max_candidates(rows, rejected, read):
     output = []
-    for row in rows[:limit]:
-        body = (details or {}).get(row["url"])
+    for row in rows:
+        body = read(row["url"])
         if body is None:
             rejected.append((row["external_id"], "DETAIL_REQUIRED"))
             continue
@@ -149,3 +175,98 @@ def public_channel_candidates(source, raw, *, details=None):
                 )
             )
     return output, rejected
+
+
+def _channel_batch(rows, limit, cursor, *, now=None):
+    # Fingerprints only order work. Full IDs and revisions remain in PostgreSQL.
+    # Pack 100 entries within the 2048-character observation cursor limit.
+    if cursor is not None and not isinstance(cursor, dict):
+        raise ValueError("CHANNEL_CURSOR_INVALID")
+    encoded = (cursor or {}).get("preview_order_v1", "")
+    if not isinstance(encoded, str) or len(encoded) > 1336:
+        raise ValueError("CHANNEL_CURSOR_INVALID")
+    try:
+        packed = base64.b64decode(encoded, validate=True)
+    except ValueError:
+        raise ValueError("CHANNEL_CURSOR_INVALID") from None
+    if len(packed) > 1000 or len(packed) % 10:
+        raise ValueError("CHANNEL_CURSOR_INVALID")
+    previous = [packed[i : i + 10] for i in range(0, len(packed), 10)]
+    rank = {key: i for i, key in enumerate(previous)}
+
+    def key(row):
+        body = json.dumps([row["external_id"], row["published_at"], row["text"]])
+        return hashlib.sha256(body.encode()).digest()[:10]
+
+    ordered = sorted(
+        rows,
+        key=lambda row: (
+            now is not None and row["published_at"] > now,
+            rank.get(key(row), -1),
+            -row["published_at"],
+        ),
+    )
+    selected = ordered[:limit]
+    waiting = {key(row) for row in ordered[limit:]}
+    history = [k for k in previous if k in waiting] + [key(row) for row in selected]
+    return selected, base64.b64encode(b"".join(history[-100:])).decode("ascii")
+
+
+def collect_public_channel(source, capture, *, cursor=None, now=None):
+    """Use only the worker's approved HTTP route and receipt-backed captures."""
+    from collections import Counter
+    from max_postiz_agent.config import AgentError
+
+    platform, handle, limit = _scope(source)
+    rights = source["rights"]
+    if rights["status"] != "verified" or "summary" not in rights["allowed_uses"]:
+        raise ValueError("CHANNEL_SUMMARY_NOT_ALLOWED")
+
+    def read(url):
+        detail = platform == "max" and url != source["url"]
+        try:
+            status, content, _, final = capture.get(url)
+        except AgentError as exc:
+            if detail and exc.code in ("SOURCE_HTTP_404", "SOURCE_HTTP_410"):
+                return None
+            raise
+        if detail and final == url and status in (404, 410):
+            return None
+        if final != url or status != 200:
+            raise ValueError("CHANNEL_RESPONSE_INVALID")
+        return content
+
+    raw = read(source["url"])
+    rows, errors = _preview(platform, handle, raw, source["source_id"])
+    if platform == "max":
+        budget = capture.MAX_CAPTURED_PAGES - len(capture.captures)
+        if budget < 1:
+            raise ValueError("RAW_CAPTURE_LIMIT_EXCEEDED")
+        targets, _ = _channel_batch(rows, budget, cursor, now=now)
+        candidates = []
+        attempted = 0
+        for target in targets:
+            attempted += 1
+            valid, errors = _max_candidates([target], errors, read)
+            candidates.extend(valid)
+            if len(candidates) == limit:
+                break
+        _, order = _channel_batch(rows, attempted, cursor, now=now)
+    else:
+        candidates, order = _channel_batch(rows, limit, cursor, now=now)
+    if not candidates:
+        raise ValueError(errors[0][1] if errors else "CHANNEL_NO_USABLE_POSTS")
+    items = [
+        Item(
+            row["external_id"],
+            row["title"],
+            row["text"],
+            row["url"],
+            row["published_at"],
+            row["language"],
+        )
+        for row in candidates
+    ]
+    # No high-water mark: pinned posts and edits may reorder the page.
+    counts = Counter(code for _, code in errors)
+    return items, {"channel_rejections": dict(counts), "preview_order_v1": order}

@@ -1,0 +1,27 @@
+[Unit]
+Description=NEWS RU local maintenance incident monitor (%i)
+After=systemd-journald.service
+
+[Service]
+Type=oneshot
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+StateDirectory=news113-health-%i
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -IB /usr/local/libexec/news113-health %i
+TimeoutStartSec=75
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=64M
+CPUQuota=20%
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=news113-health
+SyslogLevelPrefix=yes

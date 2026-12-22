@@ -1,0 +1,16 @@
+# Use the poll image built from the same revision. Never inherit reader sessions.
+ARG POLL_IMAGE
+ARG READER_IMAGE
+FROM ${READER_IMAGE} AS reader
+FROM ${POLL_IMAGE}
+WORKDIR /opt/news-poll-worker
+COPY --from=reader /app/src/news_ingest/__init__.py /app/src/news_ingest/compat.py /app/src/news_ingest/models.py /app/src/news_ingest/sources.py ./news_ingest/
+COPY multifunctional-platform/profiles/news_inbox.py multifunctional-platform/profiles/news_inbox_capture.py multifunctional-platform/profiles/news_ingest_reader.py multifunctional-platform/profiles/news_ingest_runner.py ./
+USER 10001:10001
+RUN cd news_ingest && printf '%s\n' \
+    '811265ada13d30ac86c5dcc5a19b7c6af3177ad2d0293f352290813d80ec706b  __init__.py' \
+    '95d4ed75f69d787f818dc8c5cdec4edc34b77c9b34c9d4ba5b25844507c67bc9  compat.py' \
+    '3435fb07678e29fba5ca43de141e53489ba031724ac9d538c9d791b6fbc37662  models.py' \
+    '86ee46b85163b1ba7fd982767d8a2d6de7b52ae31cdbe57df1637a70a4413705  sources.py' | sha256sum -c -
+RUN /opt/venv/bin/python -B -c "from news_ingest.compat import build_inbox_event; import news_ingest_runner; from news_poll_runner import _pinned_runtime; _pinned_runtime()"
+ENTRYPOINT ["/opt/venv/bin/python", "-B", "-m", "news_ingest_runner"]

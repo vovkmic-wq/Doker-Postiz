@@ -1,0 +1,72 @@
+[
+  {
+    "prompt": "NEWS_RU_DRAFT_V11.md",
+    "context": {
+      "news_ru_draft_contract_version": "news-ru-draft-segments-v12"
+    },
+    "model": "qwen35-9b",
+    "expected": "00ee44ad3778824cc7b89ec7846c8bbef4f850b036e0e5e8126bb3a383cdd98b"
+  },
+  {
+    "prompt": "NEWS_RU_DRAFT_V11.md",
+    "context": {
+      "news_ru_draft_contract_version": "news-ru-draft-segments-v13"
+    },
+    "model": "qwen35-9b",
+    "expected": "00ee44ad3778824cc7b89ec7846c8bbef4f850b036e0e5e8126bb3a383cdd98b"
+  },
+  {
+    "prompt": "NEWS_RU_DRAFT_V14.md",
+    "context": {
+      "news_ru_draft_contract_version": "news-ru-draft-segments-v14"
+    },
+    "model": "qwen35-9b",
+    "expected": "7cfda4ec6e866d7dad668bab8c143f4591b029a935326cf8fad6241b3dccfd92"
+  },
+  {
+    "prompt": "NEWS_RU_DRAFT_V14.md",
+    "context": {
+      "news_ru_draft_contract_version": "news-ru-draft-segments-v15"
+    },
+    "model": "qwen35-9b",
+    "expected": "7cfda4ec6e866d7dad668bab8c143f4591b029a935326cf8fad6241b3dccfd92"
+  },
+  {
+    "prompt": "NEWS_RU_DRAFT_V16.md",
+    "context": {
+      "news_ru_draft_contract_version": "news-ru-draft-segments-v16"
+    },
+    "model": "qwen35-9b",
+    "expected": "7cfda4ec6e866d7dad668bab8c143f4591b029a935326cf8fad6241b3dccfd92"
+  },
+  {
+    "prompt": "NEWS_RU_DRAFT_V17.md",
+    "context": {
+      "news_ru_draft_contract_version": "news-ru-draft-segments-v17"
+    },
+    "model": "qwen35-9b",
+    "expected": "7cfda4ec6e866d7dad668bab8c143f4591b029a935326cf8fad6241b3dccfd92"
+  },
+  {
+    "prompt": "NEWS_RU_COPY_V16.md",
+    "context": {
+      "rewrite": {
+        "title": {},
+        "text1": {}
+      }
+    },
+    "model": "qwen35-9b",
+    "expected": "774a679076ec36928c89bfe2f8f383c561895b6263bbcbf1eb0ef94344be14e4"
+  },
+  {
+    "prompt": "NEWS_RU_COPY_V16.md",
+    "context": {
+      "rewrite": {
+        "title": {},
+        "text1": {}
+      }
+    },
+    "model": "qwen25-coder-7b",
+    "expected": "48068155f28e058fa2d84ddb678875b20628be7fbfcf0006730c4d5dde80020d"
+  }
+]

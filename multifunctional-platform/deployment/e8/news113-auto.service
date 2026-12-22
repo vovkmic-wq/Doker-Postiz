@@ -1,0 +1,12 @@
+[Unit]
+Description=VM113 NEWS RU - exact automatic approval and verified two-channel handoff
+After=docker.service
+ConditionPathExists=!/etc/news113-auto.pause
+
+[Service]
+Type=oneshot
+UMask=0077
+TimeoutStartSec=11min
+ExecStartPre=/usr/bin/python3 -IB /opt/news113-auto-v1/news_auto_cycle.py recover
+ExecStart=/usr/bin/python3 -IB /opt/news113-auto-v1/news_auto_cycle.py cycle
+ExecStopPost=/usr/bin/python3 -IB /opt/news113-auto-v1/news_auto_cycle.py recover

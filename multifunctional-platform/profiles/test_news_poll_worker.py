@@ -1084,6 +1084,49 @@ def _check_bound_terms(monkeypatch, tmp_path, scenario, feed_url, terms_url, ter
         assert "license_terms" not in observed_terms["observation"]
 
 
+def test_max_missing_last_detail_keeps_first_receipt(monkeypatch, tmp_path):
+    import news_poll_worker as worker
+    from max_postiz_agent.config import AgentError
+
+    channel = "https://max.ru/daily"
+    source = profile_record()["config"]["sources"][0]
+    source.update(kind="html", url=channel,
+                  article_url_policy={"origin": "https://max.ru", "path_prefixes": ["/daily/"]})
+    source["collector"]["extraction_profile"] = "max_public_v1"
+    record = profile_record(source)
+    activation = activation_for(record)
+    monkeypatch.setattr(worker, "load_source_poll_snapshot", lambda *a, **k: snapshot())
+    raw = C05RawAssetAdapter(VolumeAssetStore(tmp_path / "c05"), principal={
+        "subject": "news-worker", "write_scopes": ["source"], "read_scopes": ["source"]})
+    seen = {}
+
+    class HTTP:
+        def get(self, url, headers=None):
+            stamp = '<time class="date" datetime="2026-12-17T20:15:00Z"></time>'
+            if url == channel:
+                body = "".join(f'<div class="channel-posts__item"><a class="channel-post" '
+                               f'href="{channel}/{mid}">{stamp}<p class="channel-post__content">'
+                               'News...</p></a></div>' for mid in ("ABC123", "DEF456"))
+            elif url.endswith("ABC123"):
+                body = f'<link rel="canonical" href="{url}">{stamp}<p class="paragraph">News today</p>'
+            else:
+                raise AgentError("SOURCE_HTTP_404")
+            return 200, body.encode(), {}, url
+
+    def commit(connection, **kwargs):
+        seen.update(kwargs)
+        return {"page": {"cursor_revision": 1}, "candidates": kwargs["items"], "poll": {"revision": 1}}
+
+    monkeypatch.setattr(worker, "commit_legacy_poll_batch", commit)
+    result = poll_activated_source(
+        profile_record=record, activation=activation, source_id="feed-one",
+        activation_reader=lambda: activation, activation_fence=lambda: nullcontext(activation),
+        connection=LockConnection(), http=HTTP(), raw_store=raw, root=ROOT, now=lambda: NOW,
+    )
+    assert result["status"] == "success" and result["candidates"] == 1
+    assert [p["observation"]["url"] for p in seen["raw_pages"]] == [channel, channel + "/ABC123"]
+
+
 def test_parked_feed_uses_unconditional_poll_and_keeps_good_neighbours(monkeypatch, tmp_path):
     import news_poll_worker as worker
 

@@ -11,6 +11,48 @@ import pytest
 from news_poll_runner import _source_http, _validate_runtime, main, reconcile_poll_once, run_cycle
 
 
+def test_relay_tls_only_for_requested_route(monkeypatch):
+    import gc
+    import weakref
+    import httpx
+    import news_poll_runner as runner
+    from max_postiz_agent.config import AgentError
+
+    opened = []
+
+    def transport(**kwargs):
+        opened.append(kwargs["uds"])
+        return httpx.MockTransport(lambda request: httpx.Response(200, content=b"ok"))
+
+    monkeypatch.setattr(httpx, "HTTPTransport", transport)
+    url = "https://feed.example.org/rss"
+    route = dict(host="feed.example.org", urls={url}, address="93.184.216.34", socket_path="/run/first")
+    monkeypatch.setattr(runner, "_parse_relay_policy", lambda _: [
+        dict(route, fallback=dict(route, socket_path="/run/second")),
+    ])
+    for _ in range(66):
+        runner._RelaySourceRoutes(b"policy").close()
+    client = runner._RelaySourceRoutes(b"policy")
+    with pytest.raises(AgentError):
+        client.get(url + "?other")
+    assert not opened
+    enabled = gc.isenabled()
+    gc.disable()
+    try:
+        ref = weakref.ref(client.relays[0])
+        assert client.get(url)[1] == client.get(url)[1] == b"ok"
+        assert opened == ["/run/first"]
+        client.close()
+        with pytest.raises(AgentError, match="NEWS_SOURCE_RELAY_URL_DENIED"):
+            client.get(url)
+        assert opened == ["/run/first"]
+        del client
+        assert ref() is None
+    finally:
+        if enabled:
+            gc.enable()
+
+
 def test_source_http_refuses_redirect_before_requesting_target(monkeypatch):
     import httpx
     from max_postiz_agent import network
@@ -285,6 +327,25 @@ def test_poll_runner_keeps_lease_if_news_connection_commit_is_unknown(monkeypatc
     assert touched == ["http-closed"]
 
 
+def test_http_runner_ignores_dedicated_inbox_sources():
+    sources = [{"kind": kind, "source_id": kind} for kind in ("telegram", "rss", "max")]
+    activation = {"state": "polling", "source_ids": ["telegram", "rss", "max"]}
+
+    class HTTP:
+        def close(self):
+            pass
+
+    outcomes = run_cycle(
+        instance_id="news-channel", control_connect=lambda: nullcontext(object()),
+        news_connect=lambda: nullcontext(object()), http_factory=HTTP,
+        raw_store=object(), source_root=Path("."), launch_max_concurrency=1,
+        authorization_loader=lambda *_: ({"config": {"sources": sources}}, activation),
+        poll=lambda **kw: {"status": "success", "source_id": kw["source_id"]},
+    )
+    assert outcomes == [{"status": "success", "source_id": "rss"}]
+    assert activation["source_ids"] == ["telegram", "rss", "max"]
+
+
 def test_poll_runner_uses_bounded_parallelism_and_preserves_receipt_order():
     activation = {"state": "polling", "source_ids": ["one", "two", "three", "four"]}
     lock = Lock()
@@ -394,6 +455,64 @@ def test_runner_reconciliation_cli_has_structured_single_shot_exit(status, expec
     assert json.loads(output) == {"status": status}
 
 
+def test_max_route_requires_pinned_opt_in_and_current_exact_preview(tmp_path, monkeypatch):
+    import httpx
+    import news_poll_runner as runner
+    from max_postiz_agent.config import AgentError
+
+    sock = tmp_path.resolve() / "max.sock"
+    sock.touch()
+    monkeypatch.setattr(runner.stat, "S_ISSOCK", lambda mode: True)
+    root = "https://max.ru/daily"
+    policy = {"socket": str(sock), "address": "192.0.0.9", "urls": [root]}
+    detail = root + "/ABC123"
+    calls = []
+
+    def fetch(request):
+        calls.append("https://" + request.headers["host"] + request.url.raw_path.decode())
+        assert request.headers["host"] == "max.ru"
+        if calls[-1] == root:
+            post = "ABC123" if calls.count(root) == 1 else "DEF456"
+            body = (f'<div class="channel-posts__item"><a class="channel-post" href="{root}/{post}">'
+                    '<time datetime="2026-12-17T20:15:00Z"></time>'
+                    '<p class="channel-post__content">News...</p></a></div>')
+            return httpx.Response(200, text=body)
+        return httpx.Response(404 if calls[-1].endswith("DEF456") else 200, text="detail")
+
+    monkeypatch.setattr(httpx, "HTTPTransport", lambda **kw: httpx.MockTransport(fetch))
+    for opt in (False, True):
+        calls.clear()
+        if opt:
+            policy["max_preview_links"] = True
+        client = runner._RelaySourceRoutes(json.dumps(policy).encode())
+        try:
+            with pytest.raises(AgentError, match="NEWS_SOURCE_RELAY_URL_DENIED"):
+                client.get(detail)
+            client.get(root)
+            for url in (root + "/DEF456", detail + "?x", detail + "/more",
+                        "https://max.ru/other/ABC123", "https://max.ru/daily/%41BC123"):
+                with pytest.raises(AgentError, match="NEWS_SOURCE_RELAY_URL_DENIED"):
+                    client.get(url)
+            assert calls == [root]
+            if opt:
+                assert client.get(detail)[1] == b"detail"
+            else:
+                with pytest.raises(AgentError, match="NEWS_SOURCE_RELAY_URL_DENIED"):
+                    client.get(detail)
+            client.get(root)
+            with pytest.raises(AgentError, match="NEWS_SOURCE_RELAY_URL_DENIED"):
+                client.get(detail)
+            if opt:
+                with pytest.raises(AgentError, match="SOURCE_HTTP_404"):
+                    client.get(root + "/DEF456")
+        finally:
+            client.close()
+    for invalid in ({"max_preview_links": 1}, {"urls": ["https://t.me/s/daily"]},
+                    {"urls": [detail]}, {"urls": [root + "?x"]}):
+        with pytest.raises(ValueError, match="NEWS_SOURCE_RELAY_CONFIG_INVALID"):
+            runner._parse_relay_policy(json.dumps({**policy, **invalid}).encode())
+
+
 def test_runner_reconciliation_cli_requires_exact_poll_uuid_argument():
     with pytest.raises(SystemExit):
         main(["--reconcile-poll", "source-one"])
@@ -480,3 +599,47 @@ def test_classifies_403_without_retrying_restricted_pages(monkeypatch, tmp_path,
         assert calls == [str(paths[0])]
     finally:
         client.close()
+
+
+@pytest.mark.parametrize("locked, rows, expected", [
+    (False, [("old",)], "worker_active"),
+    (True, [], "no_unique_lease"),
+    (True, [("old",), ("other",)], "no_unique_lease"),
+    (True, [("old",)], "reconciled"),
+])
+def test_busy_only_reconciles_one_durable_poll(monkeypatch, locked, rows, expected):
+    calls = []
+
+    class Control:
+        def execute(self, query, args):
+            assert "state='active'" in query and args == ("news-channel", "one")
+            return self
+
+        def fetchall(self):
+            return rows
+
+    def lock(db, **kw):
+        calls.append("lock" if kw["acquire"] else "unlock")
+        return locked
+
+    def reconcile(control, news, **kw):
+        assert kw["poll_id"] == "old" and kw["source_id"] == "one"
+        calls.append("reconcile")
+        return {"status": "reconciled", "reason": "lease_finish_confirmed"}
+
+    def poll(**kwargs):
+        calls.append("poll")
+        return {"status": "storage_blocked", "source_id": "one", "error_code": "source_busy"}
+
+    monkeypatch.setattr("news_poll_worker._poll_lock", lock)
+    monkeypatch.setattr("news_poll_reconciliation.reconcile_poll_lease", reconcile)
+    result, = run_cycle(
+        instance_id="news-channel", launch_max_concurrency=1, control_connect=lambda: nullcontext(Control()),
+        news_connect=lambda: nullcontext(object()), http_factory=lambda: type("HTTP", (), {"close": lambda self: None})(),
+        raw_store=object(), source_root=Path("."), poll=poll,
+        authorization_loader=lambda *_: ({"config": {}, "revision": "pinned"},
+                                         {"state": "polling", "source_ids": ["one"]}),
+    )
+    assert result["reconciliation"]["status"] == expected
+    assert result["status"] == "storage_blocked"
+    assert calls == ["poll", "lock"] + (["reconcile"] if expected == "reconciled" else []) + (["unlock"] if locked else [])

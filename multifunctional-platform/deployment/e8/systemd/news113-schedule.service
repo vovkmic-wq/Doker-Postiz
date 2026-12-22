@@ -1,0 +1,11 @@
+[Unit]
+Description=NEWS RU approved dispatch handoff
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /usr/local/libexec/news113-schedule
+TimeoutStartSec=105
+UMask=0077
+LimitCORE=0
+Restart=no

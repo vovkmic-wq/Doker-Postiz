@@ -1,0 +1,17 @@
+# Append only to the reviewed production UDS stack, after its other overrides.
+services:
+  model-gateway:
+    image: ${NEWS_GO_GATEWAY_ID:?Pin the local Go image by full sha256 ID}
+    build: !reset null
+    entrypoint: ["/model-gateway"]
+    command: []
+    user: "10001:10001"
+    pull_policy: never
+    environment:
+      NEWS_AGENT_VERSION: "0.15.28"
+    healthcheck:
+      test: ["CMD", "/model-gateway", "healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s

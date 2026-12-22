@@ -130,6 +130,15 @@ def _verify(document: dict, key: Ed25519PublicKey, key_id: str, reason: str) -> 
         raise ValueError(reason) from None
 
 
+def valid_news_schedule(mandate, rules):
+    """Preserve the legacy limit unless the owner signed an explicit lifetime."""
+    interval = mandate.get("interval_seconds")
+    ttl = mandate.get("delegation_ttl_seconds", interval)
+    ages = [rules.get(k) for k in ("backup_max_age_seconds", "restore_max_age_seconds")]
+    return (type(interval) is int and type(ttl) is int and 0 < interval <= ttl
+            and all(type(age) is int and interval < age and ttl <= age for age in ages))
+
+
 def _validate_news_mandate(policy):
     """The consumer must additionally verify the outer key and deployment pin."""
     from hashlib import sha256
@@ -160,9 +169,7 @@ def _validate_news_mandate(policy):
                 or policy["approval"].get("window_exception") != _VM113_SHORT_CONTROL_EXCEPTION
                 or not _SHA256.fullmatch(mandate["verifier_sha256"])
                 or mandate["verifier_sha256"] == sha256(owner.public_bytes_raw()).hexdigest()
-                or type(mandate["interval_seconds"]) is not int
-                or not 0 < mandate["interval_seconds"] < min(
-                    rules["backup_max_age_seconds"], rules["restore_max_age_seconds"])
+                or not valid_news_schedule(mandate, rules)
                 or any(canonical_json(rules[k]) != canonical_json(policy[k]) for k in (
                     "instance_id", "profile", "allowed_operations", "volumes", "data_classes",
                     "metric_max_age_seconds", "backup_max_age_seconds", "restore_max_age_seconds"))

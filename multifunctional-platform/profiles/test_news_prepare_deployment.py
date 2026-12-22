@@ -118,6 +118,16 @@ def test_news_prepare_images_pin_both_module_and_distribution_to_01528():
         assert "m.version('max-postiz-agent') == '0.15.28'" in text
 
 
+def test_news_prepare_image_packages_all_russian_prompts_and_rss_adapter():
+    dockerfile = (ROOT / "Dockerfile.news-prepare").read_text(encoding="utf-8")
+    assert "COPY multifunctional-platform/profiles/legacy_collector_adapter.py ./" in dockerfile
+    names = {path.name for path in (ROOT / "prompts").glob("NEWS_RU_*.md")}
+    assert {"NEWS_RU_DRAFT_V18.md", "NEWS_RU_VERIFY_V18.md"} <= names
+    for name in names:
+        assert f"COPY multifunctional-platform/profiles/prompts/{name} ./prompts/" in dockerfile
+        assert f"/opt/news-prepare/prompts/{name}" in dockerfile
+
+
 def test_news_prepare_image_contains_post_soak_language_acceptance_harness():
     dockerfile = (ROOT / "Dockerfile.news-prepare").read_text(encoding="utf-8")
     assert "deployment/e8/check_news_russian_language.py" in dockerfile

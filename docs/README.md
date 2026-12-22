@@ -1,8 +1,10 @@
 # Навигатор документации
 
-Текущая версия — [0.14.5](RELEASE_0.14.5.md). Для рабочего цикла см. [эксплуатацию VM](VM_EDITORIAL.md), [порядок публикации](EDITORIAL_WORKFLOW.md) и [проверки кода](CODE_CHECKS.md).
+**Версия агента — 0.15.28.** Для NEWS RU см. [обзор платформы](../multifunctional-platform/README.md), [эксплуатацию VM113](../multifunctional-platform/deployment/e8/VM113_NEWS_RU_PRODUCTION.md) и [проверки кода](CODE_CHECKS.md).
 
 ## Исторические срезы
+
+Научная редакция MAX / Postiz — [0.14.5](RELEASE_0.14.5.md). Для неё сохранены [эксплуатация VM](VM_EDITORIAL.md) и [порядок публикации](EDITORIAL_WORKFLOW.md).
 
 31 октября: **0.11.10 установлена на VM / RUN89**, почасовой цикл активен.
 Шесть готовых статей и отдельный pending на 10:04:23 МСК, 201 прежняя запись

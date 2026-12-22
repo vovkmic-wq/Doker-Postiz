@@ -1,0 +1,18 @@
+ARG EDITORIAL_BASE
+FROM ${EDITORIAL_BASE} AS extract
+USER root
+WORKDIR /build
+COPY cli.tgz serve_opencode.py ./
+RUN echo 'd3c29d88a9ab1508af6e7f936fe784ca2365d5df44b4226788489ab207206492  cli.tgz' | sha256sum -c - \
+ && echo 'af550fcc74983b3e349d8dabc9c7c6ef5517fe2a42a8b04cfe16d7a2899e64d1  serve_opencode.py' | sha256sum -c - \
+ && tar -xzOf cli.tgz package/bin/opencode > opencode \
+ && echo '8d9d02c4bc679046fe5bf91b9f6a073b35f6a0993da8d37f72b330208cb5be77  opencode' | sha256sum -c - \
+ && chmod 0555 opencode && chmod 0444 serve_opencode.py
+
+FROM ${EDITORIAL_BASE}
+COPY --from=extract /build/opencode /usr/local/bin/opencode
+COPY --from=extract /build/serve_opencode.py /opt/opencode/serve_opencode.py
+ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1
+USER 10001:10001
+RUN /opt/venv/bin/python -c "from importlib.metadata import version; assert version('max-postiz-agent') == '0.15.28'"
+ENTRYPOINT ["/opt/venv/bin/python", "/opt/opencode/serve_opencode.py", "--root", "/runtime", "--binary", "/usr/local/bin/opencode", "--port", "4108"]

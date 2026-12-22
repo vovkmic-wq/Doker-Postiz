@@ -240,6 +240,12 @@ class ServerState:
                                **({"quiescent_required": True} if require_quiescent else {}))
         return self.read()
 
+    def news_dispatch_lock(self, channel):
+        from .max_browser_authority import worker_lock_with_proof
+        if channel not in ("max", "telegram"):
+            raise AgentError("NEWS_DISPATCH_SCOPE_INVALID", 409)
+        return worker_lock_with_proof(self.core, news_channel=channel)
+
     @contextmanager
     def worker_lock(self, *, authority_proof=False):
         """Блокировка соединения не истекает во время долгого запроса модели."""

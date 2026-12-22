@@ -172,13 +172,17 @@ def _read_identity(connection) -> WorkerLockProof:
     return proof
 
 
-def _holds_worker_lock(connection, proof: WorkerLockProof) -> bool:
+def _holds_worker_lock(connection, proof: WorkerLockProof, *, channel=1) -> bool:
     return bool(connection.execute(text(
         "SELECT EXISTS (SELECT 1 FROM pg_locks AS l "
         "JOIN pg_stat_activity AS a ON a.pid = l.pid "
         "WHERE l.locktype = 'advisory' AND l.database = :database_oid "
         "AND l.pid = :pid AND l.classid = :high AND l.objid = :low "
-        "AND l.objsubid = 1 AND l.mode = 'ExclusiveLock' AND l.granted "
+        "AND l.objsubid = 1 AND l.granted AND (l.mode = 'ExclusiveLock' OR "
+        "(l.mode = 'ShareLock' AND EXISTS (SELECT 1 FROM pg_locks c "
+        "WHERE c.pid=l.pid AND c.database=l.database AND c.locktype='advisory' "
+        "AND c.classid=:high AND c.objid=:channel AND c.objsubid=2 "
+        "AND c.mode='ExclusiveLock' AND c.granted))) "
         "AND a.datid = :database_oid "
         "AND extract(epoch FROM a.backend_start)::text = :backend_start_epoch "
         "AND a.usename = :login AND a.application_name = :application_name)"
@@ -187,21 +191,22 @@ def _holds_worker_lock(connection, proof: WorkerLockProof) -> bool:
         "pid": proof.pid,
         "high": WORKER_LOCK >> 32,
         "low": WORKER_LOCK & 0xFFFFFFFF,
+        "channel": channel,
         "backend_start_epoch": proof.backend_start_epoch,
         "login": proof.login,
         "application_name": proof.application_name,
     }).scalar_one())
 
 
-def capture_worker_lock_proof(connection) -> WorkerLockProof:
+def capture_worker_lock_proof(connection, *, channel=1) -> WorkerLockProof:
     """Capture the exact current session only when it owns the existing lock."""
     proof = _read_identity(connection)
-    if not _holds_worker_lock(connection, proof):
+    if not _holds_worker_lock(connection, proof, channel=channel):
         raise AgentError("MAX_BROWSER_AUTHORITY_LOCK_NOT_HELD", 409)
     return proof
 
 
-def check_worker_lock_proof(connection, expected: WorkerLockProof) -> None:
+def check_worker_lock_proof(connection, expected: WorkerLockProof, *, channel=1) -> None:
     """Check from the same LOGIN, even on a separate connection in that database."""
     if not isinstance(expected, WorkerLockProof):
         raise AgentError("MAX_BROWSER_AUTHORITY_PROOF_INVALID", 409)
@@ -222,7 +227,7 @@ def check_worker_lock_proof(connection, expected: WorkerLockProof) -> None:
         ), {"pid": expected.pid, "database_oid": expected.database_oid}).one_or_none()
         holder = (WorkerLockProof(int(current[0]), str(current[1]), int(current[2]), str(current[3]),
                                   str(current[4]), str(current[5])) if current is not None else None)
-        if holder != expected or not _holds_worker_lock(connection, expected):
+        if holder != expected or not _holds_worker_lock(connection, expected, channel=channel):
             raise AgentError("EDITORIAL_LEADERSHIP_LOST", 409)
     except AgentError:
         raise
@@ -231,11 +236,14 @@ def check_worker_lock_proof(connection, expected: WorkerLockProof) -> None:
 
 
 @contextmanager
-def worker_lock_with_proof(core):
+def worker_lock_with_proof(core, *, news_channel=None):
     """Opt-in acquisition of the existing worker lock with a proof generation."""
     if core.db.engine.dialect.name != "postgresql":
         raise AgentError("MAX_BROWSER_AUTHORITY_POSTGRES_REQUIRED", 409)
 
+    # Exact NEWS jobs share the legacy fence and serialize within one transport.
+    # The two-int advisory namespace is distinct from the original bigint key.
+    channel = {None: 1, "max": 1, "telegram": 2}[news_channel]
     with core.db.engine.connect() as connection:
         previous_application_name = connection.scalar(text("SELECT current_setting('application_name')"))
         marker = new_application_name()
@@ -251,6 +259,10 @@ def worker_lock_with_proof(core):
                 core.editorial_leader_check = revoked
                 core.editorial_leader_proof = None
             if connection.invalidated:
+                return
+            if news_channel is not None:
+                # Discard this dedicated session even after partial acquisition.
+                connection.invalidate()
                 return
             try:
                 if acquired:
@@ -271,18 +283,24 @@ def worker_lock_with_proof(core):
             marker_may_be_set = True
             connection.execute(text("SELECT set_config('application_name', :marker, false)"), {"marker": marker})
             connection.commit()
-            acquired = bool(connection.scalar(
-                text("SELECT pg_try_advisory_lock(:key)"), {"key": WORKER_LOCK}))
+            if news_channel is None:
+                acquired = bool(connection.scalar(
+                    text("SELECT pg_try_advisory_lock(:key)"), {"key": WORKER_LOCK}))
+            else:
+                acquired = bool(connection.scalar(
+                    text("SELECT pg_try_advisory_lock_shared(:key)"), {"key": WORKER_LOCK})
+                    and connection.scalar(text("SELECT pg_try_advisory_lock(:namespace,:channel)"),
+                                          {"namespace": WORKER_LOCK >> 32, "channel": channel}))
             connection.commit()
             if acquired:
-                proof = capture_worker_lock_proof(connection)
+                proof = capture_worker_lock_proof(connection, channel=channel)
                 connection.commit()
                 mutex = RLock()
-                core.editorial_leader_proof = proof
+                core.editorial_leader_proof = proof if channel == 1 else None
 
                 def check_owner():
                     with mutex:
-                        check_worker_lock_proof(connection, proof)
+                        check_worker_lock_proof(connection, proof, channel=channel)
                         connection.commit()
 
                 core.editorial_leader_check = check_owner

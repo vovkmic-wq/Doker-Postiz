@@ -1951,6 +1951,7 @@ def apply_profile_command(connection, *, command_id: str, actor: str,
                 "WHERE instance_id = %s FOR UPDATE", (instance_id,),
             )
             current = cursor.fetchone()
+            reuse_revision = False
             if current is None:
                 if expected_revision is not None:
                     raise RegistryError("REVISION_CONFLICT")
@@ -1973,7 +1974,23 @@ def apply_profile_command(connection, *, command_id: str, actor: str,
                                (instance_id,))
                 if cursor.fetchone()[0] != config["profile"]:
                     raise RegistryError("PROFILE_IMMUTABLE")
+                # Returning to a previous configuration changes the pointer and
+                # appends a command, never the original author's history row.
+                cursor.execute(
+                    "SELECT config FROM editorial_control.profile_revisions "
+                    "WHERE instance_id=%s AND revision=%s", (instance_id, revision),
+                )
+                historical = cursor.fetchone()
+                if historical is not None:
+                    stored = historical[0]
+                    if isinstance(stored, str):
+                        stored = json.loads(stored)
+                    if canonical_config(stored) != (raw, revision):
+                        raise RegistryError("PROFILE_REVISION_CONTENT_MISMATCH")
+                    reuse_revision = True
                 if current[0] == revision:
+                    if not reuse_revision:
+                        raise RegistryError("PROFILE_REVISION_CONTENT_MISMATCH")
                     result = "unchanged"
                     cursor.execute(
                         "INSERT INTO editorial_control.commands "
@@ -1988,11 +2005,12 @@ def apply_profile_command(connection, *, command_id: str, actor: str,
                 )
                 result = "updated"
 
-            cursor.execute(
-                "INSERT INTO editorial_control.profile_revisions "
-                "(instance_id, revision, config, actor, command_id) VALUES (%s, %s, %s::jsonb, %s, %s)",
-                (instance_id, revision, raw.decode("utf-8"), actor, command_id),
-            )
+            if not reuse_revision:
+                cursor.execute(
+                    "INSERT INTO editorial_control.profile_revisions "
+                    "(instance_id, revision, config, actor, command_id) VALUES (%s, %s, %s::jsonb, %s, %s)",
+                    (instance_id, revision, raw.decode("utf-8"), actor, command_id),
+                )
             cursor.execute(
                 "INSERT INTO editorial_control.commands "
                 "(command_id, instance_id, expected_revision, resulting_revision, actor) "

@@ -728,13 +728,14 @@ def _bold_title(page, composer, title, text):
 def _loaded_receipt(page, state):
     """После reload ждём загрузку картинки, не делая второго Send."""
     deadline = time.monotonic() + 15
+    illustrated = illustrated_presentation(state.get("presentation_contract"))
     found = receipt(page, state, _load_deadline=deadline)
-    if found or not illustrated_presentation(state.get("presentation_contract")):
+    if found:
         return found
     while time.monotonic() < deadline:
         # Header/composer могут загрузиться раньше истории. Отсутствующая
         # подпись ждёт тот же deadline; лишнее совпадение сразу блокирует proof.
-        if _matched_posts(page, state["text"], illustrated=True).count() > state["before_count"] + 1:
+        if _matched_posts(page, state["text"], illustrated=illustrated).count() > state["before_count"] + 1:
             return None
         page.wait_for_timeout(200)
         found = receipt(page, state, _load_deadline=deadline)
@@ -778,6 +779,14 @@ def reconcile(settings, chat_id, request_id):
             state.update(state="confirmed", delivery=found)
             save(path, state)
             return found
+    # Пост не найден после reload и после повторного опроса ленты — отправка
+    # потеряна, а не «возможно опубликована». Только в этом случае возвращаем
+    # окончательный отказ, чтобы разблокировать очередь (иначе unknown блокирует
+    # все последующие отправки в этот канал).
+    if state.get("error") == "BROWSER_POST_DISAPPEARED_AFTER_RELOAD":
+        state.update(state="failed")
+        save(path, state)
+        return {"state": "failed"}
     return {"state": "unknown"}
 
 
@@ -871,6 +880,8 @@ def publish(settings, payload, *, authorize_before_click=None, publisher_invocat
 
 
 def _perform_publish(settings, payload, path, state, *, authorize_before_click, guarded_click):
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
     request_id, chat_id, text = payload["request_id"], payload["chat_id"], payload["text"]
     illustrated = illustrated_presentation(payload.get("presentation_contract"))
     with session(settings) as page:
@@ -954,8 +965,16 @@ def _perform_publish(settings, payload, path, state, *, authorize_before_click, 
                 # Обрабатываем ветвь при условии: matching_posts(page, text).count() == before + 1 and (not composer.inner_text().strip()).
                 if _matched_posts(page, text, illustrated=illustrated).count() == before + 1 and not composer.inner_text().strip():
                     # MAX first renders an optimistic post. Reloading immediately can
-                    # abort its in-flight upload/send request and discard the post.
-                    page.wait_for_timeout(5000)
+                    # abort its in-flight upload/send request and discard the post, so
+                    # wait for the network send to settle instead of a fixed pause.
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        continue
+                    try:
+                        page.wait_for_load_state("networkidle", timeout=min(30, remaining) * 1000)
+                    except PlaywrightTimeoutError:
+                        # The send request is still in flight; reloading now would abort it.
+                        continue
                     # Обрабатываем ветвь при условии: matching_posts(page, text).count() != before + 1.
                     if _matched_posts(page, text, illustrated=illustrated).count() != before + 1:
                         continue

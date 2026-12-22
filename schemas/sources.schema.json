@@ -92,6 +92,8 @@
           "enum": [
             "rss",
             "html",
+            "telegram",
+            "max",
             "telegram_bot",
             "max_bot",
             "telegram_mtproto",
@@ -227,6 +229,18 @@
             },
             "allow_media": {
               "type": "boolean"
+            },
+            "fact_use": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["contract", "automatic_read", "ai_processing", "original_report", "evidence_ref"],
+              "properties": {
+                "contract": {"const": "facts-v1"},
+                "automatic_read": {"type": "boolean"},
+                "ai_processing": {"type": "boolean"},
+                "original_report": {"type": "boolean"},
+                "evidence_ref": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "maxLength": 71}
+              }
             }
           }
         },
@@ -297,6 +311,31 @@
         }
       },
       "allOf": [
+        {
+          "if": {"properties": {"type": {"enum": ["telegram", "max"]}}},
+          "then": {
+            "required": ["collection_mode", "purpose", "full_text", "access_ref"],
+            "properties": {
+              "collection_mode": {"const": "manual"},
+              "purpose": {"const": "news"},
+              "full_text": {"const": false},
+              "access_ref": {"type": "null"},
+              "extraction_profile": {"type": "null"},
+              "external_chat_id": {"type": "string", "pattern": "^-?[1-9][0-9]*$"},
+              "rights": {
+                "required": ["fact_use"],
+                "properties": {
+                  "allow_media": {"const": false},
+                  "allow_full_repost": {"const": false}
+                }
+              }
+            },
+            "if": {"properties": {"type": {"const": "telegram"}}},
+            "then": {"properties": {"endpoint": {"type": "string", "pattern": "^https://t[.]me/[A-Za-z0-9_]{3,64}$"}}},
+            "else": {"properties": {"endpoint": {"type": "string", "pattern": "^https://max[.]ru/[A-Za-z0-9_-]{3,64}$"}}}
+          },
+          "else": {"properties": {"rights": {"not": {"required": ["fact_use"]}}}}
+        },
         {
           "if": {
             "properties": {

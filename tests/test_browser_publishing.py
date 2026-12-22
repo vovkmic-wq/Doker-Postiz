@@ -1,4 +1,5 @@
 import json
+import time
 from contextlib import contextmanager
 
 import pytest
@@ -244,6 +245,9 @@ def test_real_browser_text_receipt_survives_reload(project, browser_page, monkey
 # Проверяем сценарий: browser waits for optimistic post to persist.
 def test_browser_waits_for_optimistic_post_to_persist(project, browser_page, monkeypatch):
     settings = browser_config(project)
+    # Оптимистичный пост рендерится сразу, но хранится только после реального
+    # сетевого ответа, который приходит с задержкой >= 1500 мс. networkidle обязан
+    # дождаться завершения отправки, чтобы reload не оборвал запрос в полёте.
     html = '''<meta charset="utf-8"><h2 id="main-header-title">Окно чата с Тест</h2>
     <div id="posts"></div><div contenteditable role="textbox" aria-placeholder="Пост"></div>
     <button aria-label="Отправить сообщение" onclick="send()">Send</button>
@@ -253,13 +257,21 @@ def test_browser_waits_for_optimistic_post_to_persist(project, browser_page, mon
     render(localStorage.getItem('delayed-post'));
     function send(){const editor=document.querySelector('[contenteditable]');
       const text=editor.innerText;editor.textContent='';render(text);
-      setTimeout(()=>localStorage.setItem('delayed-post', text),1500);}
+      fetch('/api/send', {method:'POST'}).then(()=>localStorage.setItem('delayed-post', text));}
     </script>'''
-    browser_page.route("https://web.max.ru/**", lambda route: route.fulfill(body=html, content_type="text/html"))
     # Операция opened: данного модуля.
     @contextmanager
     def opened(*args):
         yield browser_page
+    # Операция route: данного модуля.
+    def route(handler, request):
+        if request.url.endswith("/api/send"):
+            # Медленная отправка: ответ приходит только через 1.5 с.
+            time.sleep(1.5)
+            handler.fulfill(body="ok")
+        else:
+            handler.fulfill(body=html, content_type="text/html")
+    browser_page.route("https://web.max.ru/**", route)
     monkeypatch.setattr(browser_worker, "session", opened)
     result = browser_worker.publish(settings, {"request_id": "delayed-post", "chat_id": "-123",
                                               "text": "Сохранённый пост", "attachment": None})

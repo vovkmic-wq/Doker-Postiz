@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd /opt/news113-storage-signer-staged
+source /etc/news113-prepare-go.env
+export POLICY_SHA256 GENERATION_PUBLIC VERIFIER_PUBLIC ARCHIVE_UUID
+echo "$BINARY_SHA256  $BINARY" | sha256sum -c - >/dev/null
+test "$(findmnt -no UUID -T "$VOLUME")" = "$VOLUME_UUID"
+cpid=$(./link/vm113 next-docs | "$BINARY" next)
+if [[ "$cpid" == waiting ]]; then echo WAITING; exit 0; fi
+[[ "$cpid" =~ ^news-vm113-[a-f0-9]{12}$ ]]
+job="$VOLUME/news113-verified-import/$cpid"
+for file in "$job" "$job/archive" "$job/documents" "$job/transfer.json" "$STAGE" "$STAGE/ledger" "$STAGE/keys/renewal_verifier.pem"; do
+ test "$(realpath -e "$file")" = "$file"
+done
+test -f "$job/transfer.json"
+test -d "$job/archive" && test -d "$job/documents"
+exec 9<"$STAGE/.issuer.lock"
+flock -n 9
+mkdir -p "$job/inputs"
+test "$(realpath -e "$job/inputs")" = "$job/inputs"
+if [[ -f "$job/inputs/authority-job.json" ]]; then echo ALREADY_PREPARED; exit 0; fi
+./link/vm113 evidence | docker run --rm --pull=never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 32 --memory 256m --cpus 1 --user 0:0 -i \
+ -e GENERATION_PUBLIC -e VERIFIER_PUBLIC -e POLICY_SHA256 -e ARCHIVE_UUID \
+ --mount "type=bind,src=$BINARY,dst=/check,readonly" \
+ --mount "type=bind,src=$STAGE/ledger,dst=/ledger,readonly" \
+ --mount "type=bind,src=$STAGE/keys/renewal_verifier.pem,dst=/renewal.pem,readonly" \
+ --mount "type=bind,src=$job/documents,dst=/docs,readonly" \
+ --mount "type=bind,src=$job/archive,dst=/archive,readonly" \
+ --mount "type=bind,src=$job/transfer.json,dst=/transfer.json,readonly" \
+ --mount "type=bind,src=$job/inputs,dst=/out" \
+ --entrypoint /check sha256:f6bb90dcfa495e8b034030603fd777db16031bbf2e0e5f3d23450f65dc4ca430 prepare

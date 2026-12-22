@@ -14,6 +14,21 @@ def numbers(text):
     return set(re.findall(r"\d+(?:[.,]\d+)*", text))
 
 
+def _numeric_content(body, materials, source_ids):
+    """Исключаем только точную подпись МЧС при проверке чисел в заметке."""
+    if len(materials) == 1 and source_ids == [materials[0]["id"]]:
+        url = materials[0]["url"]
+        if isinstance(url, str) and re.fullmatch(
+            r"https://(?:47|78)\.mchs\.gov\.ru/deyatelnost/press-centr/novosti/[0-9]+/?", url
+        ):
+            footer = (
+                "\n\nМЧС России, сокращено и адаптировано. CC BY 4.0 — "
+                "https://creativecommons.org/licenses/by/4.0/deed.ru\nИсточник: " + url
+            )
+            return body.removesuffix(footer)
+    return body
+
+
 # Проверяем условия допустимого перевода материала.
 def translation_gate(original, translated):
     # Обрабатываем ветвь при условии: numbers(original) != numbers(translated).
@@ -74,9 +89,9 @@ def validate_draft(value, materials, channel, model_verified=False, allow_origin
         reasons.append("EXCLUDED_TOPIC")
     texts = " ".join(m["text"] + " " + m["title"] for m in materials)
     # Обрабатываем ветвь при условии: not allow_original and (not numbers(body) <= numbers(texts + ' '.join((m['url'] for m in materials)))).
-    if not allow_original and not numbers(body) <= numbers(
-        texts + " ".join(m["url"] for m in materials)
-    ):
+    if not allow_original and not numbers(
+        _numeric_content(body, materials, value["source_ids"])
+    ) <= numbers(texts + " ".join(m["url"] for m in materials)):
         reasons.append("UNSUPPORTED_NUMBER")
     # Последовательно обрабатываем элементы: value['source_ids'].
     for mid in value["source_ids"]:

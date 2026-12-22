@@ -1,0 +1,10 @@
+[Unit]
+Description=VM113 NEWS RU - import activated messenger channels
+After=docker.service
+ConditionPathExists=!/etc/news113-inbox.pause
+
+[Service]
+Type=oneshot
+UMask=0077
+TimeoutStartSec=9min
+ExecStart=/usr/bin/python3 -EBs /opt/news113-auto-v1/news_inbox_cycle.py cycle

@@ -199,3 +199,57 @@ def test_cli_delegation_binds_signed_policy_and_external_context(issuance, tmp_p
     else:
         with pytest.raises(ValueError, match="STORAGE_"):
             cli._read_delegated_cycle(document, digest, args=settings, paths=(inputs, trust, policy_root))
+
+def _ttl_fixture(issuance, ttl):
+    args, verifier = issuance
+    owner = Ed25519PrivateKey.generate()
+    def unsigned(body):
+        return {k: v for k, v in body.items() if k != "signature"}
+    mandate = _sign(unsigned(args["mandate"]) | {
+        "interval_seconds": 39600, "delegation_ttl_seconds": ttl,
+    }, owner, "news-storage-owner")
+    renewal = _sign(unsigned(args["renewal"]) | {
+        "mandate_sha256": sha256(canonical_json(mandate)).hexdigest(),
+    }, verifier, "news-storage-verifier")
+    return args | dict(owner_key=owner.public_key(), mandate=mandate, renewal=renewal,
+                       context=replace(args["context"], policy_expires_at=None)), verifier
+
+
+def test_signed_overlap(issuance):
+    args, verifier = _ttl_fixture(issuance, 46800)
+    doc = build_delegated_cycle_pins(**args, signer=verifier)
+    assert doc["expires_at"] == "2026-12-17T07:00:00Z"
+    due = args | {"now": NOW + timedelta(hours=10)}
+    with pytest.raises(ValueError, match="STORAGE_DELEGATION_RENEWAL_STALE"):
+        build_delegated_cycle_pins(**due, signer=verifier)
+    assert verify_delegated_cycle_pins(doc, **(args | {"now": NOW + timedelta(hours=12)}))
+    with pytest.raises(ValueError, match="STORAGE_DELEGATION_TIME_INVALID"):
+        verify_delegated_cycle_pins(doc, **(args | {"now": NOW + timedelta(hours=13)}))
+    args["mandate"]["delegation_ttl_seconds"] += 1
+    with pytest.raises(ValueError, match="STORAGE_MANDATE_SIGNATURE"):
+        verify_delegated_cycle_pins(doc, **args)
+
+
+@pytest.mark.parametrize("ttl", [True, None, "46800", 39600.1, 39599, 86401])
+def test_bad_overlap(issuance, ttl):
+    args, verifier = _ttl_fixture(issuance, ttl)
+    with pytest.raises(ValueError, match="STORAGE_MANDATE_SCHEDULE"):
+        build_delegated_cycle_pins(**args, signer=verifier)
+
+
+def test_overlap_limited_by_evidence(issuance):
+    args, verifier = _ttl_fixture(issuance, 86400)
+    doc = build_delegated_cycle_pins(**args, signer=verifier)
+    assert doc["expires_at"] == "2026-12-17T17:00:00Z"
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_verifier_cannot_add_a_second(issuance, legacy):
+    args, verifier = issuance if legacy else _ttl_fixture(issuance, 46800)
+    args["context"] = replace(args["context"], policy_expires_at=None)
+    doc = build_delegated_cycle_pins(**args, signer=verifier)
+    del doc["signature"]
+    assert doc["expires_at"] == ("2026-12-17T06:00:00Z" if legacy else "2026-12-17T07:00:00Z")
+    doc["expires_at"] = doc["expires_at"].replace(":00Z", ":01Z")
+    with pytest.raises(ValueError, match="STORAGE_DELEGATION_TIME_INVALID"):
+        verify_delegated_cycle_pins(_sign(doc, verifier, "news-storage-verifier"), **args)

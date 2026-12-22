@@ -1,0 +1,10 @@
+[Unit]
+Description=VM113 NEWS archive retention (hourly: age 14d and fill-level)
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

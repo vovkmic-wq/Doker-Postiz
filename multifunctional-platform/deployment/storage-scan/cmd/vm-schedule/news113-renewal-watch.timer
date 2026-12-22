@@ -1,0 +1,8 @@
+[Unit]
+Description=Check NEWS RU renewal deadline every minute
+[Timer]
+OnActiveSec=3s
+OnUnitInactiveSec=60s
+AccuracySec=2s
+[Install]
+WantedBy=timers.target

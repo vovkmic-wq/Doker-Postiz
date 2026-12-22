@@ -73,9 +73,13 @@ def _same_activation(left: dict[str, Any], right: dict[str, Any]) -> bool:
     return all(left.get(field) == right.get(field) for field in fields)
 
 
+def poll_lock_key(instance_id: str, source_id: str) -> str:
+    return f"editorial_news:worker:{instance_id}:{source_id}"
+
+
 def _poll_lock(connection, *, instance_id: str, source_id: str, acquire: bool) -> bool:
     action = "pg_try_advisory_lock" if acquire else "pg_advisory_unlock"
-    key = f"editorial_news:worker:{instance_id}:{source_id}"
+    key = poll_lock_key(instance_id, source_id)
     with connection.cursor() as cursor:
         cursor.execute(f"SELECT {action}(hashtextextended(%s, 0))", (key,))
         row = cursor.fetchone()
@@ -128,6 +132,9 @@ def _source_observation(*, profile, source, capture, cursor, now: float,
             or not re.fullmatch(r"[a-f0-9]{64}", receipt["sha256"])):
         raise NewsStoreError("POLL_RAW_RECEIPT_MISSING")
     parser = "max-postiz-agent-0.15.28.collect_web-v1"
+    if source["kind"] == "html" and source["collector"].get("extraction_profile") in (
+            "telegram_public_v1", "max_public_v1"):
+        parser = "max-postiz-agent-0.15.28." + source["collector"]["extraction_profile"]
     if (source["kind"] == "rss" and source["collector"]["full_text"] is True
             and source["url"] in MCHS_FEEDS and capture["final_url"] == source["url"]):
         parser += "+mchs-v1"
@@ -233,6 +240,8 @@ def poll_activated_source(
         raise NewsStoreError("POLL_SOURCE_NOT_ACTIVATED")
     profile = profile_record["config"]
     source = next(row for row in profile["sources"] if row["source_id"] == source_id)
+    if source["kind"] in {"telegram", "max"}:
+        raise NewsStoreError("POLL_INBOX_REQUIRES_DEDICATED_IMPORTER")
     policy = source_poll_policy(profile, source)
     if not callable(activation_fence):
         raise NewsStoreError("POLL_COMMIT_FENCE_REQUIRED")
@@ -413,9 +422,18 @@ def poll_activated_source(
             recovering = (profile["profile"] == "news" and source["kind"] in {"html", "rss"}
                           and parked(snapshot["poll_state"]))
             try:
-                items, next_cursor = parse(
-                    compiled, {} if recovering else snapshot["cursor"] or {}, capture_http, root, **options
-                )
+                if compiled.get("extraction_profile") in ("telegram_public_v1", "max_public_v1"):
+                    from news_public_channel import collect_public_channel
+
+                    if profile["profile"] != "news":
+                        raise ValueError("PREVIEW_SCOPE_INVALID")
+                    items, next_cursor = collect_public_channel(
+                        source, capture_http, cursor=snapshot["cursor"], now=now()
+                    )
+                else:
+                    items, next_cursor = parse(
+                        compiled, {} if recovering else snapshot["cursor"] or {}, capture_http, root, **options
+                    )
             except Exception as exc:
                 if (getattr(exc, "code", None) != "ARTICLE_SELECTOR_NO_MATCH"
                         or profile["profile"] != "news" or source["kind"] != "html"
@@ -427,6 +445,14 @@ def poll_activated_source(
             if recovering and not items:
                 raise ValueError("PARKED_SOURCE_NO_VALID_ITEM")
             capture = capture_http.last_capture
+            if compiled.get("extraction_profile") == "max_public_v1" and items:
+                # A trailing 404 clears last_capture. Each returned post must
+                # still have its own detail receipt in this poll, after terms.
+                pages = capture_http.captures[license_pages:]
+                details = {page["final_url"]: page for page in pages[1:]}
+                if any(item.url not in details for item in items):
+                    raise NewsStoreError("POLL_RAW_CAPTURE_MISSING")
+                capture = details[items[-1].url]
             _registered_urls_only(capture_http.responses[feed_response_start:])
             if len(capture_http.captures) == license_pages:
                 # A 304 response has no body or new raw asset; other empty reads

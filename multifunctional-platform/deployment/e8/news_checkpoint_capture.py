@@ -151,7 +151,8 @@ def _capture_file(target: FileVolumeTarget, checkpoint_id: str) -> dict:
     os.close(descriptor)
     try:
         with redirect_stdout(io.StringIO()):
-            make_archive(source, temp_path)
+            compress = component_id == "media" and bool(re.fullmatch(r"news-vm113-[a-f0-9]{12}", checkpoint_id))
+            make_archive(source, temp_path, compress=compress)
         after = inventory(source)
         current_source = source.stat(follow_symlinks=False)
         if ((source_info.st_dev, source_info.st_ino) != (current_source.st_dev, current_source.st_ino)

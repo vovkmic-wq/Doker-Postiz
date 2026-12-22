@@ -28,12 +28,15 @@ def _validate_relay_route(config: Any) -> dict[str, Any]:
 
     if (
         not isinstance(config, dict)
-        or set(config) != {"socket", "address", "urls"}
+        or set(config) - {"max_preview_links"} != {"socket", "address", "urls"}
+        or ("max_preview_links" in config and config["max_preview_links"] is not True)
         or not isinstance(config["urls"], list)
         or not 1 <= len(config["urls"]) <= 16
         or any(
             not isinstance(url, str)
             or not url.startswith("https://")
+            or ("max_preview_links" in config and not re.fullmatch(
+                r"https://max\.ru/[A-Za-z0-9_]{3,64}", url))
             or urlsplit(url).port not in (None, 443)
             for url in config["urls"]
         )
@@ -52,6 +55,7 @@ def _validate_relay_route(config: Any) -> dict[str, Any]:
         raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID")
     return {
         "urls": frozenset(config["urls"]),
+        "max_preview_links": config.get("max_preview_links", False),
         "host": hosts.pop(),
         "address": address,
         "socket_path": socket_path,
@@ -74,7 +78,8 @@ def _parse_relay_policy(policy_bytes: bytes) -> list[dict[str, Any]]:
         if isinstance(route, dict) and "fallback" in route:
             route = route.copy()
             alternate = route.pop("fallback")
-            if not isinstance(alternate, dict) or set(alternate) != {"address", "socket"}:
+            if ("max_preview_links" in route or not isinstance(alternate, dict)
+                    or set(alternate) != {"address", "socket"}):
                 raise ValueError("NEWS_SOURCE_RELAY_CONFIG_INVALID")
             fallback = _validate_relay_route({**alternate, "urls": route.get("urls")})
         parsed = _validate_relay_route(route)
@@ -120,23 +125,29 @@ class _RelaySourceHTTP:
     """Keep HTTPS verification on the original hostname over a private socket."""
 
     def __init__(self, route: dict[str, Any]):
+        self.urls = route["urls"]
+        self.host = route["host"]
+        self.address = route["address"]
+        self.socket_path = route["socket_path"]
+        self.max_preview_links = route.get("max_preview_links", False)
+        self.current_posts = {}
+        self.http = None
+        self.closed = False
+
+    def _open(self):
         import httpx
         from max_postiz_agent.network import SafeHTTP
 
-        urls = route["urls"]
-        host = route["host"]
-        address = route["address"]
-        socket_path = route["socket_path"]
-        self.urls = urls
-        self.host = host
+        # Keep the resolver independent of the client that owns it.
+        expected_host, address = self.host, self.address
 
         def resolver(host, port, **_kwargs):
-            if host != self.host or port != 443:
+            if host != expected_host or port != 443:
                 raise OSError("NEWS_SOURCE_RELAY_DESTINATION_DENIED")
             return [(None, None, None, None, (str(address), port))]
 
         self.http = SafeHTTP(
-            redirects=0, resolver=resolver, transport=httpx.HTTPTransport(uds=str(socket_path), trust_env=False),
+            redirects=0, resolver=resolver, transport=httpx.HTTPTransport(uds=str(self.socket_path), trust_env=False),
         )
 
         self.http.client.headers["Accept-Encoding"] = "identity"
@@ -146,6 +157,10 @@ class _RelaySourceHTTP:
     def _technical_status(response):
         from max_postiz_agent.config import AgentError
 
+        if (response.status_code in {404, 410} and response.request.headers.get("host") == "max.ru"
+                and re.fullmatch(rb"/[A-Za-z0-9_]{3,64}/[A-Za-z0-9_-]{5,128}",
+                                 response.request.url.raw_path)):
+            raise AgentError(f"SOURCE_HTTP_{response.status_code}")
         if response.status_code == 403:
             _check_forbidden_response(response)
         if response.status_code in {500, 502, 503, 504}:
@@ -156,12 +171,33 @@ class _RelaySourceHTTP:
     def get(self, url, headers=None):
         from max_postiz_agent.config import AgentError
 
-        if url not in self.urls:
+        if self.closed or (url not in self.urls and url not in self.current_posts.get(url.rpartition("/")[0], ())):
             raise AgentError("NEWS_SOURCE_RELAY_URL_DENIED")
-        return self.http.get(url, headers)
+        if self.http is None:
+            self._open()
+        if not self.max_preview_links or url not in self.urls:
+            return self.http.get(url, headers)
+        from news_public_channel import _preview
+
+        self.current_posts.pop(url, None)
+        result = self.http.get(url, headers)
+        status, content, _, final = result
+        if status == 200 and final == url:
+            try:
+                rows, _ = _preview("max", url.rsplit("/", 1)[1], content, "max-preview")
+            except (ValueError, OverflowError):
+                # Keep the access list empty. RawCaptureHTTP must persist the
+                # response before the normal parser reports the rejection.
+                return result
+            self.current_posts[url] = frozenset(row["url"] for row in rows)
+        return result
 
     def close(self):
-        self.http.close()
+        self.closed = True
+        self.current_posts.clear()
+        if self.http is not None:
+            self.http.close()
+            self.http = None
 
 
 class _RelaySourceRoutes:
@@ -188,6 +224,10 @@ class _RelaySourceRoutes:
         from max_postiz_agent.config import AgentError
 
         relay = self.by_url.get(url)
+        if relay is None:
+            parent = self.by_url.get(url.rpartition("/")[0])
+            if parent is not None and parent.max_preview_links:
+                relay = parent
         if relay is None:
             raise AgentError("NEWS_SOURCE_RELAY_URL_DENIED")
         # Adapted from news_intake/http_access.py (ee9853d). Only a pinned
@@ -298,6 +338,38 @@ def _validate_runtime(instance_id: str, tick_seconds: int, max_concurrency: int)
         raise ValueError("EDITORIAL_POLL_MAX_CONCURRENCY_INVALID")
 
 
+def _reconcile_busy_source(instance_id, source_id, control_connect, news_connect):
+    """Match a committed NEWS result only. Never fetch, abort or advance a cursor here."""
+    from news_poll_reconciliation import reconcile_poll_lease
+    from news_poll_worker import _poll_lock
+
+    scope = {"instance_id": instance_id, "source_id": source_id}
+    try:
+        # The previous poll transaction is closed. Take the normal worker
+        # lock on a fresh session before looking up the durable attempt.
+        with news_connect() as news:
+            if not _poll_lock(news, **scope, acquire=True):
+                return {"status": "worker_active"}
+            try:
+                with control_connect() as control:
+                    rows = control.execute(
+                        "SELECT poll_id::text FROM editorial_control.source_poll_leases "
+                        "WHERE instance_id=%s AND source_id=%s AND state='active' LIMIT 2",
+                        (instance_id, source_id),
+                    ).fetchall()
+                    if len(rows) != 1:
+                        return {"status": "no_unique_lease"}
+                    return reconcile_poll_lease(
+                        control, news, **scope, poll_id=rows[0][0],
+                        finish_connection_factory=control_connect,
+                    )
+            finally:
+                if not _poll_lock(news, **scope, acquire=False):
+                    raise RuntimeError("POLL_LOCK_RELEASE_FAILED")
+    except Exception:
+        return {"status": "hold_unknown", "reason": "busy_reconciliation_unconfirmed"}
+
+
 def run_cycle(
     *,
     instance_id: str,
@@ -332,7 +404,9 @@ def run_cycle(
     )
     if admission_hint.get("state") == "warning":
         max_workers = 1
-    source_ids = activation.get("source_ids", [])
+    inbox_sources = {s["source_id"] for s in profile_record.get("config", {}).get("sources", [])
+                     if s.get("kind") in ("telegram", "max")}
+    source_ids = [sid for sid in activation.get("source_ids", []) if sid not in inbox_sources]
 
     def poll_one(source_id: str) -> dict[str, Any]:
         def current_activation():
@@ -383,6 +457,12 @@ def run_cycle(
                     raise RuntimeError("POLL_LEASE_RESULT_INVALID")
                 poll_lease_finish(
                     instance_id=instance_id, poll_id=lease_poll_id, outcome=lease_outcome,
+                )
+            elif (result.get("status") == "storage_blocked"
+                  and result.get("error_code") == "source_busy"
+                  and result.get("source_id") == source_id):
+                result["reconciliation"] = _reconcile_busy_source(
+                    instance_id, source_id, control_connect, news_connect,
                 )
             return result
         finally:

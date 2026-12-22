@@ -110,6 +110,22 @@ func measure(v volume) (row, error) {
 	size := uint64(st.Frsize)
 	return row{"target": v.path, "device": v.device, "mount_id": id, "allocated_bytes": (st.Blocks - st.Bfree) * size, "allocated_inodes": st.Files - st.Ffree, "free_bytes": st.Bavail * size, "free_inodes": st.Ffree}, nil
 }
+func inventoryExclusions(path string, info []byte) (map[string]bool, error) {
+	excluded := map[string]bool{}
+	for _, l := range strings.Split(string(info), "\n") {
+		f := strings.Fields(l)
+		if len(f) < 7 || !strings.HasPrefix(f[4], path+"/") {
+			continue
+		}
+		sep := strings.Index(l, " - ")
+		if sep < 0 || !strings.HasPrefix(l[sep:], " - overlay ") || f[2] == docker.device {
+			return nil, errors.New("unsafe mount")
+		}
+		excluded[strings.TrimPrefix(f[4], path)] = true
+	}
+	return excluded, nil
+}
+
 func inventory() (metrics, error) {
 	path := docker.path + "/docker"
 	fd, e := openDir(path)
@@ -120,21 +136,13 @@ func inventory() (metrics, error) {
 	if _, e = check(fd, docker); e != nil {
 		return metrics{}, e
 	}
-	excluded := map[string]bool{}
 	info, e := os.ReadFile("/proc/self/mountinfo")
 	if e != nil {
 		return metrics{}, e
 	}
-	for _, l := range strings.Split(string(info), "\n") {
-		f := strings.Fields(l)
-		if len(f) < 7 || !strings.HasPrefix(f[4], path+"/") {
-			continue
-		}
-		sep := strings.Index(l, " - ")
-		if sep < 0 || !strings.HasPrefix(l[sep:], " - overlay ") || f[2] == docker.device {
-			return metrics{}, errors.New("unsafe mount")
-		}
-		excluded[strings.TrimPrefix(f[4], path)] = true
+	excluded, e := inventoryExclusions(path, info)
+	if e != nil {
+		return metrics{}, e
 	}
 	m, e := scan(fd, &budget{2500000, time.Now().Add(480 * time.Second)}, seen{}, excluded)
 	if e != nil {

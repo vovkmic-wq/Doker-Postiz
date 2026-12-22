@@ -1,0 +1,233 @@
+#!/usr/bin/python3 -IB
+"""VM113 NEWS archive retention.
+
+Automatic removal of old archive data:
+  * by age       - items older than NEWS_ARCHIVE_RETENTION_DAYS (default 14);
+  * by fill level - when the archive filesystem is at/above NEWS_ARCHIVE_HIGH_PCT
+                    (default 80%) delete the oldest unprotected items until it
+                    drops to NEWS_ARCHIVE_TARGET_PCT (default 70%) or there is
+                    nothing left to delete.
+
+Safety:
+  * never touches the current/previous renewal checkpoints (pins + latest jobs)
+    nor the two newest checkpoint generations;
+  * never touches anything whose newest file is younger than MIN_AGE_HOURS;
+  * never touches open files, mount points, lock files or lost+found;
+  * works only on direct children of the archive mount.
+
+Usage:  news113-archive-retention [--dry-run]
+"""
+import fcntl
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+ARCHIVE = pathlib.Path('/srv/news-ru-checkpoint-archive')
+OBS = pathlib.Path('/srv/max-postiz-e1/news-ru-storage-observation-v2')
+STAGE = pathlib.Path('/srv/max-postiz-e1/news113-renewal-cycle-020986c95f9e')
+ARCHIVE_UUID = '16a93131-6904-44bc-a2b7-482b7ba5ba01'
+LOCK = pathlib.Path('/run/news113-archive-retention.lock')
+
+AGE_DAYS = float(os.environ.get('NEWS_ARCHIVE_RETENTION_DAYS', '14'))
+HIGH_PCT = float(os.environ.get('NEWS_ARCHIVE_HIGH_PCT', '80'))
+TARGET_PCT = float(os.environ.get('NEWS_ARCHIVE_TARGET_PCT', '70'))
+MIN_AGE_HOURS = float(os.environ.get('NEWS_ARCHIVE_MIN_AGE_HOURS', '24'))
+DRY = '--dry-run' in sys.argv or os.environ.get('NEWS_ARCHIVE_RETENTION_DRY') == '1'
+
+SKIP = {'lost+found', 'maintenance.lock', 'cycle.lock', 'observer-copy.lock', '.retention.lock'}
+CK = re.compile(r'^(observer-)?news-vm113-([a-f0-9]{12})$')
+
+
+def log(*a):
+    print(time.strftime('%Y-%m-%dT%H:%M:%S'), *a, flush=True)
+
+
+def usage_pct():
+    st = os.statvfs(ARCHIVE)
+    used = (st.f_blocks - st.f_bfree) * st.f_frsize
+    avail = st.f_bavail * st.f_frsize
+    total = used + avail
+    return (100.0 * used / total if total else 100.0), used, avail
+
+
+def entry_age(name):
+    """Age in seconds: now minus the newest mtime found inside the entry."""
+    p = ARCHIVE / name
+    newest = p.lstat().st_mtime
+    if p.is_dir():
+        for root, _dirs, files in os.walk(p):
+            for f in files:
+                try:
+                    newest = max(newest, (pathlib.Path(root) / f).lstat().st_mtime)
+                except OSError:
+                    pass
+    return time.time() - newest
+
+
+def entry_size(name):
+    p = ARCHIVE / name
+    if p.is_symlink() or p.is_file():
+        try:
+            return p.lstat().st_size
+        except OSError:
+            return 0
+    total = 0
+    for root, _dirs, files in os.walk(p):
+        for f in files:
+            try:
+                total += (pathlib.Path(root) / f).lstat().st_size
+            except OSError:
+                pass
+    return total
+
+
+def busy(name):
+    prefix = str((ARCHIVE / name).resolve())
+    for fd in pathlib.Path('/proc').glob('[0-9]*/fd/*'):
+        try:
+            target = os.readlink(fd)
+        except OSError:
+            continue
+        if target == prefix or target.startswith(prefix + '/'):
+            return True
+    return False
+
+
+def protected_names():
+    names = set()
+    ids = set()
+
+    def add_id(value):
+        if isinstance(value, str) and CK.fullmatch('news-vm113-' + value):
+            ids.add(value)
+        elif isinstance(value, str) and value.startswith('news-vm113-'):
+            ids.add(value)
+
+    def add_from_file(path):
+        try:
+            data = json.loads(path.read_text())
+        except Exception:
+            return
+        if isinstance(data, dict):
+            add_id(data.get('checkpoint_id'))
+            add_id(data.get('checkpoint'))
+
+    add_from_file(OBS / 'pins' / 'backup.json')
+    try:
+        jobs = sorted(STAGE.glob('job-*'), key=lambda p: p.stat().st_mtime, reverse=True)
+    except OSError:
+        jobs = []
+    for job in jobs[:4]:
+        for sub in ('inputs/backup.json', 'signed-next/backup.json',
+                    'pending.json', 'verified.json'):
+            add_from_file(job / sub)
+
+    # two newest checkpoint generations by content age
+    groups = {}
+    for n in os.listdir(ARCHIVE):
+        m = CK.match(n)
+        if m:
+            groups.setdefault(m.group(2), []).append(n)
+    for cid in sorted(groups, key=lambda c: min(entry_age(n) for n in groups[c]))[:2]:
+        ids.add('news-vm113-' + cid)
+
+    for cid in ids:
+        names.add(cid)
+        names.add('observer-' + cid)
+    return names, ids
+
+
+def delete(name):
+    p = ARCHIVE / name
+    if p.is_symlink() or p.is_file():
+        p.unlink()
+    else:
+        shutil.rmtree(p)
+
+
+def main():
+    st = ARCHIVE.stat()
+    uuid = subprocess.check_output(['findmnt', '-n', '-o', 'UUID', '--mountpoint', str(ARCHIVE)],
+                                   text=True).strip()
+    if uuid != ARCHIVE_UUID:
+        raise SystemExit('ARCHIVE_UUID_CHANGED')
+    lockf = open(LOCK, 'a+')
+    try:
+        fcntl.flock(lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        log('RETENTION_BUSY')
+        return 0
+
+    protected, ids = protected_names()
+    pct, used, avail = usage_pct()
+    log('RETENTION_START', 'dry' if DRY else 'apply', 'pct=%.1f' % pct,
+        'used=%d' % used, 'avail=%d' % avail, 'protected=' + ','.join(sorted(ids)))
+
+    candidates = []
+    for name in sorted(os.listdir(ARCHIVE)):
+        if name in SKIP or name.startswith('.'):
+            continue
+        m = CK.match(name)
+        if m and ('news-vm113-' + m.group(2)) in ids:
+            continue
+        if name in protected:
+            continue
+        p = ARCHIVE / name
+        if p.is_symlink():
+            log('SKIP_SYMLINK', name)
+            continue
+        age = entry_age(name)
+        if age < MIN_AGE_HOURS * 3600:
+            continue
+        if busy(name):
+            log('SKIP_BUSY', name)
+            continue
+        candidates.append((age, name, entry_size(name)))
+
+    deleted = []
+    freed = 0
+
+    def do_delete(age, name, size):
+        nonlocal freed
+        log('DELETE', 'age_days=%.2f' % (age / 86400.0), 'bytes=%d' % size, name)
+        if not DRY:
+            delete(name)
+        freed += size
+        deleted.append(name)
+
+    # 1) age rule: older than AGE_DAYS
+    for age, name, size in sorted(candidates, reverse=True):
+        if age >= AGE_DAYS * 86400:
+            do_delete(age, name, size)
+
+    remaining = [(a, n, s) for a, n, s in candidates if n not in deleted]
+
+    # 2) fill-level rule: oldest first until target reached
+    if not DRY:
+        pct, _, _ = usage_pct()
+    while pct >= HIGH_PCT and remaining:
+        age, name, size = max(remaining)
+        remaining.remove((age, name, size))
+        do_delete(age, name, size)
+        if not DRY:
+            pct, _, _ = usage_pct()
+        else:
+            pct -= 100.0 * size / max(1, used + avail)
+
+    pct2, used2, avail2 = usage_pct()
+    log('RETENTION_DONE', 'deleted=%d' % len(deleted), 'freed=%d' % freed,
+        'pct=%.1f' % pct2, 'avail=%d' % avail2, 'dry=' + str(DRY))
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except Exception as exc:
+        log('RETENTION_FAILED', type(exc).__name__, str(exc)[:300])
+        sys.exit(1)

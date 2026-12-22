@@ -322,8 +322,8 @@ def test_max_dispatch_worker_holds_proof_lock_for_one_pass(four_hub, monkeypatch
             return {"paused": False}
 
         @contextmanager
-        def worker_lock(self, *, authority_proof):
-            assert authority_proof is True
+        def news_dispatch_lock(self, channel):
+            assert channel == "max"
             actions.append("locked")
             yield True
             actions.append("unlocked")

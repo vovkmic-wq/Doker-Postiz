@@ -10,6 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from news_checkpoint_restore import RestoreReceipts, restore_news_checkpoint
+from storage_governance_runtime import valid_news_schedule
 from storage_news_renewal import INSTANCE, run_scheduled_cycle
 from storage_recovery_evidence import verify_storage_recovery
 from storage_snapshot_producer import _verify, canonical_json
@@ -107,9 +108,7 @@ class NewsStorageBackend:
             or self.rules["publication_authority"] is not False
             or mandate["verifier_sha256"] != _digest(self.verifier_key.public_bytes_raw())
             or self.owner_key.public_bytes_raw() == self.verifier_key.public_bytes_raw()
-            or not 0
-            < mandate["interval_seconds"]
-            < min(self.rules["backup_max_age_seconds"], self.rules["restore_max_age_seconds"])
+            or not valid_news_schedule(mandate, self.rules)
             or state["last_backup"] > now
         ):
             raise ValueError("STORAGE_MANDATE_SCOPE")
